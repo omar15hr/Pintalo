@@ -15,10 +15,78 @@ export interface PresencePayload {
   turnDuration?: TurnDuration;
 }
 
+export interface NormalizedPoint {
+  x: number;
+  y: number;
+}
+
+export interface DrawStroke {
+  id: string;
+  color: string;
+  sizeRatio: number;
+  points: NormalizedPoint[];
+}
+
+export type TurnEndReason = 'all_guessed' | 'time_up' | 'word_timeout' | 'drawer_left';
+
+export interface GameStartConfig {
+  turnOrder: string[];
+  totalRounds: number;
+  startedAt: number;
+}
+
 export type RoomBroadcastEvent =
-  | { type: 'game:start'; startedBy: string; startedAt: number; turnDuration?: TurnDuration }
+  | {
+      type: 'game:start';
+      startedBy: string;
+      startedAt: number;
+      turnDuration?: TurnDuration;
+      turnOrder?: string[];
+      totalRounds?: number;
+    }
   | { type: 'game:return_to_lobby'; triggeredBy: string }
   | { type: 'room:settings'; turnDuration: TurnDuration; updatedBy: string };
+
+export type GameBroadcastEvent =
+  | { type: 'turn:word_selected'; turnIndex: number; drawerId: string; word: string }
+  | {
+      type: 'turn:guess';
+      turnIndex: number;
+      guessId: string;
+      playerId: string;
+      playerName: string;
+      text: string;
+      isCorrect: boolean;
+      points: number;
+      elapsedSeconds: number;
+    }
+  | {
+      type: 'turn:end';
+      turnIndex: number;
+      reason: TurnEndReason;
+      secretWord: string | null;
+    }
+  | { type: 'turn:next'; turnIndex: number; round: number; drawerId: string }
+  | { type: 'game:finish'; turnIndex: number }
+  | {
+      type: 'draw:stroke_start';
+      turnIndex: number;
+      senderId: string;
+      strokeId: string;
+      color: string;
+      sizeRatio: number;
+      point: NormalizedPoint;
+    }
+  | {
+      type: 'draw:stroke_points';
+      turnIndex: number;
+      senderId: string;
+      strokeId: string;
+      points: NormalizedPoint[];
+    }
+  | { type: 'draw:stroke_end'; turnIndex: number; senderId: string; strokeId: string }
+  | { type: 'draw:undo'; turnIndex: number; senderId: string }
+  | { type: 'draw:clear'; turnIndex: number; senderId: string };
 
 export type RoomErrorCode =
   | 'ROOM_NOT_FOUND'
@@ -37,4 +105,5 @@ export interface RoomState {
   isConnected: boolean;
   isJoining: boolean;
   error: RoomErrorCode | null;
+  gameStartConfig: GameStartConfig | null;
 }

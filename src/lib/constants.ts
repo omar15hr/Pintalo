@@ -12,6 +12,8 @@ export const MAX_CREATE_RETRIES = 3;
 export const TURN_DURATION_OPTIONS = [60, 75, 90] as const;
 export const DEFAULT_TURN_DURATION = 75;
 export const DEFAULT_TOTAL_ROUNDS = 3;
+export const CHOOSE_WORD_SECONDS = 15;
+export const TURN_SUMMARY_SECONDS = 4;
 
 export const AVATAR_COLORS = [
   '#FFC93C',

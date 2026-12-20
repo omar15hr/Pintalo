@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 interface SecretWordScreenProps {
   round: number;
@@ -33,10 +33,14 @@ export function SecretWordScreen({
   const [showWord, setShowWord] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(initialSeconds);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const timedOutRef = useRef(false);
 
   useEffect(() => {
     if (secondsLeft <= 0) {
-      onTimeout?.();
+      if (!timedOutRef.current) {
+        timedOutRef.current = true;
+        onTimeout?.();
+      }
       return;
     }
     const timer = window.setInterval(() => {

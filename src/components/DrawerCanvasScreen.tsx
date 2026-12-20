@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { BRUSH_SIZES, DRAWING_COLORS, getAvatarColor } from '../lib/constants';
+import type { DrawStroke, NormalizedPoint } from '../types/room';
 import { CountdownRing } from './CountdownRing';
 
 interface GuessedBadge {
@@ -12,96 +13,139 @@ interface DrawerCanvasScreenProps {
   secretWord: string;
   totalSeconds: number;
   initialSeconds?: number;
+  secondsLeft?: number;
   guessedPlayers: GuessedBadge[];
   totalGuessers: number;
   recentAttempts: string[];
   onCanvasSnapshot?: (dataUrl: string) => void;
   onViewAsGuesser?: (dataUrl: string | null) => void;
+  onStrokeStart?: (
+    strokeId: string,
+    color: string,
+    sizeRatio: number,
+    point: NormalizedPoint,
+  ) => void;
+  onStrokePoints?: (strokeId: string, points: NormalizedPoint[]) => void;
+  onStrokeEnd?: (strokeId: string) => void;
+  onUndo?: () => void;
+  onClear?: () => void;
   previewIllustration?: boolean;
 }
 
-interface Point {
-  x: number;
-  y: number;
-}
-
-interface Stroke {
-  color: string;
-  size: number;
-  points: Point[];
-}
+const STREAM_FLUSH_MS = 40;
 
 export function DrawerCanvasScreen({
   secretWord,
   totalSeconds,
   initialSeconds,
+  secondsLeft: controlledSecondsLeft,
   guessedPlayers,
   totalGuessers,
   recentAttempts,
   onCanvasSnapshot,
   onViewAsGuesser,
+  onStrokeStart,
+  onStrokePoints,
+  onStrokeEnd,
+  onUndo,
+  onClear,
   previewIllustration = false,
 }: DrawerCanvasScreenProps) {
-  const [secondsLeft, setSecondsLeft] = useState(initialSeconds ?? totalSeconds);
+  const [internalSecondsLeft, setInternalSecondsLeft] = useState(initialSeconds ?? totalSeconds);
+  const secondsLeft = controlledSecondsLeft ?? internalSecondsLeft;
   const [selectedColor, setSelectedColor] = useState<string>(DRAWING_COLORS[0].hex);
   const [brushIndex, setBrushIndex] = useState<number>(1);
   const [isEraser, setIsEraser] = useState(false);
-  const [strokes, setStrokes] = useState<Stroke[]>([]);
+  const [strokes, setStrokes] = useState<DrawStroke[]>([]);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const activeStrokeRef = useRef<Stroke | null>(null);
-  const strokesRef = useRef<Stroke[]>([]);
+  const activeStrokeRef = useRef<DrawStroke | null>(null);
+  const strokesRef = useRef<DrawStroke[]>([]);
   strokesRef.current = strokes;
 
+  const pendingPointsRef = useRef<NormalizedPoint[]>([]);
+  const flushTimerRef = useRef<number | null>(null);
+
   useEffect(() => {
-    if (secondsLeft <= 0) return;
+    if (controlledSecondsLeft !== undefined) return;
+    if (internalSecondsLeft <= 0) return;
     const timer = window.setInterval(() => {
-      setSecondsLeft((prev) => Math.max(0, prev - 1));
+      setInternalSecondsLeft((prev) => Math.max(0, prev - 1));
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [secondsLeft]);
+  }, [controlledSecondsLeft, internalSecondsLeft]);
 
-  const redrawCanvas = useCallback((allStrokes: Stroke[], currentStroke: Stroke | null) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const dpr = window.devicePixelRatio || 1;
-    const width = canvas.width / dpr;
-    const height = canvas.height / dpr;
-
-    ctx.save();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, width, height);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-
-    const list = currentStroke ? [...allStrokes, currentStroke] : allStrokes;
-    for (const stroke of list) {
-      if (stroke.points.length === 0) continue;
-      ctx.strokeStyle = stroke.color;
-      ctx.fillStyle = stroke.color;
-      ctx.lineWidth = stroke.size;
-
-      if (stroke.points.length === 1) {
-        ctx.beginPath();
-        ctx.arc(stroke.points[0].x, stroke.points[0].y, stroke.size / 2, 0, Math.PI * 2);
-        ctx.fill();
-        continue;
+  useEffect(() => {
+    return () => {
+      if (flushTimerRef.current !== null) {
+        window.clearTimeout(flushTimerRef.current);
       }
-
-      ctx.beginPath();
-      ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
-      for (let i = 1; i < stroke.points.length; i++) {
-        ctx.lineTo(stroke.points[i].x, stroke.points[i].y);
-      }
-      ctx.stroke();
-    }
-    ctx.restore();
+    };
   }, []);
+
+  const flushPendingPoints = useCallback(() => {
+    if (flushTimerRef.current !== null) {
+      window.clearTimeout(flushTimerRef.current);
+      flushTimerRef.current = null;
+    }
+    const active = activeStrokeRef.current;
+    if (!active || pendingPointsRef.current.length === 0) return;
+    const batch = pendingPointsRef.current;
+    pendingPointsRef.current = [];
+    onStrokePoints?.(active.id, batch);
+  }, [onStrokePoints]);
+
+  const redrawCanvas = useCallback(
+    (allStrokes: DrawStroke[], currentStroke: DrawStroke | null) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      const width = canvas.width / dpr;
+      const height = canvas.height / dpr;
+
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, width, height);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      const list = currentStroke ? [...allStrokes, currentStroke] : allStrokes;
+      for (const stroke of list) {
+        if (stroke.points.length === 0) continue;
+        const lineWidth = Math.max(1.5, stroke.sizeRatio * width);
+        ctx.strokeStyle = stroke.color;
+        ctx.fillStyle = stroke.color;
+        ctx.lineWidth = lineWidth;
+
+        if (stroke.points.length === 1) {
+          ctx.beginPath();
+          ctx.arc(
+            stroke.points[0].x * width,
+            stroke.points[0].y * height,
+            lineWidth / 2,
+            0,
+            Math.PI * 2,
+          );
+          ctx.fill();
+          continue;
+        }
+
+        ctx.beginPath();
+        ctx.moveTo(stroke.points[0].x * width, stroke.points[0].y * height);
+        for (let i = 1; i < stroke.points.length; i++) {
+          ctx.lineTo(stroke.points[i].x * width, stroke.points[i].y * height);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    },
+    [],
+  );
 
   useEffect(() => {
     const resize = () => {
@@ -124,51 +168,76 @@ export function DrawerCanvasScreen({
     redrawCanvas(strokes, null);
   }, [strokes, redrawCanvas]);
 
-  const getRelativePoint = (event: PointerEvent<HTMLCanvasElement>): Point => {
+  const getNormalizedPoint = (event: PointerEvent<HTMLCanvasElement>): NormalizedPoint => {
     const canvas = canvasRef.current!;
     const rect = canvas.getBoundingClientRect();
+    const width = Math.max(1, rect.width);
+    const height = Math.max(1, rect.height);
     return {
-      x: event.clientX - rect.left,
-      y: event.clientY - rect.top,
+      x: Math.max(0, Math.min(1, (event.clientX - rect.left) / width)),
+      y: Math.max(0, Math.min(1, (event.clientY - rect.top) / height)),
     };
   };
 
   const handlePointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
     event.currentTarget.setPointerCapture(event.pointerId);
-    const pt = getRelativePoint(event);
-    const stroke: Stroke = {
+    const canvas = canvasRef.current!;
+    const rect = canvas.getBoundingClientRect();
+    const width = Math.max(1, rect.width);
+    const pt = getNormalizedPoint(event);
+    const brushPx = isEraser ? BRUSH_SIZES[brushIndex].size * 2.2 : BRUSH_SIZES[brushIndex].size;
+    const sizeRatio = brushPx / width;
+    const stroke: DrawStroke = {
+      id: crypto.randomUUID(),
       color: isEraser ? '#FFFFFF' : selectedColor,
-      size: isEraser ? BRUSH_SIZES[brushIndex].size * 2.2 : BRUSH_SIZES[brushIndex].size,
+      sizeRatio,
       points: [pt],
     };
     activeStrokeRef.current = stroke;
+    pendingPointsRef.current = [];
     redrawCanvas(strokesRef.current, stroke);
+    onStrokeStart?.(stroke.id, stroke.color, stroke.sizeRatio, pt);
   };
 
   const handlePointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
     const current = activeStrokeRef.current;
     if (!current) return;
-    current.points.push(getRelativePoint(event));
+    const pt = getNormalizedPoint(event);
+    current.points.push(pt);
     redrawCanvas(strokesRef.current, current);
+
+    if (onStrokePoints) {
+      pendingPointsRef.current.push(pt);
+      if (flushTimerRef.current === null) {
+        flushTimerRef.current = window.setTimeout(flushPendingPoints, STREAM_FLUSH_MS);
+      }
+    }
   };
 
   const finishStroke = () => {
     const current = activeStrokeRef.current;
     if (!current) return;
+    flushPendingPoints();
     activeStrokeRef.current = null;
     const next = [...strokesRef.current, current];
     setStrokes(next);
+    onStrokeEnd?.(current.id);
     if (canvasRef.current && onCanvasSnapshot) {
       onCanvasSnapshot(canvasRef.current.toDataURL('image/png'));
     }
   };
 
   const handleUndo = () => {
-    setStrokes((prev) => prev.slice(0, -1));
+    setStrokes((prev) => {
+      if (prev.length === 0) return prev;
+      return prev.slice(0, -1);
+    });
+    onUndo?.();
   };
 
   const handleClear = () => {
     setStrokes([]);
+    onClear?.();
   };
 
   const progressPercent = Math.max(0, Math.min(100, (secondsLeft / Math.max(1, totalSeconds)) * 100));

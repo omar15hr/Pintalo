@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import type { DrawStroke } from '../types/room';
 import { CountdownRing } from './CountdownRing';
 
 export interface GuessItem {
@@ -17,8 +18,13 @@ interface GuesserScreenProps {
   secretWord: string;
   totalSeconds: number;
   initialSeconds?: number;
+  secondsLeft?: number;
   drawingDataUrl?: string | null;
+  liveStrokes?: DrawStroke[];
   initialGuesses?: GuessItem[];
+  guesses?: GuessItem[];
+  hasGuessed?: boolean;
+  onSubmitGuess?: (text: string) => void;
   onFinishGame?: () => void;
   previewIllustration?: boolean;
 }
@@ -38,23 +44,108 @@ export function GuesserScreen({
   secretWord,
   totalSeconds,
   initialSeconds,
+  secondsLeft: controlledSecondsLeft,
   drawingDataUrl,
+  liveStrokes,
   initialGuesses = [],
+  guesses: controlledGuesses,
+  hasGuessed: controlledHasGuessed,
+  onSubmitGuess,
   onFinishGame,
   previewIllustration = false,
 }: GuesserScreenProps) {
-  const [secondsLeft, setSecondsLeft] = useState(initialSeconds ?? totalSeconds);
+  const [internalSecondsLeft, setInternalSecondsLeft] = useState(initialSeconds ?? totalSeconds);
+  const secondsLeft = controlledSecondsLeft ?? internalSecondsLeft;
   const [guessInput, setGuessInput] = useState('');
-  const [guesses, setGuesses] = useState<GuessItem[]>(initialGuesses);
-  const [hasGuessed, setHasGuessed] = useState(false);
+  const [internalGuesses, setInternalGuesses] = useState<GuessItem[]>(initialGuesses);
+  const [internalHasGuessed, setInternalHasGuessed] = useState(false);
+
+  const guesses = controlledGuesses ?? internalGuesses;
+  const hasGuessed = controlledHasGuessed ?? internalHasGuessed;
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const liveStrokesRef = useRef<DrawStroke[]>(liveStrokes ?? []);
+  liveStrokesRef.current = liveStrokes ?? [];
 
   useEffect(() => {
-    if (secondsLeft <= 0) return;
+    if (controlledSecondsLeft !== undefined) return;
+    if (internalSecondsLeft <= 0) return;
     const timer = window.setInterval(() => {
-      setSecondsLeft((prev) => Math.max(0, prev - 1));
+      setInternalSecondsLeft((prev) => Math.max(0, prev - 1));
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [secondsLeft]);
+  }, [controlledSecondsLeft, internalSecondsLeft]);
+
+  const redrawLiveCanvas = useCallback((strokes: DrawStroke[]) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const dpr = window.devicePixelRatio || 1;
+    const width = canvas.width / dpr;
+    const height = canvas.height / dpr;
+
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, width, height);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    for (const stroke of strokes) {
+      if (stroke.points.length === 0) continue;
+      const lineWidth = Math.max(1.5, stroke.sizeRatio * width);
+      ctx.strokeStyle = stroke.color;
+      ctx.fillStyle = stroke.color;
+      ctx.lineWidth = lineWidth;
+
+      if (stroke.points.length === 1) {
+        ctx.beginPath();
+        ctx.arc(
+          stroke.points[0].x * width,
+          stroke.points[0].y * height,
+          lineWidth / 2,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+        continue;
+      }
+
+      ctx.beginPath();
+      ctx.moveTo(stroke.points[0].x * width, stroke.points[0].y * height);
+      for (let i = 1; i < stroke.points.length; i++) {
+        ctx.lineTo(stroke.points[i].x * width, stroke.points[i].y * height);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }, []);
+
+  useEffect(() => {
+    if (liveStrokes === undefined) return;
+    const resize = () => {
+      const canvas = canvasRef.current;
+      const container = containerRef.current;
+      if (!canvas || !container) return;
+      const rect = container.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      redrawLiveCanvas(liveStrokesRef.current);
+    };
+
+    resize();
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, [liveStrokes !== undefined, redrawLiveCanvas]);
+
+  useEffect(() => {
+    if (liveStrokes === undefined) return;
+    redrawLiveCanvas(liveStrokes);
+  }, [liveStrokes, redrawLiveCanvas]);
 
   const trimmedWord = secretWord.trim();
   const wordChars = trimmedWord.split('');
@@ -66,10 +157,16 @@ export function GuesserScreen({
     const text = guessInput.trim();
     if (!text || hasGuessed) return;
 
+    if (onSubmitGuess) {
+      onSubmitGuess(text);
+      setGuessInput('');
+      return;
+    }
+
     const isCorrect = normalizeForCompare(text) === normalizeForCompare(trimmedWord);
     if (isCorrect) {
       const earned = Math.max(80, Math.round(100 + (secondsLeft / Math.max(1, totalSeconds)) * 120));
-      setGuesses((prev) => [
+      setInternalGuesses((prev) => [
         ...prev,
         {
           id: crypto.randomUUID(),
@@ -80,9 +177,9 @@ export function GuesserScreen({
           isOwn: true,
         },
       ]);
-      setHasGuessed(true);
+      setInternalHasGuessed(true);
     } else {
-      setGuesses((prev) => [
+      setInternalGuesses((prev) => [
         ...prev,
         {
           id: crypto.randomUUID(),
@@ -105,19 +202,27 @@ export function GuesserScreen({
               Dibuja {drawerName} · Ronda {round} de {totalRounds}
             </p>
 
-            <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-2">
-              {wordChars.map((ch, idx) =>
-                ch === ' ' ? (
-                  <span key={idx} className="w-3" aria-hidden="true" />
-                ) : (
-                  <span key={idx} className="h-[3.5px] w-[19px] rounded-full bg-[#1D1B2E]" />
-                ),
-              )}
-            </div>
+            {hasGuessed ? (
+              <p className="mt-1.5 font-display text-[22px] leading-tight font-bold text-[#17603F] uppercase">
+                {trimmedWord}
+              </p>
+            ) : (
+              <>
+                <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-2">
+                  {wordChars.map((ch, idx) =>
+                    ch === ' ' ? (
+                      <span key={idx} className="w-3" aria-hidden="true" />
+                    ) : (
+                      <span key={idx} className="h-[3.5px] w-[19px] rounded-full bg-[#1D1B2E]" />
+                    ),
+                  )}
+                </div>
 
-            <p className="mt-1.5 text-[12.5px] font-medium text-[#625D70]">
-              {letterCount} {letterCount === 1 ? 'letra' : 'letras'}
-            </p>
+                <p className="mt-1.5 text-[12.5px] font-medium text-[#625D70]">
+                  {letterCount} {letterCount === 1 ? 'letra' : 'letras'}
+                </p>
+              </>
+            )}
           </div>
 
           <CountdownRing secondsLeft={secondsLeft} totalSeconds={totalSeconds} />
@@ -131,13 +236,25 @@ export function GuesserScreen({
         </div>
       </header>
 
-      <section className="relative mt-3 aspect-[1.06/1] w-full overflow-hidden rounded-[22px] border-2 border-[#1D1B2E] bg-white">
+      <section
+        ref={containerRef}
+        className="relative mt-3 aspect-[1.06/1] w-full overflow-hidden rounded-[22px] border-2 border-[#1D1B2E] bg-white"
+      >
         <div className="absolute top-3 left-3 z-10 flex items-center gap-1.5 rounded-full bg-[#1D1B2E] px-3 py-1 text-[11.5px] font-bold tracking-[0.06em] text-white uppercase">
-          <span className="h-2 w-2 rounded-full bg-[#D2401F]" />
+          <span className="h-2 w-2 animate-pulse rounded-full bg-[#D2401F]" />
           <span>En vivo</span>
         </div>
 
-        {drawingDataUrl ? (
+        {liveStrokes !== undefined ? (
+          <>
+            <canvas ref={canvasRef} className="h-full w-full" />
+            {liveStrokes.length === 0 && (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-[14px] font-medium text-[#9A93A8]">
+                Esperando trazos de {drawerName}...
+              </div>
+            )}
+          </>
+        ) : drawingDataUrl ? (
           <img
             src={drawingDataUrl}
             alt="Dibujo en vivo"

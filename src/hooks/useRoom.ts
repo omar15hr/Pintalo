@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import {
+  DEFAULT_TOTAL_ROUNDS,
   DEFAULT_TURN_DURATION,
   MAX_CREATE_RETRIES,
   MAX_PLAYERS,
@@ -11,6 +12,7 @@ import {
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode } from '../lib/roomCode';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type {
+  GameBroadcastEvent,
   Player,
   PresencePayload,
   RoomBroadcastEvent,
@@ -21,6 +23,16 @@ import type {
 } from '../types/room';
 
 const BROADCAST_EVENT = 'room_event';
+const GAME_BROADCAST_EVENT = 'game_event';
+
+function shuffleIds(ids: string[]): string[] {
+  const copy = [...ids];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
 
 function extractPresenceEntries(channel: RealtimeChannel): PresencePayload[] {
   const rawState = channel.presenceState<PresencePayload>();
@@ -67,6 +79,7 @@ function subscribeAndWaitForSync(
   playerId: string,
   onSync: (channel: RealtimeChannel) => void,
   onBroadcast: (event: RoomBroadcastEvent) => void,
+  onGameBroadcast: (event: GameBroadcastEvent) => void,
 ): Promise<SubscribeResult> {
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -114,6 +127,12 @@ function subscribeAndWaitForSync(
       }
     });
 
+    channel.on('broadcast', { event: GAME_BROADCAST_EVENT }, ({ payload }) => {
+      if (payload && typeof payload === 'object' && 'type' in payload) {
+        onGameBroadcast(payload as GameBroadcastEvent);
+      }
+    });
+
     channel.subscribe((status) => {
       if (status === 'SUBSCRIBED') {
         isSubscribed = true;
@@ -140,6 +159,8 @@ export interface UseRoomReturn extends RoomState {
   setTurnDuration: (duration: TurnDuration) => Promise<void>;
   startGame: () => Promise<void>;
   returnToLobby: () => Promise<void>;
+  sendGameEvent: (event: GameBroadcastEvent) => void;
+  subscribeGameEvents: (listener: (event: GameBroadcastEvent) => void) => () => void;
   clearError: () => void;
 }
 
@@ -148,6 +169,7 @@ export function useRoom(): UseRoomReturn {
   const channelRef = useRef<RealtimeChannel | null>(null);
   const myPresenceRef = useRef<PresencePayload | null>(null);
   const statusRef = useRef<RoomStatus>('lobby');
+  const gameListenersRef = useRef<Set<(event: GameBroadcastEvent) => void>>(new Set());
 
   const [state, setState] = useState<RoomState>(() => ({
     code: null,
@@ -159,6 +181,7 @@ export function useRoom(): UseRoomReturn {
     isConnected: false,
     isJoining: false,
     error: isSupabaseConfigured ? null : 'MISSING_ENV',
+    gameStartConfig: null,
   }));
 
   const cleanupChannel = useCallback(async () => {
@@ -207,6 +230,12 @@ export function useRoom(): UseRoomReturn {
     }
   }, []);
 
+  const handleGameBroadcast = useCallback((event: GameBroadcastEvent) => {
+    for (const listener of gameListenersRef.current) {
+      listener(event);
+    }
+  }, []);
+
   const handleBroadcast = useCallback((event: RoomBroadcastEvent) => {
     if (event.type === 'game:start') {
       statusRef.current = 'playing';
@@ -214,10 +243,18 @@ export function useRoom(): UseRoomReturn {
         ...prev,
         status: 'playing',
         turnDuration: event.turnDuration ?? prev.turnDuration,
+        gameStartConfig: {
+          turnOrder:
+            event.turnOrder && event.turnOrder.length > 0
+              ? event.turnOrder
+              : prev.players.map((p) => p.id),
+          totalRounds: event.totalRounds ?? DEFAULT_TOTAL_ROUNDS,
+          startedAt: event.startedAt,
+        },
       }));
     } else if (event.type === 'game:return_to_lobby') {
       statusRef.current = 'lobby';
-      setState((prev) => ({ ...prev, status: 'lobby' }));
+      setState((prev) => ({ ...prev, status: 'lobby', gameStartConfig: null }));
     } else if (event.type === 'room:settings') {
       setState((prev) => ({ ...prev, turnDuration: event.turnDuration }));
     }
@@ -246,6 +283,7 @@ export function useRoom(): UseRoomReturn {
             playerIdRef.current,
             handlePresenceSync,
             handleBroadcast,
+            handleGameBroadcast,
           );
 
           if (initialEntries.length > 0) {
@@ -283,6 +321,7 @@ export function useRoom(): UseRoomReturn {
             isConnected: true,
             isJoining: false,
             error: null,
+            gameStartConfig: null,
           });
 
           return true;
@@ -297,7 +336,7 @@ export function useRoom(): UseRoomReturn {
       setState((prev) => ({ ...prev, isJoining: false, error: 'CONNECTION_ERROR' }));
       return false;
     },
-    [cleanupChannel, handleBroadcast, handlePresenceSync],
+    [cleanupChannel, handleBroadcast, handleGameBroadcast, handlePresenceSync],
   );
 
   const joinRoom = useCallback(
@@ -326,6 +365,7 @@ export function useRoom(): UseRoomReturn {
           playerIdRef.current,
           handlePresenceSync,
           handleBroadcast,
+          handleGameBroadcast,
         );
 
         if (initialEntries.length === 0) {
@@ -382,6 +422,7 @@ export function useRoom(): UseRoomReturn {
           isConnected: true,
           isJoining: false,
           error: null,
+          gameStartConfig: null,
         });
 
         return true;
@@ -392,7 +433,7 @@ export function useRoom(): UseRoomReturn {
         return false;
       }
     },
-    [cleanupChannel, handleBroadcast, handlePresenceSync],
+    [cleanupChannel, handleBroadcast, handleGameBroadcast, handlePresenceSync],
   );
 
   const leaveRoom = useCallback(async () => {
@@ -407,6 +448,7 @@ export function useRoom(): UseRoomReturn {
       isConnected: false,
       isJoining: false,
       error: isSupabaseConfigured ? null : 'MISSING_ENV',
+      gameStartConfig: null,
     });
   }, [cleanupChannel]);
 
@@ -465,11 +507,15 @@ export function useRoom(): UseRoomReturn {
 
     await channel.track(updatedPresence);
 
+    const turnOrder = shuffleIds(state.players.map((p) => p.id));
+
     const event: RoomBroadcastEvent = {
       type: 'game:start',
       startedBy: playerIdRef.current,
       startedAt: Date.now(),
       turnDuration: state.turnDuration,
+      turnOrder,
+      totalRounds: DEFAULT_TOTAL_ROUNDS,
     };
 
     await channel.send({
@@ -477,7 +523,7 @@ export function useRoom(): UseRoomReturn {
       event: BROADCAST_EVENT,
       payload: event,
     });
-  }, [state.hostId, state.players.length, state.turnDuration]);
+  }, [state.hostId, state.players, state.turnDuration]);
 
   const returnToLobby = useCallback(async () => {
     const channel = channelRef.current;
@@ -508,6 +554,26 @@ export function useRoom(): UseRoomReturn {
     });
   }, [state.hostId]);
 
+  const sendGameEvent = useCallback((event: GameBroadcastEvent) => {
+    const channel = channelRef.current;
+    if (!channel) return;
+    void channel.send({
+      type: 'broadcast',
+      event: GAME_BROADCAST_EVENT,
+      payload: event,
+    });
+  }, []);
+
+  const subscribeGameEvents = useCallback(
+    (listener: (event: GameBroadcastEvent) => void) => {
+      gameListenersRef.current.add(listener);
+      return () => {
+        gameListenersRef.current.delete(listener);
+      };
+    },
+    [],
+  );
+
   const clearError = useCallback(() => {
     setState((prev) => ({ ...prev, error: null }));
   }, []);
@@ -531,6 +597,8 @@ export function useRoom(): UseRoomReturn {
     setTurnDuration,
     startGame,
     returnToLobby,
+    sendGameEvent,
+    subscribeGameEvents,
     clearError,
   };
 }

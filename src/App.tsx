@@ -204,10 +204,14 @@ export default function App() {
   if (room.status === 'playing') {
     return (
       <GameFlow
+        key={room.gameStartConfig?.startedAt ?? 'active-game'}
         players={room.players}
         currentPlayerId={room.currentPlayerId}
         isHost={room.isHost}
         turnDuration={room.turnDuration}
+        gameStartConfig={room.gameStartConfig}
+        sendGameEvent={room.sendGameEvent}
+        subscribeGameEvents={room.subscribeGameEvents}
         onReturnToLobby={room.returnToLobby}
         onLeaveRoom={handleLeaveRoom}
       />
