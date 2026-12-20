@@ -9,6 +9,7 @@ import {
   NICKNAME_MAX_LENGTH,
   PRESENCE_SYNC_TIMEOUT_MS,
 } from '../lib/constants';
+import { createId } from '../lib/id';
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode } from '../lib/roomCode';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type {
@@ -165,7 +166,7 @@ export interface UseRoomReturn extends RoomState {
 }
 
 export function useRoom(): UseRoomReturn {
-  const playerIdRef = useRef<string>(crypto.randomUUID());
+  const playerIdRef = useRef<string>(createId());
   const channelRef = useRef<RealtimeChannel | null>(null);
   const myPresenceRef = useRef<PresencePayload | null>(null);
   const statusRef = useRef<RoomStatus>('lobby');

@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { createId } from '../lib/id';
+import { isCloseGuess, isCorrectGuess } from '../lib/text';
 import type { DrawStroke } from '../types/room';
+import { ChatFeed } from './ChatFeed';
 import { CountdownRing } from './CountdownRing';
 
 export interface GuessItem {
@@ -29,13 +32,7 @@ interface GuesserScreenProps {
   previewIllustration?: boolean;
 }
 
-function normalizeForCompare(str: string): string {
-  return str
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim()
-    .toLowerCase();
-}
+const GUESS_MAX_LENGTH = 40;
 
 export function GuesserScreen({
   drawerName,
@@ -154,7 +151,7 @@ export function GuesserScreen({
 
   const handleGuessSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const text = guessInput.trim();
+    const text = guessInput.replace(/\s+/g, ' ').trim().slice(0, GUESS_MAX_LENGTH);
     if (!text || hasGuessed) return;
 
     if (onSubmitGuess) {
@@ -163,13 +160,13 @@ export function GuesserScreen({
       return;
     }
 
-    const isCorrect = normalizeForCompare(text) === normalizeForCompare(trimmedWord);
+    const isCorrect = isCorrectGuess(text, trimmedWord);
     if (isCorrect) {
       const earned = Math.max(80, Math.round(100 + (secondsLeft / Math.max(1, totalSeconds)) * 120));
       setInternalGuesses((prev) => [
         ...prev,
         {
-          id: crypto.randomUUID(),
+          id: createId(),
           playerName: 'Tú',
           text,
           status: 'correct',
@@ -182,10 +179,10 @@ export function GuesserScreen({
       setInternalGuesses((prev) => [
         ...prev,
         {
-          id: crypto.randomUUID(),
+          id: createId(),
           playerName: 'Tú',
           text,
-          status: 'close',
+          status: isCloseGuess(text, trimmedWord) ? 'close' : 'normal',
           isOwn: true,
         },
       ]);
@@ -194,7 +191,7 @@ export function GuesserScreen({
   };
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[390px] flex-col px-5 py-4">
+    <main className="mx-auto flex h-dvh min-h-[660px] w-full max-w-[390px] flex-col px-5 py-4">
       <header>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 pt-0.5">
@@ -238,7 +235,7 @@ export function GuesserScreen({
 
       <section
         ref={containerRef}
-        className="relative mt-3 aspect-[1.06/1] w-full overflow-hidden rounded-[22px] border-2 border-[#1D1B2E] bg-white"
+        className="relative mt-3 aspect-[1.06/1] w-full shrink-0 overflow-hidden rounded-[22px] border-2 border-[#1D1B2E] bg-white"
       >
         <div className="absolute top-3 left-3 z-10 flex items-center gap-1.5 rounded-full bg-[#1D1B2E] px-3 py-1 text-[11.5px] font-bold tracking-[0.06em] text-white uppercase">
           <span className="h-2 w-2 animate-pulse rounded-full bg-[#D2401F]" />
@@ -293,51 +290,31 @@ export function GuesserScreen({
         )}
       </section>
 
-      <section
-        className="mt-auto flex flex-1 flex-col justify-end gap-2 py-3"
-        aria-label="Intentos de los jugadores"
-      >
-        {guesses.slice(-5).map((item) => {
-          if (item.status === 'correct') {
-            return (
-              <div
-                key={item.id}
-                className="flex items-center justify-between rounded-[14px] border-[1.5px] border-[#2E9C6A] bg-[#DDF2E7] px-3.5 py-2.5 text-[14px] font-bold text-[#17603F]"
-              >
-                <span>
-                  {item.isOwn ? '¡Adivinaste la palabra!' : `${item.playerName} adivinó la palabra`}
-                </span>
-                {item.points !== undefined && <span>+{item.points}</span>}
-              </div>
-            );
-          }
-
-          if (item.status === 'close') {
-            return (
-              <div
-                key={item.id}
-                className="rounded-[14px] bg-[#FDE7E1] px-3.5 py-2.5 text-[14px] text-[#9E2F18]"
-              >
-                <strong className="font-bold">{item.playerName}:</strong> {item.text} ·{' '}
-                <strong className="font-bold">casi... no es</strong>
-              </div>
-            );
-          }
-
-          return (
-            <p key={item.id} className="px-0.5 text-[14.5px] text-[#1D1B2E]">
-              <strong className="font-bold">{item.playerName}:</strong> {item.text}
-            </p>
-          );
-        })}
+      <section className="mt-3 flex min-h-[110px] flex-1 flex-col" aria-label="Chat en vivo">
+        <div className="mb-1.5 flex items-center justify-between px-0.5">
+          <span className="text-[12px] font-bold tracking-[0.06em] text-[#625D70] uppercase">
+            Chat en vivo
+          </span>
+          <span className="text-[12px] font-medium text-[#9A93A8]">
+            {guesses.length} {guesses.length === 1 ? 'intento' : 'intentos'}
+          </span>
+        </div>
+        <ChatFeed
+          items={guesses}
+          emptyText="Aún nadie ha escrito. ¡Sé el primero en adivinar!"
+          className="min-h-0 flex-1 rounded-[16px] border-[1.5px] border-[#E3DDD0] bg-white p-2.5"
+        />
       </section>
 
-      <form onSubmit={handleGuessSubmit} className="mt-1">
+      <form onSubmit={handleGuessSubmit} className="mt-3 shrink-0">
         <label
           htmlFor="guess-input"
-          className="mb-1.5 block text-[13.5px] font-bold text-[#1D1B2E]"
+          className="mb-1.5 flex items-baseline justify-between gap-2 text-[13.5px] font-bold text-[#1D1B2E]"
         >
-          Tu respuesta
+          <span>Tu respuesta</span>
+          <span className="text-[11.5px] font-medium text-[#9A93A8]">
+            No importan tildes ni mayúsculas
+          </span>
         </label>
 
         <div className="flex items-center gap-2.5">
@@ -346,7 +323,13 @@ export function GuesserScreen({
             type="text"
             value={guessInput}
             disabled={hasGuessed}
+            maxLength={GUESS_MAX_LENGTH}
             autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            enterKeyHint="send"
+            autoFocus
             placeholder={hasGuessed ? '¡Ya adivinaste esta ronda!' : 'Escribe y envía'}
             onChange={(e) => setGuessInput(e.target.value)}
             className="h-[52px] flex-1 rounded-[16px] border-2 border-[#1D1B2E] bg-white px-4 text-[15px] font-medium text-[#1D1B2E] placeholder:text-[#8B8699] focus:outline-none disabled:bg-[#FFFDF8] disabled:opacity-60"

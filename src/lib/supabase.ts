@@ -9,7 +9,7 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
   ? createClient(supabaseUrl!, supabaseAnonKey!, {
       realtime: {
         params: {
-          eventsPerSecond: 10,
+          eventsPerSecond: 30,
         },
       },
     })

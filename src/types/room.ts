@@ -69,6 +69,26 @@ export type GameBroadcastEvent =
   | { type: 'turn:next'; turnIndex: number; round: number; drawerId: string }
   | { type: 'game:finish'; turnIndex: number }
   | {
+      /**
+       * Periodic heartbeat sent by the drawer during the drawing phase so that
+       * players who missed events (background tab, phone screen locked, socket
+       * reconnect...) can catch up. `strokes` is only included when answering
+       * a `turn:sync_request` (full canvas snapshot).
+       */
+      type: 'turn:sync';
+      turnIndex: number;
+      round: number;
+      senderId: string;
+      drawerId: string;
+      word: string;
+      secondsLeft: number;
+      strokeCount: number;
+      guessedPlayerIds: string[];
+      targetId?: string;
+      strokes?: DrawStroke[];
+    }
+  | { type: 'turn:sync_request'; turnIndex: number; requesterId: string }
+  | {
       type: 'draw:stroke_start';
       turnIndex: number;
       senderId: string;

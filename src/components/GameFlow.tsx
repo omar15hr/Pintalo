@@ -13,6 +13,8 @@ import type {
   TurnDuration,
   TurnEndReason,
 } from '../types/room';
+import { createId } from '../lib/id';
+import { isCloseGuess, isCorrectGuess } from '../lib/text';
 import { DrawerCanvasScreen } from './DrawerCanvasScreen';
 import { GuesserScreen, type GuessItem } from './GuesserScreen';
 import { ResultsScreen, type PlayerScore } from './ResultsScreen';
@@ -40,43 +42,22 @@ interface GameFlowProps {
 }
 
 const DRAWER_BONUS_PER_GUESSER = 50;
+/** How often the drawer broadcasts a `turn:sync` heartbeat while drawing. */
+const SYNC_INTERVAL_MS = 2500;
+/** Minimum delay between two `turn:sync_request` sent by the same client. */
+const SYNC_REQUEST_THROTTLE_MS = 2000;
 
-function normalizeForCompare(str: string): string {
-  return str
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase();
+function roundCoord(n: number): number {
+  return Math.round(n * 1000) / 1000;
 }
 
-function levenshtein(a: string, b: string): number {
-  if (a === b) return 0;
-  if (a.length === 0) return b.length;
-  if (b.length === 0) return a.length;
-
-  const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
-  const curr = new Array<number>(b.length + 1);
-
-  for (let i = 1; i <= a.length; i++) {
-    curr[0] = i;
-    for (let j = 1; j <= b.length; j++) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
-    }
-    for (let j = 0; j <= b.length; j++) {
-      prev[j] = curr[j];
-    }
-  }
-  return prev[b.length];
-}
-
-function isCloseGuess(guess: string, secret: string): boolean {
-  const g = normalizeForCompare(guess);
-  const s = normalizeForCompare(secret);
-  if (!g || !s || g === s) return false;
-  const dist = levenshtein(g, s);
-  return s.length <= 4 ? dist === 1 : dist <= 2;
+function snapshotStrokes(strokes: DrawStroke[]): DrawStroke[] {
+  return strokes.map((s) => ({
+    id: s.id,
+    color: s.color,
+    sizeRatio: s.sizeRatio,
+    points: s.points.map((p) => ({ x: roundCoord(p.x), y: roundCoord(p.y) })),
+  }));
 }
 
 export function GameFlow({
@@ -171,21 +152,67 @@ export function GameFlow({
   const stateRef = useRef({
     phase,
     turnIndex,
+    round,
     drawerId,
     secretWord,
     guessedPlayerIds,
+    drawingSecondsLeft,
   });
   stateRef.current = {
     phase,
     turnIndex,
+    round,
     drawerId,
     secretWord,
     guessedPlayerIds,
+    drawingSecondsLeft,
   };
 
   const turnEndedSentRef = useRef<number>(-1);
   const turnAdvancedSentRef = useRef<number>(-1);
   const seenGuessIdsRef = useRef<Set<string>>(new Set());
+
+  // Drawer: authoritative copy of the strokes of the current turn (for snapshots)
+  const drawerStrokesRef = useRef<DrawStroke[]>([]);
+  // Guessers: synchronously-updated stroke count / ids (state may not be rendered yet)
+  const liveStrokeIdsRef = useRef<string[]>([]);
+  const lastSyncRequestRef = useRef<number>(0);
+
+  const requestSync = useCallback(
+    (forTurnIndex: number, force = false) => {
+      const now = Date.now();
+      if (!force && now - lastSyncRequestRef.current < SYNC_REQUEST_THROTTLE_MS) return;
+      lastSyncRequestRef.current = now;
+      sendGameEvent({
+        type: 'turn:sync_request',
+        turnIndex: forTurnIndex,
+        requesterId: currentPlayerId,
+      });
+    },
+    [sendGameEvent, currentPlayerId],
+  );
+
+  const sendSync = useCallback(
+    (targetId?: string) => {
+      const current = stateRef.current;
+      if (current.phase !== 'drawing' || current.drawerId !== currentPlayerId) return;
+      sendGameEvent({
+        type: 'turn:sync',
+        turnIndex: current.turnIndex,
+        round: current.round,
+        senderId: currentPlayerId,
+        drawerId: current.drawerId,
+        word: current.secretWord,
+        secondsLeft: current.drawingSecondsLeft,
+        strokeCount: drawerStrokesRef.current.length,
+        guessedPlayerIds: current.guessedPlayerIds,
+        ...(targetId
+          ? { targetId, strokes: snapshotStrokes(drawerStrokesRef.current) }
+          : {}),
+      });
+    },
+    [sendGameEvent, currentPlayerId],
+  );
 
   const findNextValidTurn = useCallback(
     (fromTurnIndex: number): { index: number; turn: ScheduledTurn } | null => {
@@ -221,7 +248,9 @@ export function GameFlow({
       const current = stateRef.current;
 
       if (event.type === 'turn:word_selected') {
-        if (event.turnIndex !== current.turnIndex) return;
+        if (event.turnIndex !== current.turnIndex || current.phase !== 'choosing') return;
+        drawerStrokesRef.current = [];
+        liveStrokeIdsRef.current = [];
         setSecretWord(event.word);
         setLiveStrokes([]);
         setGuesses([]);
@@ -347,6 +376,8 @@ export function GameFlow({
       if (event.type === 'turn:next') {
         if (event.turnIndex <= current.turnIndex && current.phase !== 'turn-end') return;
         seenGuessIdsRef.current.clear();
+        drawerStrokesRef.current = [];
+        liveStrokeIdsRef.current = [];
         setTurnIndex(event.turnIndex);
         setRound(event.round);
         setDrawerId(event.drawerId);
@@ -367,11 +398,96 @@ export function GameFlow({
         return;
       }
 
+      if (event.type === 'turn:sync_request') {
+        // Only the active drawer answers, with a full snapshot for the requester
+        if (event.requesterId === currentPlayerId) return;
+        if (current.phase !== 'drawing' || current.drawerId !== currentPlayerId) return;
+        if (event.turnIndex > current.turnIndex) return;
+        sendSync(event.requesterId);
+        return;
+      }
+
+      if (event.type === 'turn:sync') {
+        if (event.senderId === currentPlayerId) return;
+        if (event.turnIndex < current.turnIndex) return;
+        const sameTurn = event.turnIndex === current.turnIndex;
+        if (sameTurn && (current.phase === 'turn-end' || current.phase === 'results')) return;
+
+        const needsAdopt = !sameTurn || current.phase !== 'drawing';
+        const isForMe = !event.targetId || event.targetId === currentPlayerId;
+
+        if (needsAdopt) {
+          // We missed `turn:word_selected` and/or `turn:next`: catch up now
+          if (!sameTurn) {
+            seenGuessIdsRef.current.clear();
+            setGuesses([]);
+            setRecentWrongAttempts([]);
+            setTurnEarnedPoints([]);
+          }
+          const strokes = isForMe && event.strokes ? event.strokes : [];
+          liveStrokeIdsRef.current = strokes.map((s) => s.id);
+          drawerStrokesRef.current = [];
+          setTurnIndex(event.turnIndex);
+          setRound(event.round);
+          setDrawerId(event.drawerId);
+          setSecretWord(event.word);
+          setRevealedWord(null);
+          setGuessedPlayerIds((prev) =>
+            sameTurn
+              ? Array.from(new Set([...prev, ...event.guessedPlayerIds]))
+              : [...event.guessedPlayerIds],
+          );
+          setLiveStrokes(strokes);
+          setDrawingSecondsLeft(event.secondsLeft);
+          setPhase('drawing');
+          stateRef.current = {
+            ...current,
+            phase: 'drawing',
+            turnIndex: event.turnIndex,
+            round: event.round,
+            drawerId: event.drawerId,
+            secretWord: event.word,
+            drawingSecondsLeft: event.secondsLeft,
+          };
+          if (strokes.length !== event.strokeCount) {
+            requestSync(event.turnIndex, true);
+          }
+          return;
+        }
+
+        // Same turn, already drawing: correct drift
+        if (Math.abs(event.secondsLeft - current.drawingSecondsLeft) > 2) {
+          setDrawingSecondsLeft(event.secondsLeft);
+        }
+        if (event.guessedPlayerIds.some((id) => !current.guessedPlayerIds.includes(id))) {
+          setGuessedPlayerIds((prev) => Array.from(new Set([...prev, ...event.guessedPlayerIds])));
+        }
+        if (event.strokes) {
+          if (!isForMe) return;
+          liveStrokeIdsRef.current = event.strokes.map((s) => s.id);
+          setLiveStrokes(event.strokes);
+          return;
+        }
+        if (event.strokeCount !== liveStrokeIdsRef.current.length) {
+          requestSync(event.turnIndex);
+        }
+        return;
+      }
+
       // Live drawing events (ignore our own broadcasts; drawer renders locally)
-      if (event.turnIndex !== current.turnIndex || current.phase !== 'drawing') return;
       if (event.senderId === currentPlayerId) return;
+      if (event.turnIndex < current.turnIndex) return;
+      if (event.turnIndex > current.turnIndex || current.phase !== 'drawing') {
+        // Drawing is happening but we're not on the canvas: we missed something
+        const sameTurnEnded =
+          event.turnIndex === current.turnIndex &&
+          (current.phase === 'turn-end' || current.phase === 'results');
+        if (!sameTurnEnded) requestSync(event.turnIndex);
+        return;
+      }
 
       if (event.type === 'draw:stroke_start') {
+        liveStrokeIdsRef.current = [...liveStrokeIdsRef.current, event.strokeId];
         setLiveStrokes((prev) => [
           ...prev,
           {
@@ -382,6 +498,11 @@ export function GameFlow({
           },
         ]);
       } else if (event.type === 'draw:stroke_points') {
+        if (!liveStrokeIdsRef.current.includes(event.strokeId)) {
+          // Missed the start of this stroke
+          requestSync(event.turnIndex);
+          return;
+        }
         setLiveStrokes((prev) => {
           const idx = prev.findIndex((s) => s.id === event.strokeId);
           if (idx === -1) return prev;
@@ -393,12 +514,40 @@ export function GameFlow({
           return next;
         });
       } else if (event.type === 'draw:undo') {
+        liveStrokeIdsRef.current = liveStrokeIdsRef.current.slice(0, -1);
         setLiveStrokes((prev) => prev.slice(0, -1));
       } else if (event.type === 'draw:clear') {
+        liveStrokeIdsRef.current = [];
         setLiveStrokes([]);
       }
     });
-  }, [subscribeGameEvents, currentPlayerId, turnDuration, getPlayerMeta]);
+  }, [subscribeGameEvents, currentPlayerId, turnDuration, getPlayerMeta, requestSync, sendSync]);
+
+  // Drawer: periodic heartbeat so players who missed events can catch up
+  const isCurrentDrawer = currentPlayerId === drawerId;
+  useEffect(() => {
+    if (!isCurrentDrawer || phase !== 'drawing') return;
+    const timer = window.setInterval(() => sendSync(), SYNC_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [isCurrentDrawer, phase, turnIndex, sendSync]);
+
+  // Guessers: when the tab/app comes back to the foreground, ask for a fresh snapshot
+  useEffect(() => {
+    if (isCurrentDrawer) return;
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      const current = stateRef.current;
+      if (current.phase === 'choosing' || current.phase === 'drawing') {
+        requestSync(current.turnIndex, true);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onVisible);
+    };
+  }, [isCurrentDrawer, requestSync]);
 
   // Countdown timer during drawing phase
   useEffect(() => {
@@ -505,6 +654,10 @@ export function GameFlow({
 
   const handleStrokeStart = useCallback(
     (strokeId: string, color: string, sizeRatio: number, point: NormalizedPoint) => {
+      drawerStrokesRef.current = [
+        ...drawerStrokesRef.current,
+        { id: strokeId, color, sizeRatio, points: [point] },
+      ];
       sendGameEvent({
         type: 'draw:stroke_start',
         turnIndex,
@@ -520,6 +673,8 @@ export function GameFlow({
 
   const handleStrokePoints = useCallback(
     (strokeId: string, points: NormalizedPoint[]) => {
+      const stroke = drawerStrokesRef.current.find((s) => s.id === strokeId);
+      if (stroke) stroke.points = [...stroke.points, ...points];
       sendGameEvent({
         type: 'draw:stroke_points',
         turnIndex,
@@ -544,6 +699,7 @@ export function GameFlow({
   );
 
   const handleUndo = useCallback(() => {
+    drawerStrokesRef.current = drawerStrokesRef.current.slice(0, -1);
     sendGameEvent({
       type: 'draw:undo',
       turnIndex,
@@ -552,6 +708,7 @@ export function GameFlow({
   }, [sendGameEvent, turnIndex, currentPlayerId]);
 
   const handleClear = useCallback(() => {
+    drawerStrokesRef.current = [];
     sendGameEvent({
       type: 'draw:clear',
       turnIndex,
@@ -564,8 +721,7 @@ export function GameFlow({
     (rawText: string) => {
       if (guessedPlayerIds.includes(currentPlayerId)) return;
       const myMeta = getPlayerMeta(currentPlayerId);
-      const isCorrect =
-        normalizeForCompare(rawText) === normalizeForCompare(secretWord) && secretWord.length > 0;
+      const isCorrect = isCorrectGuess(rawText, secretWord);
       const elapsedSeconds = Math.max(1, turnDuration - drawingSecondsLeft);
       const points = isCorrect
         ? Math.max(80, Math.round(100 + (drawingSecondsLeft / Math.max(1, turnDuration)) * 120))
@@ -574,7 +730,7 @@ export function GameFlow({
       sendGameEvent({
         type: 'turn:guess',
         turnIndex,
-        guessId: crypto.randomUUID(),
+        guessId: createId(),
         playerId: currentPlayerId,
         playerName: myMeta.nickname,
         text: isCorrect ? '' : rawText,
@@ -678,6 +834,7 @@ export function GameFlow({
           guessedPlayers={guessedBadges}
           totalGuessers={totalGuessers}
           recentAttempts={recentWrongAttempts}
+          chat={guesses}
           onStrokeStart={handleStrokeStart}
           onStrokePoints={handleStrokePoints}
           onStrokeEnd={handleStrokeEnd}

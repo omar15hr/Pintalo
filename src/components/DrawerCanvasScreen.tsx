@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { BRUSH_SIZES, DRAWING_COLORS, getAvatarColor } from '../lib/constants';
+import { createId } from '../lib/id';
 import type { DrawStroke, NormalizedPoint } from '../types/room';
+import { ChatFeed } from './ChatFeed';
 import { CountdownRing } from './CountdownRing';
+import type { GuessItem } from './GuesserScreen';
 
 interface GuessedBadge {
   id: string;
@@ -17,6 +20,8 @@ interface DrawerCanvasScreenProps {
   guessedPlayers: GuessedBadge[];
   totalGuessers: number;
   recentAttempts: string[];
+  /** Live chat of guesses (when provided, replaces the "recent attempts" line). */
+  chat?: GuessItem[];
   onCanvasSnapshot?: (dataUrl: string) => void;
   onViewAsGuesser?: (dataUrl: string | null) => void;
   onStrokeStart?: (
@@ -42,6 +47,7 @@ export function DrawerCanvasScreen({
   guessedPlayers,
   totalGuessers,
   recentAttempts,
+  chat,
   onCanvasSnapshot,
   onViewAsGuesser,
   onStrokeStart,
@@ -188,7 +194,7 @@ export function DrawerCanvasScreen({
     const brushPx = isEraser ? BRUSH_SIZES[brushIndex].size * 2.2 : BRUSH_SIZES[brushIndex].size;
     const sizeRatio = brushPx / width;
     const stroke: DrawStroke = {
-      id: crypto.randomUUID(),
+      id: createId(),
       color: isEraser ? '#FFFFFF' : selectedColor,
       sizeRatio,
       points: [pt],
@@ -273,7 +279,7 @@ export function DrawerCanvasScreen({
 
       <div
         ref={containerRef}
-        className="relative mt-3 min-h-[320px] flex-1 overflow-hidden rounded-[22px] border-2 border-[#1D1B2E] bg-white"
+        className="relative mt-3 aspect-[1.06/1] w-full shrink-0 overflow-hidden rounded-[22px] border-2 border-[#1D1B2E] bg-white"
       >
         {previewIllustration && strokes.length === 0 && (
           <svg
@@ -453,11 +459,20 @@ export function DrawerCanvasScreen({
           )}
         </div>
 
-        <p className="mt-1.5 truncate text-[13px] text-[#625D70]">
-          {recentAttempts.length > 0
-            ? `Últimos intentos: ${recentAttempts.map((a) => `«${a}»`).join(', ')}`
-            : 'Esperando los primeros intentos del grupo...'}
-        </p>
+        {chat ? (
+          <ChatFeed
+            items={chat}
+            compact
+            emptyText="Esperando los primeros intentos del grupo..."
+            className="mt-2 h-[132px] border-t border-[#ECE6DA] pt-2"
+          />
+        ) : (
+          <p className="mt-1.5 truncate text-[13px] text-[#625D70]">
+            {recentAttempts.length > 0
+              ? `Últimos intentos: ${recentAttempts.map((a) => `«${a}»`).join(', ')}`
+              : 'Esperando los primeros intentos del grupo...'}
+          </p>
+        )}
       </section>
 
       {onViewAsGuesser && (
