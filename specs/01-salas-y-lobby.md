@@ -1,6 +1,6 @@
 # SPEC 01 — Base del proyecto y salas en tiempo real
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** Ninguna
 > **Fecha:** 2026-12-20
 > **Objetivo:** Inicializar la aplicación web mobile-first con React, Vite, Tailwind CSS y Supabase Realtime para que un grupo de 3 a 12 jugadores pueda crear salas con código de 4 letras, unirse mediante código o enlace y sincronizar el paso del lobby a partida iniciada.
