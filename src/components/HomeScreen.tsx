@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from 'react';
 import {
   NICKNAME_MAX_LENGTH,
   NICKNAME_STORAGE_KEY,
@@ -15,9 +15,11 @@ interface HomeScreenProps {
   onCreateRoom: (nickname: string) => Promise<boolean>;
   onJoinRoom: (code: string, nickname: string) => Promise<boolean>;
   onClearError: () => void;
+  defaultNickname?: string;
 }
 
-function loadSavedNickname(): string {
+function loadSavedNickname(fallback?: string): string {
+  if (fallback !== undefined) return fallback;
   try {
     return localStorage.getItem(NICKNAME_STORAGE_KEY) ?? '';
   } catch {
@@ -41,10 +43,12 @@ export function HomeScreen({
   onCreateRoom,
   onJoinRoom,
   onClearError,
+  defaultNickname,
 }: HomeScreenProps) {
-  const [nickname, setNickname] = useState<string>(() => loadSavedNickname());
+  const [nickname, setNickname] = useState<string>(() => loadSavedNickname(defaultNickname));
   const [roomCode, setRoomCode] = useState<string>(() => normalizeRoomCode(initialRoomCode));
   const [nicknameError, setNicknameError] = useState<string | null>(null);
+  const codeInputsRef = useRef<Array<HTMLInputElement | null>>([]);
 
   useEffect(() => {
     if (initialRoomCode) {
@@ -56,6 +60,8 @@ export function HomeScreen({
   const trimmedNickname = nickname.trim();
   const canJoinWithCode = isValidRoomCode(roomCode);
 
+  const codeChars = Array.from({ length: ROOM_CODE_LENGTH }, (_, i) => roomCode[i] ?? '');
+
   const validateNickname = (): boolean => {
     if (!trimmedNickname) {
       setNicknameError('Escribe tu nombre para continuar.');
@@ -64,6 +70,68 @@ export function HomeScreen({
     setNicknameError(null);
     saveNickname(trimmedNickname);
     return true;
+  };
+
+  const handleCodeCharChange = (index: number, rawValue: string) => {
+    const cleaned = normalizeRoomCode(rawValue);
+    if (error && !isMissingEnv) onClearError();
+
+    if (!cleaned) {
+      const next = codeChars.slice();
+      next[index] = '';
+      setRoomCode(next.join('').slice(0, ROOM_CODE_LENGTH));
+      return;
+    }
+
+    // If user typed or autofilled multiple chars into one box
+    if (cleaned.length > 1) {
+      const next = codeChars.slice();
+      for (let offset = 0; offset < cleaned.length && index + offset < ROOM_CODE_LENGTH; offset++) {
+        next[index + offset] = cleaned[offset];
+      }
+      const joined = next.join('').slice(0, ROOM_CODE_LENGTH);
+      setRoomCode(joined);
+      const focusIdx = Math.min(index + cleaned.length, ROOM_CODE_LENGTH - 1);
+      codeInputsRef.current[focusIdx]?.focus();
+      return;
+    }
+
+    const next = codeChars.slice();
+    next[index] = cleaned[0];
+    setRoomCode(next.join('').slice(0, ROOM_CODE_LENGTH));
+    if (index < ROOM_CODE_LENGTH - 1) {
+      codeInputsRef.current[index + 1]?.focus();
+    }
+  };
+
+  const handleCodeKeyDown = (index: number, e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Backspace') {
+      if (codeChars[index]) {
+        const next = codeChars.slice();
+        next[index] = '';
+        setRoomCode(next.join(''));
+      } else if (index > 0) {
+        const next = codeChars.slice();
+        next[index - 1] = '';
+        setRoomCode(next.join(''));
+        codeInputsRef.current[index - 1]?.focus();
+      }
+      e.preventDefault();
+    } else if (e.key === 'ArrowLeft' && index > 0) {
+      codeInputsRef.current[index - 1]?.focus();
+    } else if (e.key === 'ArrowRight' && index < ROOM_CODE_LENGTH - 1) {
+      codeInputsRef.current[index + 1]?.focus();
+    }
+  };
+
+  const handleCodePaste = (e: ClipboardEvent<HTMLInputElement>) => {
+    const pasted = normalizeRoomCode(e.clipboardData.getData('text'));
+    if (!pasted) return;
+    e.preventDefault();
+    setRoomCode(pasted.slice(0, ROOM_CODE_LENGTH));
+    if (error && !isMissingEnv) onClearError();
+    const focusIdx = Math.min(pasted.length, ROOM_CODE_LENGTH - 1);
+    codeInputsRef.current[focusIdx]?.focus();
   };
 
   const handleCreate = async () => {
@@ -81,31 +149,41 @@ export function HomeScreen({
   };
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-5 py-8">
-      <div className="mb-8 text-center">
-        <span className="inline-block rounded-full bg-indigo-500/15 px-3 py-1 text-xs font-semibold tracking-wider text-indigo-300 uppercase">
-          Juego grupal en vivo
-        </span>
-        <h1 className="mt-3 text-4xl font-extrabold tracking-tight text-white">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[390px] flex-col justify-center px-5 py-7">
+      <header className="mb-7 text-center">
+        <div className="mx-auto mb-3 flex justify-center" aria-hidden="true">
+          <svg width="88" height="44" viewBox="0 0 88 44" fill="none">
+            <path
+              d="M9 37C14 27 21 26 29 29C37 32 42 29 48 18C54 7 61 6 68 12L78 29"
+              stroke="#D2401F"
+              strokeWidth="8.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <circle cx="67" cy="11.5" r="8.5" fill="#FFC93C" />
+          </svg>
+        </div>
+
+        <h1 className="font-display text-[44px] leading-none font-bold tracking-[-0.02em] text-[#1D1B2E]">
           Píntalo
         </h1>
-        <p className="mt-2 text-sm text-slate-400">
-          Dibuja en tu teléfono y adivina antes que el resto del grupo.
+        <p className="mx-auto mt-3 max-w-[290px] text-[15px] leading-[1.45] text-[#625D70]">
+          Dibuja, adivina y ríe con tu grupo. Sin cuentas, sin registro.
         </p>
-      </div>
+      </header>
 
       {errorMessage && (
         <div
           role="alert"
-          className="mb-5 rounded-2xl border border-rose-500/40 bg-rose-950/60 p-4 text-sm text-rose-100"
+          className="mb-4 rounded-[16px] border-2 border-[#D2401F] bg-[#FDE7E1] px-4 py-3 text-[13.5px] font-medium text-[#9E2F18]"
         >
           <div className="flex items-start justify-between gap-3">
-            <p className="leading-relaxed">{errorMessage}</p>
+            <p className="leading-snug">{errorMessage}</p>
             {!isMissingEnv && (
               <button
                 type="button"
                 onClick={onClearError}
-                className="shrink-0 rounded-lg px-2 py-0.5 text-xs font-semibold text-rose-200 hover:bg-rose-900/60"
+                className="shrink-0 rounded-lg px-1.5 py-0.5 text-xs font-bold text-[#9E2F18] hover:bg-[#D2401F]/10"
                 aria-label="Cerrar aviso"
               >
                 ✕
@@ -115,85 +193,118 @@ export function HomeScreen({
         </div>
       )}
 
-      <div className="space-y-6 rounded-3xl border border-slate-800 bg-slate-900/80 p-6 shadow-xl">
-        <div>
-          <label
-            htmlFor="nickname-input"
-            className="mb-2 block text-sm font-medium text-slate-200"
-          >
-            Tu nombre
-          </label>
-          <input
-            id="nickname-input"
-            type="text"
-            value={nickname}
-            maxLength={NICKNAME_MAX_LENGTH}
-            autoComplete="nickname"
-            placeholder="Ej. Omar"
-            disabled={isJoining || isMissingEnv}
-            onChange={(e) => {
-              setNickname(e.target.value);
-              if (nicknameError) setNicknameError(null);
-            }}
-            className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-base text-white placeholder:text-slate-500 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/30 focus:outline-none disabled:opacity-50"
-          />
-          {nicknameError && (
-            <p className="mt-1.5 text-xs text-rose-400">{nicknameError}</p>
-          )}
-        </div>
+      <section className="card-ink p-5">
+        <h2 className="font-display text-[21px] font-bold text-[#1D1B2E]">
+          Unirse a una sala
+        </h2>
 
-        <button
-          type="button"
-          onClick={handleCreate}
-          disabled={isJoining || isMissingEnv}
-          className="w-full rounded-xl bg-indigo-500 px-4 py-3.5 text-base font-semibold text-white shadow-lg shadow-indigo-500/20 transition hover:bg-indigo-400 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {isJoining ? 'Conectando...' : 'Crear sala nueva'}
-        </button>
-
-        <div className="relative flex items-center py-1">
-          <div className="flex-grow border-t border-slate-800" />
-          <span className="mx-3 shrink-0 text-xs font-medium text-slate-500 uppercase">
-            o únete con código
-          </span>
-          <div className="flex-grow border-t border-slate-800" />
-        </div>
-
-        <form onSubmit={handleJoinSubmit} className="space-y-3">
+        <form onSubmit={handleJoinSubmit} className="mt-4">
           <div>
             <label
-              htmlFor="room-code-input"
-              className="mb-2 block text-sm font-medium text-slate-200"
+              htmlFor="nickname-input"
+              className="mb-1.5 block text-[13.5px] font-bold text-[#1D1B2E]"
             >
-              Código de sala ({ROOM_CODE_LENGTH} letras)
+              Tu nombre
             </label>
             <input
-              id="room-code-input"
+              id="nickname-input"
               type="text"
-              value={roomCode}
-              maxLength={ROOM_CODE_LENGTH}
-              autoCapitalize="characters"
-              autoCorrect="off"
-              spellCheck={false}
-              placeholder="ABCD"
+              value={nickname}
+              maxLength={NICKNAME_MAX_LENGTH}
+              autoComplete="nickname"
+              placeholder="Ej. Sofía"
               disabled={isJoining || isMissingEnv}
               onChange={(e) => {
-                setRoomCode(normalizeRoomCode(e.target.value));
-                if (error && !isMissingEnv) onClearError();
+                setNickname(e.target.value);
+                if (nicknameError) setNicknameError(null);
               }}
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-center font-mono text-2xl font-bold tracking-[0.35em] text-white uppercase placeholder:tracking-[0.2em] placeholder:text-slate-600 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/30 focus:outline-none disabled:opacity-50"
+              className="w-full rounded-[14px] border-[1.5px] border-[#DFD8CA] bg-[#FFFDF8] px-4 py-3 text-[15.5px] font-medium text-[#1D1B2E] placeholder:text-[#9A93A8] focus:border-[#1D1B2E] focus:outline-none disabled:opacity-50"
             />
+            {nicknameError && (
+              <p className="mt-1.5 text-[12.5px] font-semibold text-[#D2401F]">{nicknameError}</p>
+            )}
+          </div>
+
+          <div className="mt-4">
+            <label
+              htmlFor="room-code-0"
+              className="mb-2 block text-[13.5px] font-bold text-[#1D1B2E]"
+            >
+              Código de sala
+            </label>
+
+            <div className="grid grid-cols-4 gap-2.5">
+              {codeChars.map((char, index) => {
+                const filled = Boolean(char);
+                return (
+                  <input
+                    key={index}
+                    id={`room-code-${index}`}
+                    ref={(el) => {
+                      codeInputsRef.current[index] = el;
+                    }}
+                    type="text"
+                    inputMode="text"
+                    autoCapitalize="characters"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    aria-label={`Letra ${index + 1} del código de sala`}
+                    value={char}
+                    disabled={isJoining || isMissingEnv}
+                    onChange={(e) => handleCodeCharChange(index, e.target.value)}
+                    onKeyDown={(e) => handleCodeKeyDown(index, e)}
+                    onPaste={handleCodePaste}
+                    className={`h-[60px] w-full rounded-[16px] text-center font-display text-[26px] font-bold uppercase text-[#1D1B2E] transition focus:border-2 focus:border-solid focus:border-[#1D1B2E] focus:bg-[#FFF8EC] focus:outline-none disabled:opacity-50 ${
+                      filled
+                        ? 'border-2 border-solid border-[#1D1B2E] bg-[#FFF8EC]'
+                        : 'border-2 border-dashed border-[#9A93A8] bg-white'
+                    }`}
+                  />
+                );
+              })}
+            </div>
+
+            <p className="mt-2 text-[12.5px] leading-snug text-[#625D70]">
+              Pídeselo a quien creó la sala o abre su enlace.
+            </p>
           </div>
 
           <button
             type="submit"
             disabled={isJoining || isMissingEnv || !canJoinWithCode}
-            className="w-full rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3.5 text-base font-semibold text-emerald-300 transition hover:bg-emerald-500/25 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
+            className="mt-4 h-[54px] w-full rounded-[16px] bg-[#D2401F] px-4 font-display text-[18px] font-bold text-white transition hover:bg-[#BE3719] active:translate-y-[1px] disabled:cursor-not-allowed disabled:opacity-55"
           >
-            {isJoining ? 'Entrando...' : 'Unirse a sala'}
+            {isJoining ? 'Entrando...' : 'Entrar a la sala'}
           </button>
         </form>
+      </section>
+
+      <div className="my-5 flex items-center gap-3">
+        <div className="h-[1.5px] flex-1 bg-[#E6DFD0]" />
+        <span className="text-[13px] font-bold text-[#625D70]">o</span>
+        <div className="h-[1.5px] flex-1 bg-[#E6DFD0]" />
       </div>
+
+      <button
+        type="button"
+        onClick={handleCreate}
+        disabled={isJoining || isMissingEnv}
+        className="flex h-[56px] w-full items-center justify-center gap-2 rounded-[16px] border-2 border-[#1D1B2E] bg-[#FFC93C] px-4 font-display text-[18px] font-bold text-[#1D1B2E] transition hover:bg-[#F4BD2D] active:translate-y-[1px] disabled:cursor-not-allowed disabled:opacity-55"
+      >
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+          <path
+            d="M9 3.5V14.5M3.5 9H14.5"
+            stroke="#1D1B2E"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
+        </svg>
+        <span>{isJoining ? 'Creando...' : 'Crear sala nueva'}</span>
+      </button>
+
+      <p className="mt-7 text-center text-[13px] text-[#625D70]">
+        De 3 a 12 jugadores · turnos de 60 a 90 s
+      </p>
     </main>
   );
 }

@@ -1,6 +1,12 @@
 import { useState } from 'react';
-import { MAX_PLAYERS, MIN_PLAYERS } from '../lib/constants';
-import type { Player } from '../types/room';
+import {
+  DEFAULT_TOTAL_ROUNDS,
+  MAX_PLAYERS,
+  MIN_PLAYERS,
+  TURN_DURATION_OPTIONS,
+  getAvatarColor,
+} from '../lib/constants';
+import type { Player, TurnDuration } from '../types/room';
 
 interface LobbyScreenProps {
   code: string;
@@ -9,6 +15,8 @@ interface LobbyScreenProps {
   hostId: string | null;
   isHost: boolean;
   canStartGame: boolean;
+  turnDuration: TurnDuration;
+  onChangeTurnDuration: (duration: TurnDuration) => Promise<void>;
   onStartGame: () => Promise<void>;
   onLeaveRoom: () => Promise<void>;
 }
@@ -47,6 +55,8 @@ export function LobbyScreen({
   hostId,
   isHost,
   canStartGame,
+  turnDuration,
+  onChangeTurnDuration,
   onStartGame,
   onLeaveRoom,
 }: LobbyScreenProps) {
@@ -67,8 +77,21 @@ export function LobbyScreen({
     if (ok) triggerCopiedFeedback('code');
   };
 
-  const handleCopyLink = async () => {
+  const handleShareLink = async () => {
     const shareUrl = `${window.location.origin}${window.location.pathname}?room=${code}`;
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: 'Únete a mi sala de Píntalo',
+          text: `Entra a mi sala de Píntalo con el código ${code}`,
+          url: shareUrl,
+        });
+        return;
+      } catch {
+        // Fallback to clipboard copy if share is dismissed or unavailable
+      }
+    }
+
     const ok = await copyTextToClipboard(shareUrl);
     if (ok) triggerCopiedFeedback('link');
   };
@@ -84,115 +107,167 @@ export function LobbyScreen({
   };
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 py-6">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[390px] flex-col px-5 py-5">
       <header className="mb-5 flex items-center justify-between">
-        <div>
-          <p className="text-xs font-medium tracking-wider text-slate-400 uppercase">
-            Sala de espera
-          </p>
-          <h1 className="text-2xl font-extrabold text-white">Píntalo</h1>
-        </div>
         <button
           type="button"
           onClick={() => void onLeaveRoom()}
-          className="rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-sm font-medium text-slate-300 transition hover:border-rose-500/50 hover:text-rose-300"
+          aria-label="Salir de la sala"
+          className="flex h-11 w-11 items-center justify-center rounded-[14px] border-2 border-[#1D1B2E] bg-white text-[#1D1B2E] transition hover:bg-[#FFFDF8] active:translate-y-[1px]"
         >
-          Salir
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path
+              d="M12.5 5L7.5 10L12.5 15"
+              stroke="#1D1B2E"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
         </button>
+
+        <h1 className="font-display text-[20px] font-bold text-[#1D1B2E]">Sala de espera</h1>
+
+        <div className="h-11 w-11" aria-hidden="true" />
       </header>
 
-      <section className="mb-5 rounded-3xl border border-slate-800 bg-slate-900/90 p-5 text-center shadow-lg">
-        <p className="text-xs font-semibold tracking-widest text-slate-400 uppercase">
+      <section className="rounded-[24px] bg-[#1D1B2E] p-5 text-white">
+        <p className="text-[12px] font-bold tracking-[0.11em] text-[#B7B2C6] uppercase">
           Código de sala
         </p>
-        <p className="mt-1 font-mono text-5xl font-black tracking-[0.28em] text-indigo-300 pl-[0.28em]">
-          {code}
-        </p>
 
-        <div className="mt-4 grid grid-cols-2 gap-2.5">
+        <div className="mt-2 flex items-center justify-between gap-3">
+          <p className="font-display text-[38px] leading-none font-bold tracking-[0.16em] text-white">
+            {code.split('').join(' ')}
+          </p>
+
           <button
             type="button"
             onClick={() => void handleCopyCode()}
-            className="rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2.5 text-sm font-semibold text-slate-100 transition hover:bg-slate-800 active:scale-[0.98]"
+            className="shrink-0 rounded-[14px] border-[1.5px] border-white/85 px-4 py-2 text-[14px] font-bold text-white transition hover:bg-white/10 active:translate-y-[1px]"
           >
-            {copiedTarget === 'code' ? '¡Código copiado!' : 'Copiar código'}
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleCopyLink()}
-            className="rounded-xl border border-indigo-500/40 bg-indigo-500/15 px-3 py-2.5 text-sm font-semibold text-indigo-200 transition hover:bg-indigo-500/25 active:scale-[0.98]"
-          >
-            {copiedTarget === 'link' ? '¡Enlace copiado!' : 'Copiar enlace'}
+            {copiedTarget === 'code' ? '¡Copiado!' : 'Copiar'}
           </button>
         </div>
+
+        <button
+          type="button"
+          onClick={() => void handleShareLink()}
+          className="mt-4 flex h-[48px] w-full items-center justify-center gap-2 rounded-[14px] bg-[#FFC93C] px-4 font-display text-[16px] font-bold text-[#1D1B2E] transition hover:bg-[#F4BD2D] active:translate-y-[1px]"
+        >
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="15" cy="4.5" r="2.2" stroke="#1D1B2E" strokeWidth="2" />
+            <circle cx="5" cy="10" r="2.2" stroke="#1D1B2E" strokeWidth="2" />
+            <circle cx="15" cy="15.5" r="2.2" stroke="#1D1B2E" strokeWidth="2" />
+            <path
+              d="M7 9L13 5.5M7 11L13 14.5"
+              stroke="#1D1B2E"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+          </svg>
+          <span>{copiedTarget === 'link' ? '¡Enlace copiado!' : 'Compartir enlace'}</span>
+        </button>
       </section>
 
-      <section className="flex-1 rounded-3xl border border-slate-800 bg-slate-900/70 p-5">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-semibold tracking-wide text-slate-200 uppercase">
-            Jugadores
-          </h2>
-          <span className="rounded-full bg-slate-800 px-3 py-1 text-xs font-bold text-slate-200">
+      <section className="mt-6">
+        <div className="mb-3 flex items-baseline justify-between">
+          <h2 className="font-display text-[22px] font-bold text-[#1D1B2E]">Jugadores</h2>
+          <span className="text-[15px] font-bold text-[#625D70]">
             {players.length} / {MAX_PLAYERS}
           </span>
         </div>
 
-        <ul className="space-y-2">
-          {players.map((player) => {
+        <ul className="grid grid-cols-2 gap-3">
+          {players.map((player, index) => {
             const isCurrent = player.id === currentPlayerId;
             const playerIsHost = player.id === hostId;
 
             return (
               <li
                 key={player.id}
-                className="flex items-center justify-between rounded-2xl border border-slate-800/90 bg-slate-950/70 px-4 py-3"
+                className={`flex min-h-[64px] items-center gap-2.5 rounded-[16px] bg-white px-3 py-2.5 ${
+                  isCurrent
+                    ? 'border-2 border-[#1D1B2E]'
+                    : 'border-[1.5px] border-[#E3DDD0]'
+                }`}
               >
-                <div className="flex items-center gap-2.5 overflow-hidden">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-500/20 text-sm font-bold text-indigo-300 uppercase">
-                    {player.nickname.charAt(0)}
-                  </span>
-                  <span className="truncate font-medium text-white">
+                <span
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-display text-[15px] font-bold text-[#1D1B2E] uppercase"
+                  style={{ backgroundColor: getAvatarColor(index) }}
+                >
+                  {player.nickname.charAt(0)}
+                </span>
+
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[14.5px] leading-tight font-bold text-[#1D1B2E]">
                     {player.nickname}
-                  </span>
-                  {isCurrent && (
-                    <span className="shrink-0 text-xs text-slate-400">(Tú)</span>
+                    {isCurrent ? ' (tú)' : ''}
+                  </p>
+                  {playerIsHost && (
+                    <p className="mt-0.5 text-[12px] font-medium text-[#625D70]">Anfitrión</p>
                   )}
                 </div>
-
-                {playerIsHost && (
-                  <span className="shrink-0 rounded-full bg-amber-500/20 px-2.5 py-0.5 text-xs font-semibold text-amber-300">
-                    Host
-                  </span>
-                )}
               </li>
             );
           })}
+
+          {players.length < MAX_PLAYERS && (
+            <li
+              aria-label="Esperando más jugadores"
+              className="flex min-h-[64px] items-center justify-center rounded-[16px] border-2 border-dashed border-[#9A93A8] px-3 py-2.5 text-[14px] font-semibold text-[#625D70]"
+            >
+              Esperando...
+            </li>
+          )}
         </ul>
       </section>
 
-      <footer className="mt-5">
+      <section className="mt-5">
+        <p className="mb-2.5 text-[14px] font-bold text-[#1D1B2E]">Tiempo por turno</p>
+        <div className="grid grid-cols-3 gap-2.5">
+          {TURN_DURATION_OPTIONS.map((seconds) => {
+            const selected = turnDuration === seconds;
+            return (
+              <button
+                key={seconds}
+                type="button"
+                disabled={!isHost}
+                onClick={() => void onChangeTurnDuration(seconds)}
+                className={`h-[46px] rounded-[14px] text-[15px] font-bold transition ${
+                  selected
+                    ? 'border-2 border-[#1D1B2E] bg-[#1D1B2E] text-white'
+                    : 'border-[1.5px] border-[#E3DDD0] bg-white text-[#1D1B2E] hover:border-[#1D1B2E]/50'
+                } disabled:cursor-default`}
+              >
+                {seconds} s
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <footer className="mt-auto pt-6">
+        <p className="mb-3 text-center text-[13px] text-[#625D70]">
+          {missingPlayers > 0
+            ? `Se necesitan al menos ${MIN_PLAYERS} jugadores (faltan ${missingPlayers}) · ${DEFAULT_TOTAL_ROUNDS} rondas`
+            : `Cada jugador dibuja una vez por ronda · ${DEFAULT_TOTAL_ROUNDS} rondas`}
+        </p>
+
         {isHost ? (
-          <div className="space-y-2">
-            <button
-              type="button"
-              disabled={!canStartGame || isStarting}
-              onClick={() => void handleStart()}
-              className="w-full rounded-2xl bg-emerald-500 px-4 py-4 text-base font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500 disabled:shadow-none"
-            >
-              {isStarting ? 'Iniciando...' : 'Iniciar partida'}
-            </button>
-            {missingPlayers > 0 && (
-              <p className="text-center text-xs text-slate-400">
-                Se necesitan al menos {MIN_PLAYERS} jugadores (faltan{' '}
-                {missingPlayers}).
-              </p>
-            )}
-          </div>
+          <button
+            type="button"
+            disabled={!canStartGame || isStarting}
+            onClick={() => void handleStart()}
+            className="h-[56px] w-full rounded-[16px] bg-[#D2401F] px-4 font-display text-[18px] font-bold text-white transition hover:bg-[#BE3719] active:translate-y-[1px] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isStarting ? 'Empezando...' : 'Empezar partida'}
+          </button>
         ) : (
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/60 px-4 py-3.5 text-center text-sm text-slate-300">
+          <div className="rounded-[16px] border-[1.5px] border-[#E3DDD0] bg-white px-4 py-3.5 text-center text-[14px] font-semibold text-[#625D70]">
             {missingPlayers > 0
               ? `Esperando jugadores (faltan ${missingPlayers})...`
-              : 'Esperando a que el host inicie la partida...'}
+              : 'Esperando a que el anfitrión empiece la partida...'}
           </div>
         )}
       </footer>

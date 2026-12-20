@@ -1,0 +1,407 @@
+import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
+import { BRUSH_SIZES, DRAWING_COLORS, getAvatarColor } from '../lib/constants';
+import { CountdownRing } from './CountdownRing';
+
+interface GuessedBadge {
+  id: string;
+  initial: string;
+  colorIndex: number;
+}
+
+interface DrawerCanvasScreenProps {
+  secretWord: string;
+  totalSeconds: number;
+  initialSeconds?: number;
+  guessedPlayers: GuessedBadge[];
+  totalGuessers: number;
+  recentAttempts: string[];
+  onCanvasSnapshot?: (dataUrl: string) => void;
+  onViewAsGuesser?: (dataUrl: string | null) => void;
+  previewIllustration?: boolean;
+}
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+interface Stroke {
+  color: string;
+  size: number;
+  points: Point[];
+}
+
+export function DrawerCanvasScreen({
+  secretWord,
+  totalSeconds,
+  initialSeconds,
+  guessedPlayers,
+  totalGuessers,
+  recentAttempts,
+  onCanvasSnapshot,
+  onViewAsGuesser,
+  previewIllustration = false,
+}: DrawerCanvasScreenProps) {
+  const [secondsLeft, setSecondsLeft] = useState(initialSeconds ?? totalSeconds);
+  const [selectedColor, setSelectedColor] = useState<string>(DRAWING_COLORS[0].hex);
+  const [brushIndex, setBrushIndex] = useState<number>(1);
+  const [isEraser, setIsEraser] = useState(false);
+  const [strokes, setStrokes] = useState<Stroke[]>([]);
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const activeStrokeRef = useRef<Stroke | null>(null);
+  const strokesRef = useRef<Stroke[]>([]);
+  strokesRef.current = strokes;
+
+  useEffect(() => {
+    if (secondsLeft <= 0) return;
+    const timer = window.setInterval(() => {
+      setSecondsLeft((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [secondsLeft]);
+
+  const redrawCanvas = useCallback((allStrokes: Stroke[], currentStroke: Stroke | null) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const dpr = window.devicePixelRatio || 1;
+    const width = canvas.width / dpr;
+    const height = canvas.height / dpr;
+
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, width, height);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const list = currentStroke ? [...allStrokes, currentStroke] : allStrokes;
+    for (const stroke of list) {
+      if (stroke.points.length === 0) continue;
+      ctx.strokeStyle = stroke.color;
+      ctx.fillStyle = stroke.color;
+      ctx.lineWidth = stroke.size;
+
+      if (stroke.points.length === 1) {
+        ctx.beginPath();
+        ctx.arc(stroke.points[0].x, stroke.points[0].y, stroke.size / 2, 0, Math.PI * 2);
+        ctx.fill();
+        continue;
+      }
+
+      ctx.beginPath();
+      ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
+      for (let i = 1; i < stroke.points.length; i++) {
+        ctx.lineTo(stroke.points[i].x, stroke.points[i].y);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }, []);
+
+  useEffect(() => {
+    const resize = () => {
+      const canvas = canvasRef.current;
+      const container = containerRef.current;
+      if (!canvas || !container) return;
+      const rect = container.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      redrawCanvas(strokesRef.current, activeStrokeRef.current);
+    };
+
+    resize();
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, [redrawCanvas]);
+
+  useEffect(() => {
+    redrawCanvas(strokes, null);
+  }, [strokes, redrawCanvas]);
+
+  const getRelativePoint = (event: PointerEvent<HTMLCanvasElement>): Point => {
+    const canvas = canvasRef.current!;
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: event.clientX - rect.left,
+      y: event.clientY - rect.top,
+    };
+  };
+
+  const handlePointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const pt = getRelativePoint(event);
+    const stroke: Stroke = {
+      color: isEraser ? '#FFFFFF' : selectedColor,
+      size: isEraser ? BRUSH_SIZES[brushIndex].size * 2.2 : BRUSH_SIZES[brushIndex].size,
+      points: [pt],
+    };
+    activeStrokeRef.current = stroke;
+    redrawCanvas(strokesRef.current, stroke);
+  };
+
+  const handlePointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
+    const current = activeStrokeRef.current;
+    if (!current) return;
+    current.points.push(getRelativePoint(event));
+    redrawCanvas(strokesRef.current, current);
+  };
+
+  const finishStroke = () => {
+    const current = activeStrokeRef.current;
+    if (!current) return;
+    activeStrokeRef.current = null;
+    const next = [...strokesRef.current, current];
+    setStrokes(next);
+    if (canvasRef.current && onCanvasSnapshot) {
+      onCanvasSnapshot(canvasRef.current.toDataURL('image/png'));
+    }
+  };
+
+  const handleUndo = () => {
+    setStrokes((prev) => prev.slice(0, -1));
+  };
+
+  const handleClear = () => {
+    setStrokes([]);
+  };
+
+  const progressPercent = Math.max(0, Math.min(100, (secondsLeft / Math.max(1, totalSeconds)) * 100));
+
+  const handleGoToGuesser = () => {
+    const snapshot = strokes.length > 0 && canvasRef.current ? canvasRef.current.toDataURL('image/png') : null;
+    onViewAsGuesser?.(snapshot);
+  };
+
+  return (
+    <main className="mx-auto flex min-h-dvh w-full max-w-[390px] flex-col px-5 py-4">
+      <header>
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[12px] font-bold tracking-[0.06em] text-[#625D70] uppercase">
+              Estás dibujando
+            </p>
+            <h1 className="truncate font-display text-[26px] leading-tight font-bold text-[#1D1B2E] uppercase">
+              {secretWord}
+            </h1>
+          </div>
+
+          <CountdownRing secondsLeft={secondsLeft} totalSeconds={totalSeconds} />
+        </div>
+
+        <div className="mt-2.5 h-[6px] w-full overflow-hidden rounded-full bg-[#E6DFD0]">
+          <div
+            className="h-full rounded-full bg-[#D2401F] transition-[width] duration-300"
+            style={{ width: `${progressPercent}%` }}
+          />
+        </div>
+      </header>
+
+      <div
+        ref={containerRef}
+        className="relative mt-3 min-h-[320px] flex-1 overflow-hidden rounded-[22px] border-2 border-[#1D1B2E] bg-white"
+      >
+        {previewIllustration && strokes.length === 0 && (
+          <svg
+            viewBox="0 0 340 340"
+            className="pointer-events-none absolute inset-0 h-full w-full"
+            aria-hidden="true"
+          >
+            <circle cx="66" cy="74" r="22" fill="none" stroke="#FFC93C" strokeWidth="4.5" />
+            <path d="M40 286 Q170 278 300 288" stroke="#2E9C6A" strokeWidth="4.5" strokeLinecap="round" fill="none" />
+            <path d="M110 212 Q92 218 90 238" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" fill="none" />
+            <line x1="122" y1="226" x2="118" y2="282" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
+            <line x1="145" y1="228" x2="143" y2="282" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
+            <line x1="198" y1="227" x2="201" y2="282" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
+            <line x1="219" y1="224" x2="225" y2="282" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
+            <ellipse cx="168" cy="212" rx="60" ry="20" fill="white" stroke="#1D1B2E" strokeWidth="4.5" />
+            <path
+              d="M206 198 L244 92 Q242 84 252 80 Q276 76 286 90 Q288 106 266 105 L260 104 L224 202"
+              fill="white"
+              stroke="#1D1B2E"
+              strokeWidth="4.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <line x1="248" y1="81" x2="244" y2="66" stroke="#1D1B2E" strokeWidth="4" strokeLinecap="round" />
+            <line x1="262" y1="78" x2="264" y2="63" stroke="#1D1B2E" strokeWidth="4" strokeLinecap="round" />
+            <circle cx="271" cy="89" r="3.2" fill="#1D1B2E" />
+            <circle cx="144" cy="211" r="9.5" fill="#F2BE5C" stroke="#C9862B" strokeWidth="3.2" />
+            <circle cx="178" cy="207" r="7" fill="#F2BE5C" stroke="#C9862B" strokeWidth="3.2" />
+            <circle cx="202" cy="218" r="6.5" fill="#F2BE5C" stroke="#C9862B" strokeWidth="3.2" />
+            <circle cx="236" cy="147" r="6" fill="#F2BE5C" stroke="#C9862B" strokeWidth="3.2" />
+          </svg>
+        )}
+
+        <canvas
+          ref={canvasRef}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={finishStroke}
+          onPointerCancel={finishStroke}
+          className={`h-full w-full touch-none ${previewIllustration && strokes.length === 0 ? 'opacity-0' : 'opacity-100'}`}
+        />
+      </div>
+
+      <section className="mt-3.5" aria-label="Paleta de colores">
+        <div className="flex items-center justify-between gap-2">
+          {DRAWING_COLORS.map((swatch) => {
+            const active = !isEraser && selectedColor === swatch.hex;
+            return (
+              <button
+                key={swatch.id}
+                type="button"
+                aria-label={swatch.label}
+                aria-pressed={active}
+                onClick={() => {
+                  setSelectedColor(swatch.hex);
+                  setIsEraser(false);
+                }}
+                className={`h-[44px] w-[44px] rounded-full transition ${
+                  active
+                    ? 'ring-2 ring-[#1D1B2E] ring-offset-[3px] ring-offset-[#FFF8EC]'
+                    : 'hover:scale-105'
+                }`}
+                style={{ backgroundColor: swatch.hex }}
+              />
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="mt-3 flex items-center justify-between gap-2.5" aria-label="Herramientas de dibujo">
+        <div className="flex items-center gap-1 rounded-[14px] border-[1.5px] border-[#E3DDD0] bg-white p-1">
+          {BRUSH_SIZES.map((brush, index) => {
+            const active = brushIndex === index;
+            return (
+              <button
+                key={brush.id}
+                type="button"
+                aria-label={`Grosor ${brush.label}`}
+                aria-pressed={active}
+                onClick={() => setBrushIndex(index)}
+                className={`flex h-[38px] w-[44px] items-center justify-center rounded-[10px] transition ${
+                  active ? 'bg-[#FFC93C]' : 'hover:bg-[#FFF8EC]'
+                }`}
+              >
+                <span
+                  className="rounded-full bg-[#1D1B2E]"
+                  style={{ width: brush.dotPx, height: brush.dotPx }}
+                />
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleUndo}
+            disabled={strokes.length === 0}
+            aria-label="Deshacer último trazo"
+            className="flex h-[46px] w-[46px] items-center justify-center rounded-[14px] border-2 border-[#1D1B2E] bg-white text-[#1D1B2E] transition hover:bg-[#FFFDF8] active:translate-y-[1px] disabled:opacity-40"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M9 14L4 9L9 4"
+                stroke="#1D1B2E"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M4 9H14.5C17.5 9 20 11.2 20 14.2C20 17.2 17.5 19.5 14.5 19.5H11"
+                stroke="#1D1B2E"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+              />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsEraser((prev) => !prev)}
+            aria-label="Borrador"
+            aria-pressed={isEraser}
+            className={`flex h-[46px] w-[46px] items-center justify-center rounded-[14px] border-2 border-[#1D1B2E] text-[#1D1B2E] transition active:translate-y-[1px] ${
+              isEraser ? 'bg-[#FFC93C]' : 'bg-white hover:bg-[#FFFDF8]'
+            }`}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M16.2 4.8L20.2 8.8L11 18H6.5L3.8 15.3L16.2 4.8Z"
+                stroke="#1D1B2E"
+                strokeWidth="2.1"
+                strokeLinejoin="round"
+              />
+              <path d="M11 18H20" stroke="#1D1B2E" strokeWidth="2.1" strokeLinecap="round" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleClear}
+            disabled={strokes.length === 0}
+            aria-label="Limpiar lienzo"
+            className="flex h-[46px] w-[46px] items-center justify-center rounded-[14px] border-2 border-[#1D1B2E] bg-white text-[#1D1B2E] transition hover:bg-[#FFFDF8] active:translate-y-[1px] disabled:opacity-40"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M4 7H20M9 7V4.5H15V7M6.5 7L7.5 19.5H16.5L17.5 7M10.5 11V16M13.5 11V16"
+                stroke="#1D1B2E"
+                strokeWidth="2.1"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        </div>
+      </section>
+
+      <section className="mt-3 rounded-[18px] border-[1.5px] border-[#E3DDD0] bg-white px-4 py-3">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[14.5px] font-bold text-[#1D1B2E]">
+            {guessedPlayers.length} de {Math.max(1, totalGuessers)} ya adivinaron
+          </p>
+
+          {guessedPlayers.length > 0 && (
+            <div className="flex items-center -space-x-1.5">
+              {guessedPlayers.map((player) => (
+                <span
+                  key={player.id}
+                  className="flex h-7 w-7 items-center justify-center rounded-full font-display text-[12px] font-bold text-[#1D1B2E] uppercase ring-2 ring-white"
+                  style={{ backgroundColor: getAvatarColor(player.colorIndex) }}
+                >
+                  {player.initial}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <p className="mt-1.5 truncate text-[13px] text-[#625D70]">
+          {recentAttempts.length > 0
+            ? `Últimos intentos: ${recentAttempts.map((a) => `«${a}»`).join(', ')}`
+            : 'Esperando los primeros intentos del grupo...'}
+        </p>
+      </section>
+
+      {onViewAsGuesser && (
+        <div className="mt-3.5 text-center">
+          <button
+            type="button"
+            onClick={handleGoToGuesser}
+            className="text-[14px] font-bold text-[#D2401F] underline underline-offset-4 transition hover:text-[#BE3719]"
+          >
+            Ver lo que ven los demás →
+          </button>
+        </div>
+      )}
+    </main>
+  );
+}

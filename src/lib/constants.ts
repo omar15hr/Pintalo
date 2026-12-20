@@ -8,3 +8,37 @@ export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
 export const PRESENCE_SYNC_TIMEOUT_MS = 3000;
 export const MAX_CREATE_RETRIES = 3;
+
+export const TURN_DURATION_OPTIONS = [60, 75, 90] as const;
+export const DEFAULT_TURN_DURATION = 75;
+export const DEFAULT_TOTAL_ROUNDS = 3;
+
+export const AVATAR_COLORS = [
+  '#FFC93C',
+  '#A9DDD3',
+  '#F6B7A8',
+  '#C9C1F0',
+  '#BFE3A0',
+  '#F9D59B',
+  '#B6D6F6',
+  '#F4B8D1',
+] as const;
+
+export const DRAWING_COLORS = [
+  { id: 'ink', hex: '#1D1B2E', label: 'Negro' },
+  { id: 'coral', hex: '#D2401F', label: 'Rojo' },
+  { id: 'sun', hex: '#FFC93C', label: 'Amarillo' },
+  { id: 'green', hex: '#2E9C6A', label: 'Verde' },
+  { id: 'blue', hex: '#2F6FD1', label: 'Azul' },
+  { id: 'ochre', hex: '#C9862B', label: 'Marrón' },
+] as const;
+
+export const BRUSH_SIZES = [
+  { id: 'sm', size: 3, dotPx: 5, label: 'Fino' },
+  { id: 'md', size: 7, dotPx: 10, label: 'Medio' },
+  { id: 'lg', size: 14, dotPx: 16, label: 'Grueso' },
+] as const;
+
+export function getAvatarColor(index: number): string {
+  return AVATAR_COLORS[index % AVATAR_COLORS.length];
+}

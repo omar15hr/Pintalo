@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import {
+  DEFAULT_TURN_DURATION,
   MAX_CREATE_RETRIES,
   MAX_PLAYERS,
   MIN_PLAYERS,
@@ -16,6 +17,7 @@ import type {
   RoomErrorCode,
   RoomState,
   RoomStatus,
+  TurnDuration,
 } from '../types/room';
 
 const BROADCAST_EVENT = 'room_event';
@@ -32,6 +34,10 @@ function extractPresenceEntries(channel: RealtimeChannel): PresencePayload[] {
           nickname: entry.nickname,
           joinedAt: typeof entry.joinedAt === 'number' ? entry.joinedAt : Date.now(),
           roomStatus: entry.roomStatus === 'playing' ? 'playing' : 'lobby',
+          turnDuration:
+            entry.turnDuration === 60 || entry.turnDuration === 75 || entry.turnDuration === 90
+              ? entry.turnDuration
+              : undefined,
         });
       }
     }
@@ -131,6 +137,7 @@ export interface UseRoomReturn extends RoomState {
   createRoom: (nickname: string) => Promise<boolean>;
   joinRoom: (rawCode: string, nickname: string) => Promise<boolean>;
   leaveRoom: () => Promise<void>;
+  setTurnDuration: (duration: TurnDuration) => Promise<void>;
   startGame: () => Promise<void>;
   returnToLobby: () => Promise<void>;
   clearError: () => void;
@@ -145,6 +152,7 @@ export function useRoom(): UseRoomReturn {
   const [state, setState] = useState<RoomState>(() => ({
     code: null,
     status: 'lobby',
+    turnDuration: DEFAULT_TURN_DURATION,
     players: [],
     currentPlayerId: playerIdRef.current,
     hostId: null,
@@ -202,10 +210,16 @@ export function useRoom(): UseRoomReturn {
   const handleBroadcast = useCallback((event: RoomBroadcastEvent) => {
     if (event.type === 'game:start') {
       statusRef.current = 'playing';
-      setState((prev) => ({ ...prev, status: 'playing' }));
+      setState((prev) => ({
+        ...prev,
+        status: 'playing',
+        turnDuration: event.turnDuration ?? prev.turnDuration,
+      }));
     } else if (event.type === 'game:return_to_lobby') {
       statusRef.current = 'lobby';
       setState((prev) => ({ ...prev, status: 'lobby' }));
+    } else if (event.type === 'room:settings') {
+      setState((prev) => ({ ...prev, turnDuration: event.turnDuration }));
     }
   }, []);
 
@@ -244,6 +258,7 @@ export function useRoom(): UseRoomReturn {
             nickname,
             joinedAt: Date.now(),
             roomStatus: 'lobby',
+            turnDuration: DEFAULT_TURN_DURATION,
           };
 
           channelRef.current = channel;
@@ -261,6 +276,7 @@ export function useRoom(): UseRoomReturn {
           setState({
             code,
             status: 'lobby',
+            turnDuration: DEFAULT_TURN_DURATION,
             players,
             currentPlayerId: playerIdRef.current,
             hostId: entries.length > 0 ? entries[0].id : presence.id,
@@ -359,6 +375,7 @@ export function useRoom(): UseRoomReturn {
         setState({
           code,
           status: 'lobby',
+          turnDuration: initialEntries[0]?.turnDuration ?? DEFAULT_TURN_DURATION,
           players,
           currentPlayerId: playerIdRef.current,
           hostId: entries.length > 0 ? entries[0].id : initialEntries[0].id,
@@ -383,6 +400,7 @@ export function useRoom(): UseRoomReturn {
     setState({
       code: null,
       status: 'lobby',
+      turnDuration: DEFAULT_TURN_DURATION,
       players: [],
       currentPlayerId: playerIdRef.current,
       hostId: null,
@@ -391,6 +409,39 @@ export function useRoom(): UseRoomReturn {
       error: isSupabaseConfigured ? null : 'MISSING_ENV',
     });
   }, [cleanupChannel]);
+
+  const setTurnDuration = useCallback(
+    async (duration: TurnDuration) => {
+      const channel = channelRef.current;
+      const myPresence = myPresenceRef.current;
+
+      if (!channel || !myPresence || state.hostId !== playerIdRef.current) {
+        return;
+      }
+
+      const updatedPresence: PresencePayload = {
+        ...myPresence,
+        turnDuration: duration,
+      };
+      myPresenceRef.current = updatedPresence;
+      setState((prev) => ({ ...prev, turnDuration: duration }));
+
+      await channel.track(updatedPresence);
+
+      const event: RoomBroadcastEvent = {
+        type: 'room:settings',
+        turnDuration: duration,
+        updatedBy: playerIdRef.current,
+      };
+
+      await channel.send({
+        type: 'broadcast',
+        event: BROADCAST_EVENT,
+        payload: event,
+      });
+    },
+    [state.hostId],
+  );
 
   const startGame = useCallback(async () => {
     const channel = channelRef.current;
@@ -418,6 +469,7 @@ export function useRoom(): UseRoomReturn {
       type: 'game:start',
       startedBy: playerIdRef.current,
       startedAt: Date.now(),
+      turnDuration: state.turnDuration,
     };
 
     await channel.send({
@@ -425,7 +477,7 @@ export function useRoom(): UseRoomReturn {
       event: BROADCAST_EVENT,
       payload: event,
     });
-  }, [state.hostId, state.players.length]);
+  }, [state.hostId, state.players.length, state.turnDuration]);
 
   const returnToLobby = useCallback(async () => {
     const channel = channelRef.current;
@@ -476,6 +528,7 @@ export function useRoom(): UseRoomReturn {
     createRoom,
     joinRoom,
     leaveRoom,
+    setTurnDuration,
     startGame,
     returnToLobby,
     clearError,

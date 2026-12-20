@@ -16,3 +16,6 @@ dist-ssr
 .idea
 .DS_Store
 *.log
+
+# References
+/references

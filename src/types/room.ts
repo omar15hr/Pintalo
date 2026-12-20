@@ -1,4 +1,5 @@
 export type RoomStatus = 'lobby' | 'playing';
+export type TurnDuration = 60 | 75 | 90;
 
 export interface Player {
   id: string;
@@ -11,11 +12,13 @@ export interface PresencePayload {
   nickname: string;
   joinedAt: number;
   roomStatus: RoomStatus;
+  turnDuration?: TurnDuration;
 }
 
 export type RoomBroadcastEvent =
-  | { type: 'game:start'; startedBy: string; startedAt: number }
-  | { type: 'game:return_to_lobby'; triggeredBy: string };
+  | { type: 'game:start'; startedBy: string; startedAt: number; turnDuration?: TurnDuration }
+  | { type: 'game:return_to_lobby'; triggeredBy: string }
+  | { type: 'room:settings'; turnDuration: TurnDuration; updatedBy: string };
 
 export type RoomErrorCode =
   | 'ROOM_NOT_FOUND'
@@ -27,6 +30,7 @@ export type RoomErrorCode =
 export interface RoomState {
   code: string | null;
   status: RoomStatus;
+  turnDuration: TurnDuration;
   players: Player[];
   currentPlayerId: string;
   hostId: string | null;
