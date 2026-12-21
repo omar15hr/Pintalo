@@ -40,6 +40,7 @@ const SECTIONS: HelpSection[] = [
     paragraphs: [
       'El dibujante escribe en secreto la palabra que va a dibujar y luego la dibuja.',
       'Los demás escriben sus intentos. El primero que adivina cierra el turno.',
+      'Con el paso del tiempo se revelan algunas letras como pista.',
       'Si nadie acierta, el turno termina al acabarse el tiempo.',
       'Todos dibujan una vez por ronda y la partida tiene varias rondas.',
     ],

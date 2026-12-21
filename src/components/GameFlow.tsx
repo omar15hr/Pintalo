@@ -16,6 +16,7 @@ import type {
   TurnEndReason,
   TurnWinner,
 } from '../types/room';
+import { getHintCount, getHintPositions, getVisibleHintCount } from '../lib/hints';
 import { createId } from '../lib/id';
 import { isCloseGuess, isCorrectGuess } from '../lib/text';
 import { DrawerCanvasScreen } from './DrawerCanvasScreen';
@@ -967,6 +968,21 @@ export function GameFlow({
     });
   }, [initialOrder, players, getPlayerMeta, scores]);
 
+  // SPEC 08: every client derives the same hints from (word, turnIndex) and its clock.
+  // In `reveal` the clock is frozen, so the hints stay as they were.
+  const hintPositions = useMemo(
+    () => (secretWord ? getHintPositions(secretWord, turnIndex) : []),
+    [secretWord, turnIndex],
+  );
+  const revealedPositions = useMemo(
+    () =>
+      hintPositions.slice(
+        0,
+        getVisibleHintCount(getHintCount(secretWord), drawingSecondsLeft, turnDuration),
+      ),
+    [hintPositions, secretWord, drawingSecondsLeft, turnDuration],
+  );
+
   if (phase === 'rejoining') {
     return <RejoiningScreen round={round} totalRounds={totalRounds} />;
   }
@@ -1037,6 +1053,7 @@ export function GameFlow({
         locked={locked}
         winnerName={winnerName}
         onSubmitGuess={handleSubmitGuess}
+        revealedPositions={revealedPositions}
       />
     );
   }

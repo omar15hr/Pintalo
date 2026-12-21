@@ -1,6 +1,6 @@
 # SPEC 09 — Premio por quedarse cerca
 
-> **Estado:** Borrador
+> **Estado:** Aprobado
 > **Depende de:** SPEC 02, SPEC 03, SPEC 04
 > **Fecha:** 2026-12-20
 > **Objetivo:** Dar +10 puntos al cerrar el turno a cada jugador que tuvo al menos un intento "cerca" de la palabra y no ganó el turno.

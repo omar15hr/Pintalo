@@ -146,6 +146,7 @@ function PreviewRouter({ screen }: { screen: string }) {
         initialSeconds={32}
         initialGuesses={PREVIEW_GUESSES}
         previewIllustration={true}
+        revealedPositions={[2]}
         onFinishGame={() => setStep('6')}
       />
     );

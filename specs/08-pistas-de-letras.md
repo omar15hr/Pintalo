@@ -1,6 +1,6 @@
 # SPEC 08 — Pistas de letras durante el turno
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 02, SPEC 03
 > **Fecha:** 2026-12-20
 > **Objetivo:** Revelar a quienes adivinan hasta 2 letras de la palabra a medida que pasa el tiempo del turno, para que menos turnos terminen sin acierto.

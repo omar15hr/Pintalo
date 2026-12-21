@@ -34,6 +34,8 @@ interface GuesserScreenProps {
   onSubmitGuess?: (text: string) => void;
   onFinishGame?: () => void;
   previewIllustration?: boolean;
+  /** Posiciones de wordChars que se muestran como letra en lugar de raya. */
+  revealedPositions?: number[];
 }
 
 const GUESS_MAX_LENGTH = 40;
@@ -55,6 +57,7 @@ export function GuesserScreen({
   onSubmitGuess,
   onFinishGame,
   previewIllustration = false,
+  revealedPositions = [],
 }: GuesserScreenProps) {
   const [internalSecondsLeft, setInternalSecondsLeft] = useState(initialSeconds ?? totalSeconds);
   const secondsLeft = controlledSecondsLeft ?? internalSecondsLeft;
@@ -241,10 +244,17 @@ export function GuesserScreen({
         <p className="text-center text-[11px] font-semibold tracking-[0.06em] text-sun uppercase">
           {letterCount} {letterCount === 1 ? 'letra' : 'letras'}
         </p>
-        <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5">
+        <div className="mt-1 flex min-h-5 flex-wrap items-end justify-center gap-1.5">
           {wordChars.map((ch, idx) =>
             ch === ' ' ? (
               <span key={idx} className="w-3" />
+            ) : revealedPositions.includes(idx) ? (
+              <span key={idx} className="flex w-4 flex-col items-center gap-0.5">
+                <span className="font-display text-[15px] leading-none font-bold text-white">
+                  {ch.toUpperCase()}
+                </span>
+                <span className="h-[3.5px] w-4 rounded-full bg-sun" />
+              </span>
             ) : (
               <span key={idx} className="h-[3.5px] w-4 rounded-full bg-white" />
             ),

@@ -20,6 +20,10 @@ export const TURN_SUMMARY_SECONDS = 4;
 /** Pausa con el lienzo congelado tras un acierto o al acabarse el tiempo. */
 export const GUESS_REVEAL_MS = 2500;
 
+/** Pistas de letras (SPEC 08): máximo por turno y fracción del turno transcurrida en que sale cada una. */
+export const MAX_HINTS = 2;
+export const HINT_THRESHOLDS = [0.5, 0.75] as const;
+
 export const AVATAR_COLORS = [
   '#FFC93C',
   '#A9DDD3',
