@@ -1,6 +1,6 @@
 # SPEC 12 — Animación al terminar el turno: quién adivinó
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 02, SPEC 07, SPEC 10
 > **Fecha:** 2026-12-21
 > **Objetivo:** Mostrar a todos los jugadores, sobre el lienzo, una tarjeta animada con el nombre de quien adivinó la palabra (o con el aviso de tiempo agotado) durante la pausa que sigue al turno.

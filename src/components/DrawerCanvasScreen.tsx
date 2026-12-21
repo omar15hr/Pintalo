@@ -6,6 +6,7 @@ import { ChatFeed } from './ChatFeed';
 import { CountdownRing } from './CountdownRing';
 import type { GuessItem } from './GuesserScreen';
 import { ReactionLayer, type FloatingReaction } from './ReactionLayer';
+import { TurnAnnouncement, type Announcement } from './TurnAnnouncement';
 
 interface DrawerCanvasScreenProps {
   secretWord: string;
@@ -31,6 +32,8 @@ interface DrawerCanvasScreenProps {
   /** Turn already won: drawing, undo, clear and tool changes are disabled. */
   locked?: boolean;
   reactions?: FloatingReaction[];
+  /** Tarjeta sobre el lienzo al terminar el turno (solo durante `reveal`). */
+  announcement?: Announcement | null;
 }
 
 const STREAM_FLUSH_MS = 40;
@@ -52,6 +55,7 @@ export function DrawerCanvasScreen({
   previewIllustration = false,
   locked = false,
   reactions = [],
+  announcement = null,
 }: DrawerCanvasScreenProps) {
   const [internalSecondsLeft, setInternalSecondsLeft] = useState(initialSeconds ?? totalSeconds);
   const secondsLeft = controlledSecondsLeft ?? internalSecondsLeft;
@@ -322,6 +326,7 @@ export function DrawerCanvasScreen({
           className={`h-full w-full touch-none ${locked ? 'cursor-not-allowed' : ''} ${previewIllustration && strokes.length === 0 ? 'opacity-0' : 'opacity-100'}`}
         />
 
+        {announcement && <TurnAnnouncement announcement={announcement} />}
         <ReactionLayer reactions={reactions} />
       </div>
 

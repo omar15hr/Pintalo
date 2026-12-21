@@ -31,6 +31,7 @@ import type { FloatingReaction } from './ReactionLayer';
 import { RejoiningScreen } from './RejoiningScreen';
 import { ResultsScreen, type PlayAgainMode, type PlayerScore } from './ResultsScreen';
 import { SecretWordScreen } from './SecretWordScreen';
+import type { Announcement } from './TurnAnnouncement';
 import { TurnSummaryScreen, type TurnEarnedItem } from './TurnSummaryScreen';
 import { WaitingForWordScreen, type WaitingPlayerRow } from './WaitingForWordScreen';
 
@@ -176,6 +177,8 @@ export function GameFlow({
   const [turnEndReason, setTurnEndReason] = useState<TurnEndReason>('time_up');
   const [revealedWord, setRevealedWord] = useState<string | null>(null);
   const [winnerName, setWinnerName] = useState<string | null>(null);
+  // Card over the canvas (SPEC 12). Only shown while in `reveal`.
+  const [announcement, setAnnouncement] = useState<Announcement | null>(null);
   const [turnEarnedPoints, setTurnEarnedPoints] = useState<TurnEarnedItem[]>([]);
 
   const [scores, setScores] = useState<ScoreBoard>(() => {
@@ -432,6 +435,7 @@ export function GameFlow({
         // Time up: hold the frozen board with the word revealed, like after a guess
         if (event.reason === 'time_up') {
           setWinnerName(null);
+          setAnnouncement({ kind: 'time_up', word: event.secretWord ?? current.secretWord });
           setDrawingSecondsLeft(0);
           setTurnEarnedPoints(nearMissItems);
           setGuesses((prev) => [
@@ -451,6 +455,7 @@ export function GameFlow({
         const winner = event.reason === 'word_guessed' ? event.winner : undefined;
         if (!winner) {
           setWinnerName(null);
+          setAnnouncement(null);
           setPhase('turn-end');
           stateRef.current = { ...current, phase: 'turn-end' };
           return;
@@ -514,6 +519,7 @@ export function GameFlow({
         ]);
 
         setWinnerName(winnerDisplayName);
+        setAnnouncement({ kind: 'guessed', winnerName: winnerDisplayName, isOwn, word });
         setPhase('reveal');
         stateRef.current = { ...current, phase: 'reveal' };
         return;
@@ -532,6 +538,7 @@ export function GameFlow({
         setSecretWord('');
         setRevealedWord(null);
         setWinnerName(null);
+        setAnnouncement(null);
         setLiveStrokes([]);
         setGuesses([]);
         setRecentWrongAttempts([]);
@@ -1137,6 +1144,7 @@ export function GameFlow({
           onClear={handleClear}
           locked={locked}
           reactions={reactions}
+          announcement={locked ? announcement : null}
         />
       );
     }
@@ -1157,6 +1165,7 @@ export function GameFlow({
         onSubmitGuess={handleSubmitGuess}
         revealedPositions={revealedPositions}
         reactions={reactions}
+        announcement={locked ? announcement : null}
         onReact={handleReact}
       />
     );

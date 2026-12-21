@@ -6,6 +6,7 @@ import { ChatFeed } from './ChatFeed';
 import { CountdownRing } from './CountdownRing';
 import { ReactionBar } from './ReactionBar';
 import { ReactionLayer, type FloatingReaction } from './ReactionLayer';
+import { TurnAnnouncement, type Announcement } from './TurnAnnouncement';
 
 export interface GuessItem {
   id: string;
@@ -39,6 +40,8 @@ interface GuesserScreenProps {
   /** Posiciones de wordChars que se muestran como letra en lugar de raya. */
   revealedPositions?: number[];
   reactions?: FloatingReaction[];
+  /** Tarjeta sobre el lienzo al terminar el turno (solo durante `reveal`). */
+  announcement?: Announcement | null;
   onReact?: (emoji: ReactionEmoji) => void;
 }
 
@@ -63,6 +66,7 @@ export function GuesserScreen({
   previewIllustration = false,
   revealedPositions = [],
   reactions = [],
+  announcement = null,
   onReact,
 }: GuesserScreenProps) {
   const [internalSecondsLeft, setInternalSecondsLeft] = useState(initialSeconds ?? totalSeconds);
@@ -323,6 +327,7 @@ export function GuesserScreen({
             </div>
           )}
 
+          {announcement && <TurnAnnouncement announcement={announcement} />}
           <ReactionLayer reactions={reactions} />
           {/* Sigue activa con `locked`: en la pausa tras el turno aún se puede reaccionar */}
           {onReact && (

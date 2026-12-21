@@ -6,6 +6,7 @@ import { HomeScreen } from './components/HomeScreen';
 import { LobbyScreen } from './components/LobbyScreen';
 import { ResultsScreen, type PlayerScore } from './components/ResultsScreen';
 import { SecretWordScreen } from './components/SecretWordScreen';
+import type { Announcement } from './components/TurnAnnouncement';
 import { useRoom } from './hooks/useRoom';
 import { useWakeLock } from './hooks/useWakeLock';
 import { normalizeRoomCode } from './lib/roomCode';
@@ -56,6 +57,16 @@ function getPreviewScreenFromUrl(): string | null {
   return params.get('preview');
 }
 
+/** `&anuncio=acierto|tiempo`: tarjeta de fin de turno en las vistas previas 4 y 5. */
+function getPreviewAnnouncementFromUrl(): Announcement | null {
+  const kind = new URLSearchParams(window.location.search).get('anuncio');
+  if (kind === 'acierto') {
+    return { kind: 'guessed', winnerName: 'Diego', isOwn: false, word: 'jirafa' };
+  }
+  if (kind === 'tiempo') return { kind: 'time_up', word: 'jirafa' };
+  return null;
+}
+
 function updateRoomQueryParam(code: string | null): void {
   const url = new URL(window.location.href);
   if (code) {
@@ -69,6 +80,7 @@ function updateRoomQueryParam(code: string | null): void {
 function PreviewRouter({ screen }: { screen: string }) {
   const [step, setStep] = useState(screen);
   const [turnDuration, setTurnDuration] = useState<TurnDuration>(75);
+  const [announcement] = useState<Announcement | null>(() => getPreviewAnnouncementFromUrl());
 
   if (step === '1' || step === '7') {
     return (
@@ -130,6 +142,8 @@ function PreviewRouter({ screen }: { screen: string }) {
         initialSeconds={47}
         recentAttempts={['caballo', 'llama', 'dinosaurio']}
         previewIllustration={true}
+        locked={announcement !== null}
+        announcement={announcement}
         onViewAsGuesser={() => setStep('5')}
       />
     );
@@ -147,6 +161,9 @@ function PreviewRouter({ screen }: { screen: string }) {
         initialGuesses={PREVIEW_GUESSES}
         previewIllustration={true}
         revealedPositions={[2]}
+        locked={announcement !== null}
+        winnerName={announcement?.kind === 'guessed' ? announcement.winnerName : null}
+        announcement={announcement}
         onReact={() => {}}
         onFinishGame={() => setStep('6')}
       />
