@@ -7,8 +7,14 @@ export interface TurnEarnedItem {
   playerName: string;
   colorIndex: number;
   points: number;
-  role: 'guesser' | 'drawer';
+  role: 'guesser' | 'drawer' | 'near_miss';
 }
+
+const ROLE_LABELS: Record<TurnEarnedItem['role'], string> = {
+  guesser: 'Adivinó',
+  drawer: 'Dibujante',
+  near_miss: 'Casi lo adivina',
+};
 
 interface TurnSummaryScreenProps {
   round: number;
@@ -170,7 +176,7 @@ export function TurnSummaryScreen({
                       {item.playerName}
                     </p>
                     <p className="text-[12px] text-muted">
-                      {item.role === 'drawer' ? 'Dibujante' : 'Adivinó'}
+                      {ROLE_LABELS[item.role]}
                     </p>
                   </div>
                 </div>

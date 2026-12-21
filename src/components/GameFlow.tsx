@@ -3,6 +3,7 @@ import {
   CHOOSE_WORD_SECONDS,
   DEFAULT_TOTAL_ROUNDS,
   GUESS_REVEAL_MS,
+  NEAR_MISS_POINTS,
   TURN_SUMMARY_SECONDS,
 } from '../lib/constants';
 import type {
@@ -60,18 +61,23 @@ const STATE_REQUEST_RETRY_MS = 2000;
 const STATE_REQUEST_MAX_ATTEMPTS = 3;
 
 /**
- * Scoreboard after a turn: the winner's points plus the drawer bonus.
- * Without a winner the scoreboard is returned unchanged.
+ * Scoreboard after a turn: the winner's points plus the drawer bonus, and the
+ * near-miss prize (SPEC 09), which applies with or without a winner.
  */
 function applyTurnPoints(
   scores: ScoreBoard,
   winner: TurnWinner | undefined,
   drawerId: string,
+  nearMissIds: string[],
 ): ScoreBoard {
-  if (!winner) return { ...scores };
   const next: ScoreBoard = { ...scores };
-  next[winner.playerId] = (next[winner.playerId] ?? 0) + winner.points;
-  next[drawerId] = (next[drawerId] ?? 0) + DRAWER_BONUS;
+  if (winner) {
+    next[winner.playerId] = (next[winner.playerId] ?? 0) + winner.points;
+    next[drawerId] = (next[drawerId] ?? 0) + DRAWER_BONUS;
+  }
+  for (const id of nearMissIds) {
+    next[id] = (next[id] ?? 0) + NEAR_MISS_POINTS;
+  }
   return next;
 }
 
@@ -212,6 +218,8 @@ export function GameFlow({
   const turnEndAppliedRef = useRef<number>(-1);
   const turnAdvancedSentRef = useRef<number>(-1);
   const seenGuessIdsRef = useRef<Set<string>>(new Set());
+  // Who sent a close attempt this turn. Every client keeps it, so a new host has it too.
+  const nearMissIdsRef = useRef<Set<string>>(new Set());
 
   // Drawer: authoritative copy of the strokes of the current turn (for snapshots)
   const drawerStrokesRef = useRef<DrawStroke[]>([]);
@@ -275,13 +283,21 @@ export function GameFlow({
     (forTurnIndex: number, reason: TurnEndReason, word: string | null, winner?: TurnWinner) => {
       if (turnEndedSentRef.current >= forTurnIndex) return;
       turnEndedSentRef.current = forTurnIndex;
+      const { drawerId: turnDrawerId } = stateRef.current;
+      const nearMissIds =
+        reason === 'word_guessed' || reason === 'time_up'
+          ? [...nearMissIdsRef.current].filter(
+              (id) => id !== winner?.playerId && id !== turnDrawerId,
+            )
+          : [];
       sendGameEvent({
         type: 'turn:end',
         turnIndex: forTurnIndex,
         reason,
         secretWord: word,
         ...(winner ? { winner } : {}),
-        scores: applyTurnPoints(scoresRef.current, winner, stateRef.current.drawerId),
+        scores: applyTurnPoints(scoresRef.current, winner, turnDrawerId, nearMissIds),
+        ...(nearMissIds.length > 0 ? { nearMissIds } : {}),
       });
     },
     [sendGameEvent],
@@ -296,6 +312,7 @@ export function GameFlow({
         if (event.turnIndex !== current.turnIndex || current.phase !== 'choosing') return;
         drawerStrokesRef.current = [];
         liveStrokeIdsRef.current = [];
+        nearMissIdsRef.current.clear();
         setSecretWord(event.word);
         setLiveStrokes([]);
         setGuesses([]);
@@ -325,7 +342,9 @@ export function GameFlow({
             elapsedSeconds: event.elapsedSeconds,
           });
         } else {
-          const close = isOwn && isCloseGuess(event.text, current.secretWord);
+          const isClose = isCloseGuess(event.text, current.secretWord);
+          if (isClose) nearMissIdsRef.current.add(event.playerId);
+          const close = isOwn && isClose;
           setGuesses((prev) => [
             ...prev,
             {
@@ -361,10 +380,22 @@ export function GameFlow({
         // The host's scoreboard is authoritative: replace, never add
         setScores(event.scores);
 
+        const nearMissItems: TurnEarnedItem[] = (event.nearMissIds ?? []).map((id) => {
+          const meta = getPlayerMeta(id);
+          return {
+            playerId: id,
+            playerName: meta.nickname,
+            colorIndex: meta.colorIndex,
+            points: NEAR_MISS_POINTS,
+            role: 'near_miss',
+          };
+        });
+
         // Time up: hold the frozen board with the word revealed, like after a guess
         if (event.reason === 'time_up') {
           setWinnerName(null);
           setDrawingSecondsLeft(0);
+          setTurnEarnedPoints(nearMissItems);
           setGuesses((prev) => [
             ...prev,
             {
@@ -409,6 +440,7 @@ export function GameFlow({
             points: DRAWER_BONUS,
             role: 'drawer',
           },
+          ...nearMissItems,
         ]);
 
         setFastestGuess((prev) => {
@@ -452,6 +484,7 @@ export function GameFlow({
       if (event.type === 'turn:next') {
         if (event.turnIndex <= current.turnIndex && current.phase !== 'turn-end') return;
         seenGuessIdsRef.current.clear();
+        nearMissIdsRef.current.clear();
         drawerStrokesRef.current = [];
         liveStrokeIdsRef.current = [];
         setTurnIndex(event.turnIndex);
@@ -513,6 +546,7 @@ export function GameFlow({
 
         if (event.turnIndex !== current.turnIndex) {
           seenGuessIdsRef.current.clear();
+          nearMissIdsRef.current.clear();
           setGuesses([]);
           setRecentWrongAttempts([]);
           setTurnEarnedPoints([]);
@@ -582,6 +616,7 @@ export function GameFlow({
           // We missed `turn:word_selected` and/or `turn:next`: catch up now
           if (!sameTurn) {
             seenGuessIdsRef.current.clear();
+            nearMissIdsRef.current.clear();
             setGuesses([]);
             setRecentWrongAttempts([]);
             setTurnEarnedPoints([]);

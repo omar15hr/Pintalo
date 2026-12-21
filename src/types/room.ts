@@ -97,6 +97,8 @@ export type GameBroadcastEvent =
       winner?: TurnWinner;
       /** Host's full scoreboard after applying this turn. */
       scores: ScoreBoard;
+      /** Who came close without winning; only with `word_guessed` or `time_up`. */
+      nearMissIds?: string[];
     }
   | { type: 'turn:next'; turnIndex: number; round: number; drawerId: string; scores: ScoreBoard }
   | { type: 'game:finish'; turnIndex: number; scores: ScoreBoard }

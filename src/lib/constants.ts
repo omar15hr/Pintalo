@@ -19,6 +19,8 @@ export const CHOOSE_WORD_SECONDS = 15;
 export const TURN_SUMMARY_SECONDS = 4;
 /** Pausa con el lienzo congelado tras un acierto o al acabarse el tiempo. */
 export const GUESS_REVEAL_MS = 2500;
+/** Premio por quedarse cerca sin ganar el turno (SPEC 09). */
+export const NEAR_MISS_POINTS = 10;
 
 /** Pistas de letras (SPEC 08): máximo por turno y fracción del turno transcurrida en que sale cada una. */
 export const MAX_HINTS = 2;

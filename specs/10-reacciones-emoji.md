@@ -1,6 +1,6 @@
 # SPEC 10 — Reacciones con emoji sobre el lienzo
 
-> **Estado:** Borrador
+> **Estado:** Aprobado
 > **Depende de:** SPEC 02
 > **Fecha:** 2026-12-20
 > **Objetivo:** Permitir a quienes adivinan enviar reacciones con emoji que flotan sobre el lienzo de todos mientras se dibuja.
