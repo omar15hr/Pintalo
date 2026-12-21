@@ -23,7 +23,7 @@ Supabase credentials go in `.env.local` (copy `.env.example`): `VITE_SUPABASE_UR
 
 ### UI preview mode
 
-`?preview=1`…`?preview=6` renders each screen with mock data via `PreviewRouter` in `src/App.tsx` (Home, Lobby, Secret word, Drawer canvas, Guesser, Results), no Supabase needed. Reference mockups for these screens live in `references/` (gitignored).
+`?preview=1`…`?preview=7` renders each screen with mock data via `PreviewRouter` in `src/App.tsx` (Home, Lobby, Secret word, Drawer canvas, Guesser, Results, Help sheet — Home with the "Cómo se juega" sheet open), no Supabase needed. Reference mockups for these screens live in `references/` (gitignored).
 
 ## Architecture
 

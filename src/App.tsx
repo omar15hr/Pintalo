@@ -67,9 +67,10 @@ function PreviewRouter({ screen }: { screen: string }) {
   const [step, setStep] = useState(screen);
   const [turnDuration, setTurnDuration] = useState<TurnDuration>(75);
 
-  if (step === '1') {
+  if (step === '1' || step === '7') {
     return (
       <HomeScreen
+        defaultHelpOpen={step === '7'}
         initialRoomCode="KPL"
         defaultNickname="Sofía"
         isJoining={false}
@@ -172,7 +173,7 @@ export default function App() {
     }
   }, [previewScreen, room.isConnected, room.code]);
 
-  if (previewScreen && ['1', '2', '3', '4', '5', '6'].includes(previewScreen)) {
+  if (previewScreen && ['1', '2', '3', '4', '5', '6', '7'].includes(previewScreen)) {
     return <PreviewRouter screen={previewScreen} />;
   }
 

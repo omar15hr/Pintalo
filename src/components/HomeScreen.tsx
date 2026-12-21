@@ -6,6 +6,7 @@ import {
 } from '../lib/constants';
 import { isValidRoomCode, normalizeRoomCode } from '../lib/roomCode';
 import type { RoomErrorCode } from '../types/room';
+import { HowToPlaySheet } from './HowToPlaySheet';
 
 interface HomeScreenProps {
   initialRoomCode: string;
@@ -16,6 +17,7 @@ interface HomeScreenProps {
   onJoinRoom: (code: string, nickname: string) => Promise<boolean>;
   onClearError: () => void;
   defaultNickname?: string;
+  defaultHelpOpen?: boolean; // solo para ?preview=7
 }
 
 function loadSavedNickname(fallback?: string): string {
@@ -44,11 +46,19 @@ export function HomeScreen({
   onJoinRoom,
   onClearError,
   defaultNickname,
+  defaultHelpOpen,
 }: HomeScreenProps) {
   const [nickname, setNickname] = useState<string>(() => loadSavedNickname(defaultNickname));
   const [roomCode, setRoomCode] = useState<string>(() => normalizeRoomCode(initialRoomCode));
   const [nicknameError, setNicknameError] = useState<string | null>(null);
   const codeInputsRef = useRef<Array<HTMLInputElement | null>>([]);
+  const [isHelpOpen, setIsHelpOpen] = useState<boolean>(defaultHelpOpen ?? false);
+  const helpButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  const closeHelp = () => {
+    setIsHelpOpen(false);
+    helpButtonRef.current?.focus();
+  };
 
   useEffect(() => {
     if (initialRoomCode) {
@@ -149,7 +159,19 @@ export function HomeScreen({
   };
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[390px] flex-col justify-center px-5 py-7">
+    <main className="relative mx-auto flex min-h-dvh w-full max-w-[390px] flex-col justify-center px-5 py-7">
+      <button
+        ref={helpButtonRef}
+        type="button"
+        onClick={() => setIsHelpOpen(true)}
+        aria-label="Cómo se juega"
+        aria-haspopup="dialog"
+        aria-expanded={isHelpOpen}
+        className="absolute top-4 right-4 flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#1D1B2E] bg-[#FFFDF8] font-display text-[19px] font-bold text-[#1D1B2E] transition hover:bg-[#FFF8EC] active:translate-y-[1px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D2401F] focus-visible:ring-offset-2"
+      >
+        ?
+      </button>
+
       <header className="mb-7 text-center">
         <div className="mx-auto mb-3 flex justify-center" aria-hidden="true">
           <svg width="88" height="44" viewBox="0 0 88 44" fill="none">
@@ -305,6 +327,8 @@ export function HomeScreen({
       <p className="mt-7 text-center text-[13px] text-[#625D70]">
         De 3 a 12 jugadores · turnos de 60 a 90 s
       </p>
+
+      <HowToPlaySheet open={isHelpOpen} onClose={closeHelp} />
     </main>
   );
 }
