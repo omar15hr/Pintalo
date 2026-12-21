@@ -1,4 +1,4 @@
-# SPEC 11 — Reacciones con emoji sobre el lienzo
+# SPEC 10 — Reacciones con emoji sobre el lienzo
 
 > **Estado:** Borrador
 > **Depende de:** SPEC 02

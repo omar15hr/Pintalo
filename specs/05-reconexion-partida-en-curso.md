@@ -1,6 +1,6 @@
 # SPEC 05 — Volver a una partida en curso
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01, SPEC 04
 > **Fecha:** 2026-12-20
 > **Objetivo:** Que un jugador que pierde la conexión o recarga la página durante una partida vuelva a ella automáticamente, con su mismo id, sus puntos y sus turnos de dibujo pendientes.

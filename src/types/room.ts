@@ -61,7 +61,19 @@ export type RoomBroadcastEvent =
       totalRounds?: number;
     }
   | { type: 'game:return_to_lobby'; triggeredBy: string }
-  | { type: 'room:settings'; turnDuration: TurnDuration; updatedBy: string };
+  | { type: 'room:settings'; turnDuration: TurnDuration; updatedBy: string }
+  /** A player who was in the current game asks the host to let them back in. */
+  | { type: 'room:rejoin_request'; playerId: string }
+  | {
+      type: 'room:rejoin_accept';
+      targetId: string;
+      turnDuration: TurnDuration;
+      gameStartConfig: GameStartConfig;
+    }
+  | { type: 'room:rejoin_reject'; targetId: string };
+
+/** Phases of a game as the host reports them in `game:state`. */
+export type GameStatePhase = 'choosing' | 'drawing' | 'reveal' | 'turn-end' | 'results';
 
 export type GameBroadcastEvent =
   | { type: 'turn:word_selected'; turnIndex: number; drawerId: string; word: string }
@@ -107,6 +119,21 @@ export type GameBroadcastEvent =
       strokes?: DrawStroke[];
     }
   | { type: 'turn:sync_request'; turnIndex: number; requesterId: string }
+  /** Sent by a player coming back to the game; only the host answers. */
+  | { type: 'game:state_request'; requesterId: string }
+  | {
+      /** Host's answer to `game:state_request`, targeted at the returning player. */
+      type: 'game:state';
+      targetId: string;
+      turnIndex: number;
+      round: number;
+      drawerId: string;
+      phase: GameStatePhase;
+      secretWord: string;
+      scores: ScoreBoard;
+      fastestGuess: { playerName: string; seconds: number } | null;
+      fastestDrawing: { drawerName: string; word: string; seconds: number } | null;
+    }
   | {
       type: 'draw:stroke_start';
       turnIndex: number;
@@ -132,7 +159,8 @@ export type RoomErrorCode =
   | 'ROOM_FULL'
   | 'GAME_ALREADY_STARTED'
   | 'MISSING_ENV'
-  | 'CONNECTION_ERROR';
+  | 'CONNECTION_ERROR'
+  | 'REJOIN_FAILED';
 
 export interface RoomState {
   code: string | null;
@@ -145,4 +173,6 @@ export interface RoomState {
   isJoining: boolean;
   error: RoomErrorCode | null;
   gameStartConfig: GameStartConfig | null;
+  /** True after coming back to a game in progress: GameFlow asks the host for `game:state`. */
+  isRejoining: boolean;
 }

@@ -2,12 +2,15 @@ export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 12;
 export const NICKNAME_MAX_LENGTH = 20;
 export const NICKNAME_STORAGE_KEY = 'pintalo:nickname:v1';
+export const SESSION_STORAGE_KEY = 'pintalo:session:v1';
 
 export const ROOM_CODE_LENGTH = 4;
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
 export const PRESENCE_SYNC_TIMEOUT_MS = 3000;
 export const MAX_CREATE_RETRIES = 3;
+/** How long a returning player waits for the host to answer `room:rejoin_request`. */
+export const REJOIN_TIMEOUT_MS = 4000;
 
 export const TURN_DURATION_OPTIONS = [60, 75, 90] as const;
 export const DEFAULT_TURN_DURATION = 75;

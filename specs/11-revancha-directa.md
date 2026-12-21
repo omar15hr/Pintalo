@@ -1,4 +1,4 @@
-# SPEC 12 — Revancha directa desde el podio
+# SPEC 11 — Revancha directa desde el podio
 
 > **Estado:** Borrador
 > **Depende de:** SPEC 01, SPEC 02

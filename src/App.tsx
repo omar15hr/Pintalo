@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DrawerCanvasScreen } from './components/DrawerCanvasScreen';
 import { GameFlow } from './components/GameFlow';
 import { GuesserScreen, type GuessItem } from './components/GuesserScreen';
@@ -8,6 +8,7 @@ import { ResultsScreen, type PlayerScore } from './components/ResultsScreen';
 import { SecretWordScreen } from './components/SecretWordScreen';
 import { useRoom } from './hooks/useRoom';
 import { normalizeRoomCode } from './lib/roomCode';
+import { loadSession } from './lib/session';
 import type { Player, RoomErrorCode, TurnDuration } from './types/room';
 
 const ERROR_MESSAGES: Record<RoomErrorCode, string> = {
@@ -18,6 +19,7 @@ const ERROR_MESSAGES: Record<RoomErrorCode, string> = {
     'Falta configurar Supabase. Crea un archivo .env.local con VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY (ver .env.example).',
   CONNECTION_ERROR:
     'No se pudo conectar con Supabase Realtime. Revisa tu conexión y las credenciales en .env.local.',
+  REJOIN_FAILED: 'No se pudo volver a la partida. Puede que ya haya terminado.',
 };
 
 const PREVIEW_PLAYERS: Player[] = [
@@ -165,6 +167,17 @@ export default function App() {
   const [previewScreen] = useState<string | null>(() => getPreviewScreenFromUrl());
   const [initialRoomCode] = useState<string>(() => getInitialRoomCodeFromUrl());
   const room = useRoom();
+  const { rejoinRoom } = room;
+
+  // Reload with `?room=CODE` of the saved session: go back on our own, once
+  const autoRejoinStartedRef = useRef(false);
+  useEffect(() => {
+    if (previewScreen || autoRejoinStartedRef.current) return;
+    autoRejoinStartedRef.current = true;
+    if (initialRoomCode && loadSession()?.code === initialRoomCode) {
+      void rejoinRoom();
+    }
+  }, [previewScreen, initialRoomCode, rejoinRoom]);
 
   useEffect(() => {
     if (previewScreen) return;
@@ -187,6 +200,7 @@ export default function App() {
       <HomeScreen
         initialRoomCode={initialRoomCode}
         isJoining={room.isJoining}
+        isRejoining={room.isJoining && loadSession() !== null}
         error={room.error}
         errorMessage={room.error ? ERROR_MESSAGES[room.error] : null}
         onCreateRoom={room.createRoom}
@@ -205,6 +219,8 @@ export default function App() {
         isHost={room.isHost}
         turnDuration={room.turnDuration}
         gameStartConfig={room.gameStartConfig}
+        isRejoining={room.isRejoining}
+        onRejoinHandled={room.clearRejoining}
         sendGameEvent={room.sendGameEvent}
         subscribeGameEvents={room.subscribeGameEvents}
         onReturnToLobby={room.returnToLobby}

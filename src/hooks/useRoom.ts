@@ -8,9 +8,17 @@ import {
   MIN_PLAYERS,
   NICKNAME_MAX_LENGTH,
   PRESENCE_SYNC_TIMEOUT_MS,
+  REJOIN_TIMEOUT_MS,
 } from '../lib/constants';
 import { createId } from '../lib/id';
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode } from '../lib/roomCode';
+import {
+  answerTabProbes,
+  clearSession,
+  isPlayerIdUsedByAnotherTab,
+  loadSession,
+  saveSession,
+} from '../lib/session';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type {
   GameBroadcastEvent,
@@ -25,6 +33,12 @@ import type {
 
 const BROADCAST_EVENT = 'room_event';
 const GAME_BROADCAST_EVENT = 'game_event';
+/** How long to wait for another tab to claim our id (duplicated tab check). */
+const TAB_PROBE_TIMEOUT_MS = 300;
+/** Re-send `room:rejoin_request` this often until the host answers or REJOIN_TIMEOUT_MS. */
+const REJOIN_REQUEST_RETRY_MS = 1000;
+
+type ChannelStatus = 'SUBSCRIBED' | 'CHANNEL_ERROR' | 'TIMED_OUT' | 'CLOSED';
 
 function shuffleIds(ids: string[]): string[] {
   const copy = [...ids];
@@ -69,6 +83,22 @@ function sanitizeNickname(raw: string): string {
   return raw.trim().slice(0, NICKNAME_MAX_LENGTH);
 }
 
+function initialRoomState(playerId: string): RoomState {
+  return {
+    code: null,
+    status: 'lobby',
+    turnDuration: DEFAULT_TURN_DURATION,
+    players: [],
+    currentPlayerId: playerId,
+    hostId: null,
+    isConnected: false,
+    isJoining: false,
+    error: isSupabaseConfigured ? null : 'MISSING_ENV',
+    gameStartConfig: null,
+    isRejoining: false,
+  };
+}
+
 interface SubscribeResult {
   channel: RealtimeChannel;
   initialEntries: PresencePayload[];
@@ -81,6 +111,8 @@ function subscribeAndWaitForSync(
   onSync: (channel: RealtimeChannel) => void,
   onBroadcast: (event: RoomBroadcastEvent) => void,
   onGameBroadcast: (event: GameBroadcastEvent) => void,
+  /** Status changes after the first subscription (automatic rejoin, errors, close). */
+  onLaterStatus: (channel: RealtimeChannel, status: ChannelStatus) => void,
 ): Promise<SubscribeResult> {
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -135,6 +167,12 @@ function subscribeAndWaitForSync(
     });
 
     channel.subscribe((status) => {
+      if (settled) {
+        // supabase-js rejoins the channel on its own after a socket drop and calls
+        // this callback again, but it does not re-send our Presence `track`.
+        onLaterStatus(channel, status as ChannelStatus);
+        return;
+      }
       if (status === 'SUBSCRIBED') {
         isSubscribed = true;
         if (syncReceived) {
@@ -156,6 +194,8 @@ export interface UseRoomReturn extends RoomState {
   canStartGame: boolean;
   createRoom: (nickname: string) => Promise<boolean>;
   joinRoom: (rawCode: string, nickname: string) => Promise<boolean>;
+  /** Goes back to the room of the saved session (lobby or game in progress). */
+  rejoinRoom: () => Promise<boolean>;
   leaveRoom: () => Promise<void>;
   setTurnDuration: (duration: TurnDuration) => Promise<void>;
   startGame: () => Promise<void>;
@@ -163,27 +203,26 @@ export interface UseRoomReturn extends RoomState {
   sendGameEvent: (event: GameBroadcastEvent) => void;
   subscribeGameEvents: (listener: (event: GameBroadcastEvent) => void) => () => void;
   clearError: () => void;
+  /** Called by GameFlow once it has started asking for `game:state`. */
+  clearRejoining: () => void;
 }
 
 export function useRoom(): UseRoomReturn {
-  const playerIdRef = useRef<string>(createId());
+  // Reuse the id of the saved session (same tab, after a reload)
+  const [initialPlayerId] = useState<string>(() => loadSession()?.playerId ?? createId());
+  const playerIdRef = useRef<string>(initialPlayerId);
   const channelRef = useRef<RealtimeChannel | null>(null);
   const myPresenceRef = useRef<PresencePayload | null>(null);
   const statusRef = useRef<RoomStatus>('lobby');
   const gameListenersRef = useRef<Set<(event: GameBroadcastEvent) => void>>(new Set());
+  /** Pending `rejoinRoom` waiting for the host's `room:rejoin_accept` / `_reject`. */
+  const rejoinWaiterRef = useRef<((event: RoomBroadcastEvent) => void) | null>(null);
+  const rejoinInFlightRef = useRef(false);
+  const rejoinRoomRef = useRef<() => Promise<boolean>>(async () => false);
 
-  const [state, setState] = useState<RoomState>(() => ({
-    code: null,
-    status: 'lobby',
-    turnDuration: DEFAULT_TURN_DURATION,
-    players: [],
-    currentPlayerId: playerIdRef.current,
-    hostId: null,
-    isConnected: false,
-    isJoining: false,
-    error: isSupabaseConfigured ? null : 'MISSING_ENV',
-    gameStartConfig: null,
-  }));
+  const [state, setState] = useState<RoomState>(() => initialRoomState(initialPlayerId));
+  const stateRef = useRef<RoomState>(state);
+  stateRef.current = state;
 
   const cleanupChannel = useCallback(async () => {
     const active = channelRef.current;
@@ -237,7 +276,46 @@ export function useRoom(): UseRoomReturn {
     }
   }, []);
 
+  const sendRoomEvent = useCallback((channel: RealtimeChannel, event: RoomBroadcastEvent) => {
+    return channel.send({
+      type: 'broadcast',
+      event: BROADCAST_EVENT,
+      payload: event,
+    });
+  }, []);
+
+  /** Host only: let a player of the current game back in, or turn them away. */
+  const handleRejoinRequest = useCallback(
+    (playerId: string) => {
+      const channel = channelRef.current;
+      const current = stateRef.current;
+      if (!channel || playerId === playerIdRef.current) return;
+      if (current.hostId !== playerIdRef.current) return;
+      // In the lobby there is no game to go back to: the requester times out
+      if (statusRef.current !== 'playing' || !current.gameStartConfig) return;
+
+      const event: RoomBroadcastEvent = current.gameStartConfig.turnOrder.includes(playerId)
+        ? {
+            type: 'room:rejoin_accept',
+            targetId: playerId,
+            turnDuration: current.turnDuration,
+            gameStartConfig: current.gameStartConfig,
+          }
+        : { type: 'room:rejoin_reject', targetId: playerId };
+      void sendRoomEvent(channel, event);
+    },
+    [sendRoomEvent],
+  );
+
   const handleBroadcast = useCallback((event: RoomBroadcastEvent) => {
+    if (event.type === 'room:rejoin_request') {
+      handleRejoinRequest(event.playerId);
+      return;
+    }
+    if (event.type === 'room:rejoin_accept' || event.type === 'room:rejoin_reject') {
+      if (event.targetId === playerIdRef.current) rejoinWaiterRef.current?.(event);
+      return;
+    }
     if (event.type === 'game:start') {
       statusRef.current = 'playing';
       setState((prev) => ({
@@ -255,11 +333,52 @@ export function useRoom(): UseRoomReturn {
       }));
     } else if (event.type === 'game:return_to_lobby') {
       statusRef.current = 'lobby';
-      setState((prev) => ({ ...prev, status: 'lobby', gameStartConfig: null }));
+      setState((prev) => ({ ...prev, status: 'lobby', gameStartConfig: null, isRejoining: false }));
+      // A player who came back mid-game tracked `roomStatus: 'playing'`: reset it so
+      // the lobby accepts new players again.
+      const channel = channelRef.current;
+      const myPresence = myPresenceRef.current;
+      if (channel && myPresence && myPresence.roomStatus === 'playing') {
+        const updated: PresencePayload = { ...myPresence, roomStatus: 'lobby' };
+        myPresenceRef.current = updated;
+        void channel.track(updated);
+      }
     } else if (event.type === 'room:settings') {
       setState((prev) => ({ ...prev, turnDuration: event.turnDuration }));
     }
+  }, [handleRejoinRequest]);
+
+  /** Tracks our presence again (it is lost whenever the server drops our socket). */
+  const retrackSelf = useCallback((channel: RealtimeChannel) => {
+    const myPresence = myPresenceRef.current;
+    if (!myPresence || channelRef.current !== channel) return;
+    // New `joinedAt`: a returning player never takes the host role back
+    const updated: PresencePayload = {
+      ...myPresence,
+      joinedAt: Date.now(),
+      roomStatus: statusRef.current,
+    };
+    myPresenceRef.current = updated;
+    void channel.track(updated);
+    if (statusRef.current === 'playing') {
+      setState((prev) => ({ ...prev, isRejoining: true }));
+    }
   }, []);
+
+  const handleLaterStatus = useCallback(
+    (channel: RealtimeChannel, status: ChannelStatus) => {
+      if (channelRef.current !== channel) return;
+      if (status === 'SUBSCRIBED') {
+        // Automatic rejoin after a socket drop: the server forgot our presence
+        retrackSelf(channel);
+      } else if (status === 'CLOSED') {
+        // Closed without us asking for it: start over with the same id
+        void rejoinRoomRef.current();
+      }
+      // CHANNEL_ERROR / TIMED_OUT: supabase-js keeps retrying and reports SUBSCRIBED
+    },
+    [retrackSelf],
+  );
 
   const createRoom = useCallback(
     async (rawNickname: string): Promise<boolean> => {
@@ -285,6 +404,7 @@ export function useRoom(): UseRoomReturn {
             handlePresenceSync,
             handleBroadcast,
             handleGameBroadcast,
+            handleLaterStatus,
           );
 
           if (initialEntries.length > 0) {
@@ -323,7 +443,9 @@ export function useRoom(): UseRoomReturn {
             isJoining: false,
             error: null,
             gameStartConfig: null,
+            isRejoining: false,
           });
+          saveSession({ code, playerId: playerIdRef.current, nickname });
 
           return true;
         } catch (err) {
@@ -337,7 +459,7 @@ export function useRoom(): UseRoomReturn {
       setState((prev) => ({ ...prev, isJoining: false, error: 'CONNECTION_ERROR' }));
       return false;
     },
-    [cleanupChannel, handleBroadcast, handleGameBroadcast, handlePresenceSync],
+    [cleanupChannel, handleBroadcast, handleGameBroadcast, handlePresenceSync, handleLaterStatus],
   );
 
   const joinRoom = useCallback(
@@ -367,6 +489,7 @@ export function useRoom(): UseRoomReturn {
           handlePresenceSync,
           handleBroadcast,
           handleGameBroadcast,
+          handleLaterStatus,
         );
 
         if (initialEntries.length === 0) {
@@ -424,7 +547,9 @@ export function useRoom(): UseRoomReturn {
           isJoining: false,
           error: null,
           gameStartConfig: null,
+          isRejoining: false,
         });
+        saveSession({ code, playerId: playerIdRef.current, nickname });
 
         return true;
       } catch (err) {
@@ -434,23 +559,160 @@ export function useRoom(): UseRoomReturn {
         return false;
       }
     },
-    [cleanupChannel, handleBroadcast, handleGameBroadcast, handlePresenceSync],
+    [cleanupChannel, handleBroadcast, handleGameBroadcast, handlePresenceSync, handleLaterStatus],
   );
 
+  const rejoinRoom = useCallback(async (): Promise<boolean> => {
+    const session = loadSession();
+    if (!session || rejoinInFlightRef.current) return false;
+    if (!supabase) {
+      setState((prev) => ({ ...prev, error: 'MISSING_ENV' }));
+      return false;
+    }
+    const client = supabase;
+    rejoinInFlightRef.current = true;
+
+    const fail = (error: RoomErrorCode, forgetSession: boolean) => {
+      if (forgetSession) clearSession();
+      setState({ ...initialRoomState(playerIdRef.current), error });
+      return false;
+    };
+
+    try {
+      playerIdRef.current = session.playerId;
+      await cleanupChannel();
+      setState((prev) => ({ ...prev, isJoining: true, error: null }));
+
+      let subscribed: SubscribeResult;
+      try {
+        subscribed = await subscribeAndWaitForSync(
+          client,
+          session.code,
+          playerIdRef.current,
+          handlePresenceSync,
+          handleBroadcast,
+          handleGameBroadcast,
+          handleLaterStatus,
+        );
+      } catch (err) {
+        return fail(typeof err === 'string' ? (err as RoomErrorCode) : 'CONNECTION_ERROR', false);
+      }
+      const { channel, initialEntries: entries } = subscribed;
+
+      // Our id is already in the room: either the old connection of this same tab has
+      // not left yet (reload, it takes a moment), or this tab is a duplicate that copied
+      // the session. Only a duplicate has a live tab answering for the same id.
+      if (entries.some((entry) => entry.id === playerIdRef.current)) {
+        const usedByAnotherTab = await isPlayerIdUsedByAnotherTab(
+          playerIdRef.current,
+          TAB_PROBE_TIMEOUT_MS,
+        );
+        if (usedByAnotherTab) {
+          await client.removeChannel(channel);
+          clearSession();
+          playerIdRef.current = createId();
+          setState((prev) => ({ ...prev, currentPlayerId: playerIdRef.current }));
+          rejoinInFlightRef.current = false;
+          return await joinRoom(session.code, session.nickname);
+        }
+      }
+
+      if (entries.length === 0) {
+        await client.removeChannel(channel);
+        return fail('ROOM_NOT_FOUND', true);
+      }
+
+      if (!entries.some((entry) => entry.roomStatus === 'playing')) {
+        // The room is in the lobby: come back like any other player
+        await client.removeChannel(channel);
+        rejoinInFlightRef.current = false;
+        return await joinRoom(session.code, session.nickname);
+      }
+
+      // Game in progress: only the host can let us back in
+      // The request is re-sent within the window: if the host itself just reloaded,
+      // the next host only answers once it has seen the old one leave.
+      const response = await new Promise<RoomBroadcastEvent | null>((resolve) => {
+        const request = () =>
+          void sendRoomEvent(channel, {
+            type: 'room:rejoin_request',
+            playerId: playerIdRef.current,
+          });
+        const retry = setInterval(request, REJOIN_REQUEST_RETRY_MS);
+        const timer = setTimeout(() => {
+          clearInterval(retry);
+          rejoinWaiterRef.current = null;
+          resolve(null);
+        }, REJOIN_TIMEOUT_MS);
+        rejoinWaiterRef.current = (event) => {
+          clearInterval(retry);
+          clearTimeout(timer);
+          rejoinWaiterRef.current = null;
+          resolve(event);
+        };
+        request();
+      });
+
+      if (!response || response.type !== 'room:rejoin_accept') {
+        await client.removeChannel(channel);
+        return fail(response ? 'GAME_ALREADY_STARTED' : 'REJOIN_FAILED', true);
+      }
+
+      const presence: PresencePayload = {
+        id: playerIdRef.current,
+        nickname: session.nickname,
+        joinedAt: Date.now(),
+        roomStatus: 'playing',
+      };
+
+      channelRef.current = channel;
+      myPresenceRef.current = presence;
+      statusRef.current = 'playing';
+
+      await channel.track(presence);
+
+      const tracked = extractPresenceEntries(channel);
+      const players = tracked.some((entry) => entry.id === presence.id)
+        ? toPlayers(tracked)
+        : [
+            ...toPlayers(tracked),
+            { id: presence.id, nickname: presence.nickname, joinedAt: presence.joinedAt },
+          ];
+
+      setState({
+        code: session.code,
+        status: 'playing',
+        turnDuration: response.turnDuration,
+        players,
+        currentPlayerId: playerIdRef.current,
+        hostId: players[0]?.id ?? null,
+        isConnected: true,
+        isJoining: false,
+        error: null,
+        gameStartConfig: response.gameStartConfig,
+        isRejoining: true,
+      });
+      saveSession(session);
+
+      return true;
+    } finally {
+      rejoinInFlightRef.current = false;
+    }
+  }, [
+    cleanupChannel,
+    joinRoom,
+    sendRoomEvent,
+    handleBroadcast,
+    handleGameBroadcast,
+    handlePresenceSync,
+    handleLaterStatus,
+  ]);
+  rejoinRoomRef.current = rejoinRoom;
+
   const leaveRoom = useCallback(async () => {
+    clearSession();
     await cleanupChannel();
-    setState({
-      code: null,
-      status: 'lobby',
-      turnDuration: DEFAULT_TURN_DURATION,
-      players: [],
-      currentPlayerId: playerIdRef.current,
-      hostId: null,
-      isConnected: false,
-      isJoining: false,
-      error: isSupabaseConfigured ? null : 'MISSING_ENV',
-      gameStartConfig: null,
-    });
+    setState(initialRoomState(playerIdRef.current));
   }, [cleanupChannel]);
 
   const setTurnDuration = useCallback(
@@ -579,6 +841,55 @@ export function useRoom(): UseRoomReturn {
     setState((prev) => ({ ...prev, error: null }));
   }, []);
 
+  const clearRejoining = useCallback(() => {
+    setState((prev) => (prev.isRejoining ? { ...prev, isRejoining: false } : prev));
+  }, []);
+
+  // Tell a duplicated tab that this id is taken
+  useEffect(
+    () =>
+      answerTabProbes(
+        () => playerIdRef.current,
+        () => channelRef.current !== null,
+      ),
+    [],
+  );
+
+  // Leaving or reloading the page: leave Presence now instead of when the server
+  // notices the dead socket (~2 s), so the next host and a reload don't wait for it.
+  useEffect(() => {
+    const onPageHide = () => {
+      void channelRef.current?.untrack();
+    };
+    window.addEventListener('pagehide', onPageHide);
+    return () => window.removeEventListener('pagehide', onPageHide);
+  }, []);
+
+  // Back to the foreground or back online: make sure we are still in the room.
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState !== 'visible') return;
+      const channel = channelRef.current;
+      if (!channel || !myPresenceRef.current) return;
+      if (channel.state === 'closed') {
+        void rejoinRoomRef.current();
+        return;
+      }
+      // While supabase-js is rejoining on its own, the SUBSCRIBED callback re-tracks us
+      if (channel.state !== 'joined') return;
+      const present = extractPresenceEntries(channel).some(
+        (entry) => entry.id === playerIdRef.current,
+      );
+      if (!present) retrackSelf(channel);
+    };
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('online', check);
+    return () => {
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('online', check);
+    };
+  }, [retrackSelf]);
+
   useEffect(() => {
     return () => {
       void cleanupChannel();
@@ -594,6 +905,7 @@ export function useRoom(): UseRoomReturn {
     canStartGame,
     createRoom,
     joinRoom,
+    rejoinRoom,
     leaveRoom,
     setTurnDuration,
     startGame,
@@ -601,5 +913,6 @@ export function useRoom(): UseRoomReturn {
     sendGameEvent,
     subscribeGameEvents,
     clearError,
+    clearRejoining,
   };
 }

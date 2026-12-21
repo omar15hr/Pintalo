@@ -11,6 +11,8 @@ import { HowToPlaySheet } from './HowToPlaySheet';
 interface HomeScreenProps {
   initialRoomCode: string;
   isJoining: boolean;
+  /** Going back to the room of the saved session (automatic, after a reload). */
+  isRejoining?: boolean;
   error: RoomErrorCode | null;
   errorMessage: string | null;
   onCreateRoom: (nickname: string) => Promise<boolean>;
@@ -40,6 +42,7 @@ function saveNickname(nickname: string): void {
 export function HomeScreen({
   initialRoomCode,
   isJoining,
+  isRejoining = false,
   error,
   errorMessage,
   onCreateRoom,
@@ -194,6 +197,20 @@ export function HomeScreen({
         </p>
       </header>
 
+      {isRejoining && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="mb-4 flex items-center justify-center gap-2.5 rounded-[16px] border-2 border-[#1D1B2E] bg-[#FFF8EC] px-4 py-3 font-display text-[16px] font-bold text-[#1D1B2E]"
+        >
+          <span
+            aria-hidden="true"
+            className="h-4 w-4 animate-spin rounded-full border-[2.5px] border-[#1D1B2E] border-t-transparent"
+          />
+          Volviendo a la partida…
+        </div>
+      )}
+
       {errorMessage && (
         <div
           role="alert"
@@ -296,7 +313,7 @@ export function HomeScreen({
             disabled={isJoining || isMissingEnv || !canJoinWithCode}
             className="mt-4 h-[54px] w-full rounded-[16px] bg-[#D2401F] px-4 font-display text-[18px] font-bold text-white transition hover:bg-[#BE3719] active:translate-y-[1px] disabled:cursor-not-allowed disabled:opacity-55"
           >
-            {isJoining ? 'Entrando...' : 'Entrar a la sala'}
+            {isRejoining ? 'Volviendo a la partida…' : isJoining ? 'Entrando...' : 'Entrar a la sala'}
           </button>
         </form>
       </section>

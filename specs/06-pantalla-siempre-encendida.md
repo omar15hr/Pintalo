@@ -1,6 +1,6 @@
 # SPEC 06 — Pantalla siempre encendida durante la sala
 
-> **Estado:** Borrador
+> **Estado:** Aprobado
 > **Depende de:** SPEC 01
 > **Fecha:** 2026-12-20
 > **Objetivo:** Evitar que el móvil apague la pantalla mientras el jugador está en una sala, usando la Screen Wake Lock API.
