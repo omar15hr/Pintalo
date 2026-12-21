@@ -1,6 +1,6 @@
 # SPEC 03 — Ayuda "Cómo se juega" en la pantalla de inicio
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01, SPEC 02
 > **Fecha:** 2026-12-20
 > **Objetivo:** Añadir en `HomeScreen` un icono de ayuda que abre una hoja inferior con las reglas del juego, explicando qué hace quien crea la sala (anfitrión) y quien se une (invitado).
