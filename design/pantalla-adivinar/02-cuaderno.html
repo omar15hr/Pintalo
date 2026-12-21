@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pintalo · Cuaderno</title>
+<style>
+  :root{--cream:#FFF8EC;--ink:#1D1B2E;--coral:#D2401F;--coral-h:#BE3719;--sun:#FFC93C;--muted:#625D70;--soft:#E3DDD0;--dashed:#9A93A8;--track:#E6DFD0;--em:#2E9C6A;--emt:#DDF2E7;--emi:#17603F;--rt:#FDE7E1;--ri:#9E2F18;
+    --display:"Fredoka",ui-rounded,system-ui,sans-serif;--sans:"Plus Jakarta Sans",ui-sans-serif,system-ui,sans-serif}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:var(--sans);color:var(--ink);background:var(--cream)}
+  .app{max-width:430px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column;padding:14px 16px 16px;gap:14px}
+  header{display:flex;align-items:center;justify-content:space-between}
+  .logo{font:700 24px var(--display);margin:0}
+  .logo span{color:var(--coral)}
+  .time{font:700 15px var(--sans);display:flex;align-items:center;gap:8px}
+  .bar{width:96px;height:10px;border-radius:9px;background:var(--track);border:2px solid var(--ink);overflow:hidden}
+  .bar i{display:block;height:100%;width:56%;background:var(--coral)}
+  /* Players as sticky notes */
+  .players{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 8px;margin:0;list-style:none}
+  .players li{flex:none;min-width:70px;padding:8px 10px;border:2px solid var(--ink);border-radius:6px;font-size:12px;font-weight:600;transform:rotate(-2deg);box-shadow:2px 3px 0 var(--ink)}
+  .players li:nth-child(even){transform:rotate(2deg)}
+  .players b{display:block;font:700 18px var(--display)}
+  .players .me{outline:3px dashed var(--coral);outline-offset:3px}
+  /* Taped sheet */
+  .sheet{position:relative;background:#fff;border:2px solid var(--ink);border-radius:8px;box-shadow:4px 5px 0 var(--ink);padding:12px;transform:rotate(-.6deg)}
+  .tape{position:absolute;top:-12px;width:70px;height:22px;background:var(--sun);opacity:.85;border:1px solid var(--ink)}
+  .tape.l{left:18px;transform:rotate(-8deg)}.tape.r{right:18px;transform:rotate(7deg)}
+  .sheet svg{display:block;width:100%;height:auto}
+  .caption{display:flex;justify-content:space-between;align-items:baseline;margin-top:6px;font-size:13px;color:var(--muted)}
+  .letters{display:flex;gap:5px;justify-content:center;margin:2px 0 0;padding:0;list-style:none}
+  .letters li{width:30px;height:36px;border-bottom:3px solid var(--ink);display:grid;place-items:end center;font:700 20px var(--display)}
+  .letters li.shown{color:var(--coral)}
+  /* Lined chat */
+  .notebook{flex:1;background:#fff;border:2px solid var(--ink);border-radius:8px;position:relative;padding:8px 12px 8px 44px;
+    background-image:repeating-linear-gradient(#fff 0 31px,var(--soft) 31px 33px)}
+  .notebook::before{content:"";position:absolute;left:32px;top:0;bottom:0;border-left:2px solid var(--coral);opacity:.6}
+  .notebook h2{font:700 13px var(--sans);text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0;line-height:33px}
+  .notebook ul{list-style:none;margin:0;padding:0}
+  .notebook li{line-height:33px;font-size:15px}
+  .notebook li b{margin-right:4px}
+  .notebook .close{color:var(--ri);font-weight:600}
+  .notebook .close::after{content:" ← ¡casi!";font-size:12px}
+  form{display:flex;gap:8px}
+  label.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  input{flex:1;min-width:0;font:500 16px var(--sans);padding:12px 14px;border:2px dashed var(--ink);border-radius:10px;background:#fff;color:var(--ink)}
+  button{font:700 16px var(--sans);background:var(--coral);color:#fff;border:2px solid var(--ink);border-radius:10px;padding:0 18px;min-height:48px;box-shadow:3px 4px 0 var(--ink);cursor:pointer}
+  button:hover{background:var(--coral-h)}
+  :focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+  input:focus-visible{border-style:solid;outline-color:var(--sun)}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <p class="logo">Pinta<span>lo</span></p>
+    <div class="time" role="timer" aria-label="Quedan 42 segundos"><div class="bar" aria-hidden="true"><i></i></div>0:42</div>
+  </header>
+
+  <ul class="players" aria-label="Marcador">
+    <li style="background:#F6B7A8">Sofía ✏️<b>180</b></li>
+    <li style="background:#FFC93C">Lucía<b>240</b></li>
+    <li class="me" style="background:#A9DDD3">Vos<b>210</b></li>
+    <li style="background:#C9C1F0">Mateo<b>150</b></li>
+    <li style="background:#BFE3A0">Tomás<b>90</b></li>
+  </ul>
+
+  <main class="sheet" aria-label="Dibujo de Sofía">
+    <span class="tape l" aria-hidden="true"></span><span class="tape r" aria-hidden="true"></span>
+    <svg viewBox="0 0 300 220" role="img" aria-label="Dibujo en curso">
+      <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M30 120 Q150 0 270 120 Q240 100 210 120 Q180 100 150 120 Q120 100 90 120 Q60 100 30 120" stroke="#D2401F" stroke-width="7"/>
+        <path d="M150 120 L150 190 Q150 214 126 208" stroke="#1D1B2E" stroke-width="7"/>
+        <path d="M50 160 l-6 14 M240 165 l-6 14 M90 190 l-6 14" stroke="#2F6FD1" stroke-width="5"/>
+      </g>
+    </svg>
+    <div class="caption"><span>Dibuja <b style="color:var(--ink)">Sofía</b></span><span>Ronda 2 de 3</span></div>
+    <ol class="letters" aria-label="Pista: 8 letras, la tercera es R">
+      <li></li><li></li><li class="shown">R</li><li></li><li></li><li></li><li></li><li></li>
+    </ol>
+  </main>
+
+  <section class="notebook" aria-label="Intentos">
+    <h2>Intentos</h2>
+    <ul aria-live="polite">
+      <li><b>Tomás:</b>lámpara</li>
+      <li><b>Lucía:</b>hongo</li>
+      <li class="close"><b>Mateo:</b>sombrilla</li>
+    </ul>
+  </section>
+
+  <form onsubmit="return false">
+    <label class="sr" for="g">Tu respuesta</label>
+    <input id="g" placeholder="Anotá tu respuesta…" autocomplete="off" enterkeyhint="send">
+    <button type="submit">Enviar</button>
+  </form>
+</div>
+</body>
+</html>

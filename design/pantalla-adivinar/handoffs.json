@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "chosen": "01-lienzo-primero.html",
+  "handoffs": {
+    "01-lienzo-primero.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-12-21T01:46:42.732Z",
+      "startedAt": null,
+      "implementedAt": "2026-12-21T01:48:51.322Z",
+      "note": "GuesserScreen rediseñado: HUD flotante, pista en píldora oscura, tablero 1.06:1 a tamaño máximo, panel de intentos expandible. Live strokes no probados con Supabase.",
+      "previewUrl": "http://127.0.0.1:5180/?preview=5"
+    }
+  }
+}

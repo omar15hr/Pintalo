@@ -1,0 +1,9 @@
+{
+  "title": "Pantalla de adivinar — direcciones alternativas",
+  "brief": "Otro diseño para la pantalla principal del juego (vista de quien adivina): canvas en vivo, pista de la palabra, tiempo, chat de intentos y marcador. Mobile-first, 3–12 jugadores, texto en español.",
+  "artboards": [
+    { "file": "01-lienzo-primero.html", "title": "Lienzo primero", "tradeoff": "El dibujo ocupa casi toda la pantalla y el chat flota abajo; máxima legibilidad del dibujo, pero el historial de intentos queda detrás de un toque", "width": 390, "height": 844 },
+    { "file": "02-cuaderno.html", "title": "Cuaderno", "tradeoff": "Canvas como hoja pegada con cinta y chat en renglones; cálido y fiel a la marca, pero menos lienzo y más densidad vertical", "width": 390, "height": 844 },
+    { "file": "03-marcador-en-vivo.html", "title": "Marcador en vivo", "tradeoff": "La carrera de puntajes y la barra de tiempo mandan; mucha tensión competitiva, pero el canvas es más chico y la pantalla más cargada", "width": 390, "height": 844 }
+  ]
+}

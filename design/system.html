@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>Pintalo · Sistema de diseño</title>
+<style>
+  :root{--cream:#FFF8EC;--ink:#1D1B2E;--coral:#D2401F;--sun:#FFC93C;--muted:#625D70;--soft:#E3DDD0;--dashed:#9A93A8;--track:#E6DFD0;--em:#2E9C6A;--emt:#DDF2E7;--emi:#17603F;--rt:#FDE7E1;--ri:#9E2F18;
+    --display:"Fredoka",ui-rounded,system-ui,sans-serif;--sans:"Plus Jakarta Sans",ui-sans-serif,system-ui,sans-serif}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--cream);color:var(--ink);font-family:var(--sans);padding:56px 72px}
+  h1{font-family:var(--display);font-size:48px;margin:0 0 8px}
+  h2{font-family:var(--display);font-size:24px;margin:48px 0 16px}
+  p{color:var(--muted);margin:0}
+  .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:16px}
+  .sw{border:2px solid var(--ink);border-radius:16px;overflow:hidden;background:#fff}
+  .sw i{display:block;height:72px;border-bottom:2px solid var(--ink)}
+  .sw div{padding:10px 12px;font-size:13px}
+  .sw b{display:block;font-size:14px}
+  .card-ink{background:#fff;border:2px solid var(--ink);border-radius:24px;box-shadow:4px 5px 0 var(--ink);padding:24px}
+  .row{display:flex;gap:24px;align-items:flex-start}
+  button{font:700 18px var(--sans);border:2px solid var(--ink);border-radius:999px;padding:14px 28px;box-shadow:3px 4px 0 var(--ink);cursor:pointer}
+  button:focus-visible{outline:3px solid var(--coral);outline-offset:3px}
+  .pri{background:var(--coral);color:#fff}.sec{background:var(--sun);color:var(--ink)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Pintalo — sistema de diseño</h1>
+  <p>Tokens leídos de <code>src/index.css</code>. Fuentes remotas no disponibles en artboards: se muestran los fallbacks.</p>
+  <h2>Colores</h2>
+  <div class="grid">
+    <div class="sw"><i style="background:#FFF8EC"></i><div><b>cream</b>#FFF8EC</div></div>
+    <div class="sw"><i style="background:#1D1B2E"></i><div><b>ink</b>#1D1B2E</div></div>
+    <div class="sw"><i style="background:#D2401F"></i><div><b>coral</b>#D2401F</div></div>
+    <div class="sw"><i style="background:#FFC93C"></i><div><b>sun</b>#FFC93C</div></div>
+    <div class="sw"><i style="background:#625D70"></i><div><b>muted</b>#625D70</div></div>
+    <div class="sw"><i style="background:#E3DDD0"></i><div><b>border-soft</b>#E3DDD0</div></div>
+    <div class="sw"><i style="background:#E6DFD0"></i><div><b>track</b>#E6DFD0</div></div>
+    <div class="sw"><i style="background:#2E9C6A"></i><div><b>emerald-accent</b>#2E9C6A</div></div>
+    <div class="sw"><i style="background:#DDF2E7"></i><div><b>emerald-tint</b>#DDF2E7</div></div>
+    <div class="sw"><i style="background:#FDE7E1"></i><div><b>rose-tint</b>#FDE7E1</div></div>
+  </div>
+  <h2>Tipografía</h2>
+  <div class="row">
+    <div class="card-ink" style="flex:1"><p>--font-display</p><div style="font-family:var(--display);font-size:44px;font-weight:700">¡Dibujá y adiviná!</div></div>
+    <div class="card-ink" style="flex:1"><p>--font-sans</p><div style="font-size:18px;line-height:1.5">Escribí tu respuesta. Sofía está dibujando — quedan 42 segundos.</div></div>
+  </div>
+  <h2>Componentes</h2>
+  <div class="row">
+    <div class="card-ink" style="width:360px"><b>.card-ink</b><p style="margin-top:6px">Borde 2px ink, radio 24px, sombra dura 4px 5px.</p></div>
+    <button class="pri">Crear sala</button>
+    <button class="sec">Unirme</button>
+  </div>
+</main>
+</body>
+</html>

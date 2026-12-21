@@ -14,6 +14,8 @@ export function CountdownRing({
   const circumference = 2 * Math.PI * radius;
   const progress = totalSeconds > 0 ? Math.max(0, Math.min(1, secondsLeft / totalSeconds)) : 0;
   const dashOffset = circumference * (1 - progress);
+  // 22px at the default 62px ring; scales down for compact HUD rings.
+  const fontSize = Math.round(size * 0.355);
 
   return (
     <div
@@ -43,7 +45,10 @@ export function CountdownRing({
           className="transition-[stroke-dashoffset] duration-300"
         />
       </svg>
-      <span className="absolute font-display text-[22px] leading-none font-bold text-[#1D1B2E]">
+      <span
+        className="absolute font-display leading-none font-bold text-[#1D1B2E]"
+        style={{ fontSize }}
+      >
         {secondsLeft}
       </span>
     </div>

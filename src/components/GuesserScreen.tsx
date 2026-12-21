@@ -59,6 +59,7 @@ export function GuesserScreen({
   const secondsLeft = controlledSecondsLeft ?? internalSecondsLeft;
   const [guessInput, setGuessInput] = useState('');
   const [internalGuesses, setInternalGuesses] = useState<GuessItem[]>(initialGuesses);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const guesses = controlledGuesses ?? internalGuesses;
 
@@ -137,6 +138,13 @@ export function GuesserScreen({
     };
 
     resize();
+    // The board resizes with the guess sheet, not only with the window.
+    const container = containerRef.current;
+    if (typeof ResizeObserver !== 'undefined' && container) {
+      const observer = new ResizeObserver(resize);
+      observer.observe(container);
+      return () => observer.disconnect();
+    }
     window.addEventListener('resize', resize);
     return () => window.removeEventListener('resize', resize);
   }, [liveStrokes !== undefined, redrawLiveCanvas]);
@@ -149,7 +157,7 @@ export function GuesserScreen({
   const trimmedWord = secretWord.trim();
   const wordChars = trimmedWord.split('');
   const letterCount = trimmedWord.replace(/\s+/g, '').length;
-  const progressPercent = Math.max(0, Math.min(100, (secondsLeft / Math.max(1, totalSeconds)) * 100));
+  const visibleGuesses = historyOpen ? guesses : guesses.slice(-2);
 
   const handleGuessSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -191,126 +199,146 @@ export function GuesserScreen({
     setGuessInput('');
   };
 
+  const hudPill =
+    'flex items-center gap-2 rounded-full border-2 border-[#1D1B2E] bg-white shadow-[3px_4px_0_#1D1B2E]';
+
   return (
-    <main className="mx-auto flex h-dvh min-h-[660px] w-full max-w-[390px] flex-col px-5 py-4">
-      <header>
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 pt-0.5">
-            <p className="truncate text-[13.5px] font-bold text-[#625D70]">
-              Dibuja {drawerName} · Ronda {round} de {totalRounds}
-            </p>
-
-            <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-2">
-              {wordChars.map((ch, idx) =>
-                ch === ' ' ? (
-                  <span key={idx} className="w-3" aria-hidden="true" />
-                ) : (
-                  <span key={idx} className="h-[3.5px] w-[19px] rounded-full bg-[#1D1B2E]" />
-                ),
-              )}
-            </div>
-
-            <p className="mt-1.5 text-[12.5px] font-medium text-[#625D70]">
-              {letterCount} {letterCount === 1 ? 'letra' : 'letras'}
-            </p>
-          </div>
-
-          <CountdownRing secondsLeft={secondsLeft} totalSeconds={totalSeconds} />
+    <main
+      className="relative mx-auto flex h-dvh min-h-[600px] w-full max-w-[430px] flex-col bg-white bg-[radial-gradient(#E3DDD0_1px,transparent_1px)] [background-size:22px_22px]"
+    >
+      <header className="z-10 flex items-center gap-2 px-3.5 pt-3.5">
+        <div className={`${hudPill} p-1`}>
+          <CountdownRing secondsLeft={secondsLeft} totalSeconds={totalSeconds} size={38} />
         </div>
 
-        <div className="mt-2 h-[6px] w-full overflow-hidden rounded-full bg-[#E6DFD0]">
-          <div
-            className="h-full rounded-full bg-[#D2401F] transition-[width] duration-300"
-            style={{ width: `${progressPercent}%` }}
-          />
+        <div className={`${hudPill} min-w-0 py-1 pr-3.5 pl-1`}>
+          <span
+            aria-hidden="true"
+            className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border-2 border-[#1D1B2E] bg-[#F6B7A8] font-display text-[14px] font-bold"
+          >
+            {drawerName.trim().charAt(0).toUpperCase() || '?'}
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-[14px] leading-tight font-bold">{drawerName}</span>
+            <span className="flex items-center gap-1 text-[11px] leading-tight font-medium text-[#625D70]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#D2401F] motion-safe:animate-pulse" />
+              dibujando
+            </span>
+          </span>
         </div>
+
+        <p className={`${hudPill} ml-auto shrink-0 px-3 py-2 text-[13px] font-bold`}>
+          Ronda {round}/{totalRounds}
+        </p>
       </header>
 
-      <section
-        ref={containerRef}
-        className="relative mt-3 aspect-[1.06/1] w-full shrink-0 overflow-hidden rounded-[22px] border-2 border-[#1D1B2E] bg-white"
+      <div
+        className="z-10 mx-auto mt-3 rounded-[16px] bg-[#1D1B2E] px-4 pt-1.5 pb-2.5 shadow-[3px_4px_0_#D2401F]"
+        aria-label={`Pista: palabra de ${letterCount} ${letterCount === 1 ? 'letra' : 'letras'}`}
+        role="img"
       >
-        <div className="absolute top-3 left-3 z-10 flex items-center gap-1.5 rounded-full bg-[#1D1B2E] px-3 py-1 text-[11.5px] font-bold tracking-[0.06em] text-white uppercase">
-          <span className="h-2 w-2 animate-pulse rounded-full bg-[#D2401F]" />
-          <span>En vivo</span>
+        <p className="text-center text-[11px] font-semibold tracking-[0.06em] text-[#FFC93C] uppercase">
+          {letterCount} {letterCount === 1 ? 'letra' : 'letras'}
+        </p>
+        <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5">
+          {wordChars.map((ch, idx) =>
+            ch === ' ' ? (
+              <span key={idx} className="w-3" />
+            ) : (
+              <span key={idx} className="h-[3.5px] w-[16px] rounded-full bg-white" />
+            ),
+          )}
         </div>
+      </div>
 
-        {liveStrokes !== undefined ? (
-          <>
-            <canvas ref={canvasRef} className="h-full w-full" />
-            {liveStrokes.length === 0 && (
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-[14px] font-medium text-[#9A93A8]">
-                Esperando trazos de {drawerName}...
-              </div>
-            )}
-          </>
-        ) : drawingDataUrl ? (
-          <img
-            src={drawingDataUrl}
-            alt="Dibujo en vivo"
-            className="h-full w-full object-contain"
-          />
-        ) : previewIllustration ? (
-          <svg viewBox="0 0 340 320" className="h-full w-full" aria-hidden="true">
-            <circle cx="72" cy="70" r="22" fill="none" stroke="#FFC93C" strokeWidth="4.5" />
-            <path d="M46 276 Q170 268 294 278" stroke="#2E9C6A" strokeWidth="4.5" strokeLinecap="round" fill="none" />
-            <path d="M112 204 Q94 210 92 230" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" fill="none" />
-            <line x1="124" y1="218" x2="120" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
-            <line x1="147" y1="220" x2="145" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
-            <line x1="198" y1="219" x2="201" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
-            <line x1="218" y1="216" x2="224" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
-            <ellipse cx="168" cy="204" rx="58" ry="20" fill="white" stroke="#1D1B2E" strokeWidth="4.5" />
-            <path
-              d="M206 190 L242 86 Q240 78 250 74 Q274 70 284 84 Q286 100 264 99 L258 98 L224 194"
-              fill="white"
-              stroke="#1D1B2E"
-              strokeWidth="4.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <line x1="246" y1="75" x2="242" y2="60" stroke="#1D1B2E" strokeWidth="4" strokeLinecap="round" />
-            <line x1="260" y1="72" x2="262" y2="57" stroke="#1D1B2E" strokeWidth="4" strokeLinecap="round" />
-            <circle cx="269" cy="83" r="3.2" fill="#1D1B2E" />
-            <circle cx="145" cy="203" r="9" fill="#F2BE5C" stroke="#C9862B" strokeWidth="3.2" />
-            <circle cx="178" cy="199" r="6.8" fill="#F2BE5C" stroke="#C9862B" strokeWidth="3.2" />
-            <circle cx="201" cy="210" r="6.2" fill="#F2BE5C" stroke="#C9862B" strokeWidth="3.2" />
-            <circle cx="235" cy="140" r="5.8" fill="#F2BE5C" stroke="#C9862B" strokeWidth="3.2" />
-          </svg>
-        ) : (
-          <div className="flex h-full w-full items-center justify-center px-6 text-center text-[14px] font-medium text-[#9A93A8]">
-            Esperando trazos de {drawerName}...
-          </div>
-        )}
-      </section>
-
-      <section className="mt-3 flex min-h-[110px] flex-1 flex-col" aria-label="Chat en vivo">
-        <div className="mb-1.5 flex items-center justify-between px-0.5">
-          <span className="text-[12px] font-bold tracking-[0.06em] text-[#625D70] uppercase">
-            Chat en vivo
-          </span>
-          <span className="text-[12px] font-medium text-[#9A93A8]">
-            {guesses.length} {guesses.length === 1 ? 'intento' : 'intentos'}
-          </span>
-        </div>
-        <ChatFeed
-          items={guesses}
-          emptyText="Aún nadie ha escrito. ¡Sé el primero en adivinar!"
-          className="min-h-0 flex-1 rounded-[16px] border-[1.5px] border-[#E3DDD0] bg-white p-2.5"
-        />
-      </section>
-
-      <form onSubmit={handleGuessSubmit} className="mt-3 shrink-0">
-        <label
-          htmlFor="guess-input"
-          className="mb-1.5 flex items-baseline justify-between gap-2 text-[13.5px] font-bold text-[#1D1B2E]"
+      {/* The board keeps the drawer's 1.06:1 ratio (strokes are normalized to it)
+          and takes the largest size that fits the free space. */}
+      <div className="flex min-h-0 flex-1 items-center justify-center px-2 py-2 [container-type:size]">
+        <section
+          ref={containerRef}
+          aria-label={`Dibujo de ${drawerName} en vivo`}
+          className="relative aspect-[1.06/1] w-[min(100cqw,calc(100cqh*1.06))] overflow-hidden bg-white"
         >
-          <span>Tu respuesta</span>
-          <span className="text-[11.5px] font-medium text-[#9A93A8]">
-            No importan tildes ni mayúsculas
-          </span>
-        </label>
+          {liveStrokes !== undefined ? (
+            <>
+              <canvas ref={canvasRef} className="h-full w-full" />
+              {liveStrokes.length === 0 && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-[14px] font-medium text-[#625D70]">
+                  Esperando trazos de {drawerName}...
+                </div>
+              )}
+            </>
+          ) : drawingDataUrl ? (
+            <img
+              src={drawingDataUrl}
+              alt="Dibujo en vivo"
+              className="h-full w-full object-contain"
+            />
+          ) : previewIllustration ? (
+            <svg viewBox="0 0 340 320" className="h-full w-full" aria-hidden="true">
+              <circle cx="72" cy="70" r="22" fill="none" stroke="#FFC93C" strokeWidth="4.5" />
+              <path d="M46 276 Q170 268 294 278" stroke="#2E9C6A" strokeWidth="4.5" strokeLinecap="round" fill="none" />
+              <path d="M112 204 Q94 210 92 230" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" fill="none" />
+              <line x1="124" y1="218" x2="120" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
+              <line x1="147" y1="220" x2="145" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
+              <line x1="198" y1="219" x2="201" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
+              <line x1="218" y1="216" x2="224" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
+              <ellipse cx="168" cy="204" rx="58" ry="20" fill="white" stroke="#1D1B2E" strokeWidth="4.5" />
+              <path
+                d="M206 190 L242 86 Q240 78 250 74 Q274 70 284 84 Q286 100 264 99 L258 98 L224 194"
+                fill="white"
+                stroke="#1D1B2E"
+                strokeWidth="4.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <line x1="246" y1="75" x2="242" y2="60" stroke="#1D1B2E" strokeWidth="4" strokeLinecap="round" />
+              <line x1="260" y1="72" x2="262" y2="57" stroke="#1D1B2E" strokeWidth="4" strokeLinecap="round" />
+              <circle cx="269" cy="83" r="3.2" fill="#1D1B2E" />
+              <circle cx="145" cy="203" r="9" fill="#F2BE5C" stroke="#C9862B" strokeWidth="3.2" />
+              <circle cx="178" cy="199" r="6.8" fill="#F2BE5C" stroke="#C9862B" strokeWidth="3.2" />
+              <circle cx="201" cy="210" r="6.2" fill="#F2BE5C" stroke="#C9862B" strokeWidth="3.2" />
+              <circle cx="235" cy="140" r="5.8" fill="#F2BE5C" stroke="#C9862B" strokeWidth="3.2" />
+            </svg>
+          ) : (
+            <div className="flex h-full w-full items-center justify-center px-6 text-center text-[14px] font-medium text-[#625D70]">
+              Esperando trazos de {drawerName}...
+            </div>
+          )}
+        </section>
+      </div>
 
-        <div className="flex items-center gap-2.5">
+      <section
+        aria-label="Intentos"
+        className="card-ink z-10 mx-2.5 mb-2.5 shrink-0 px-3 pt-2 pb-3"
+      >
+        <button
+          type="button"
+          aria-expanded={historyOpen}
+          aria-controls="guess-history"
+          onClick={() => setHistoryOpen((open) => !open)}
+          className="block w-full rounded-[12px] pt-1 pb-2 text-[12px] font-semibold text-[#625D70] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#D2401F]"
+        >
+          <span aria-hidden="true" className="mx-auto mb-1.5 block h-[5px] w-10 rounded-full bg-[#E6DFD0]" />
+          {historyOpen
+            ? 'Ocultar intentos'
+            : guesses.length > 2
+              ? `Ver los ${guesses.length} intentos`
+              : `${guesses.length} ${guesses.length === 1 ? 'intento' : 'intentos'}`}
+        </button>
+
+        <div id="guess-history">
+          <ChatFeed
+            items={visibleGuesses}
+            emptyText="Aún nadie ha escrito. ¡Sé el primero en adivinar!"
+            className={historyOpen ? 'max-h-[min(45dvh,360px)] pb-1' : 'max-h-[92px] pb-1'}
+          />
+        </div>
+
+        <form onSubmit={handleGuessSubmit} className="mt-2.5 flex items-center gap-2">
+          <label htmlFor="guess-input" className="sr-only">
+            Tu respuesta (no importan tildes ni mayúsculas)
+          </label>
           <input
             id="guess-input"
             type="text"
@@ -323,41 +351,31 @@ export function GuesserScreen({
             spellCheck={false}
             enterKeyHint="send"
             autoFocus
-            placeholder={locked ? `¡${winnerName ?? 'Alguien'} adivinó!` : 'Escribe y envía'}
+            placeholder={locked ? `¡${winnerName ?? 'Alguien'} adivinó!` : 'Escribe tu respuesta…'}
             onChange={(e) => setGuessInput(e.target.value)}
-            className="h-[52px] flex-1 rounded-[16px] border-2 border-[#1D1B2E] bg-white px-4 text-[15px] font-medium text-[#1D1B2E] placeholder:text-[#8B8699] focus:outline-none disabled:bg-[#FFFDF8] disabled:opacity-60"
+            className="h-12 min-w-0 flex-1 rounded-full border-2 border-[#1D1B2E] bg-[#FFF8EC] px-4 text-[16px] font-medium text-[#1D1B2E] placeholder:text-[#625D70] focus:outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#FFC93C] disabled:opacity-60"
           />
-
           <button
             type="submit"
             disabled={locked || !guessInput.trim()}
-            aria-label="Enviar respuesta"
-            className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-[16px] bg-[#D2401F] text-white transition hover:bg-[#BE3719] active:translate-y-[1px] disabled:opacity-50"
+            className="h-12 shrink-0 rounded-full border-2 border-[#1D1B2E] bg-[#D2401F] px-[18px] text-[16px] font-bold text-white shadow-[2px_3px_0_#1D1B2E] transition hover:bg-[#BE3719] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#D2401F] active:translate-y-[1px] disabled:opacity-50"
           >
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path
-                d="M5 12H19M13.5 6.5L19 12L13.5 17.5"
-                stroke="white"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
+            Enviar
           </button>
-        </div>
-      </form>
+        </form>
 
-      {onFinishGame && (
-        <div className="mt-3 text-center">
-          <button
-            type="button"
-            onClick={onFinishGame}
-            className="text-[14px] font-bold text-[#D2401F] underline underline-offset-4 transition hover:text-[#BE3719]"
-          >
-            Ir al final de la partida →
-          </button>
-        </div>
-      )}
+        {onFinishGame && (
+          <div className="mt-2 text-center">
+            <button
+              type="button"
+              onClick={onFinishGame}
+              className="text-[13px] font-bold text-[#D2401F] underline underline-offset-4 transition hover:text-[#BE3719]"
+            >
+              Ir al final de la partida →
+            </button>
+          </div>
+        )}
+      </section>
     </main>
   );
 }

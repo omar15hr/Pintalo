@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pintalo · Marcador en vivo</title>
+<style>
+  :root{--cream:#FFF8EC;--ink:#1D1B2E;--coral:#D2401F;--coral-h:#BE3719;--sun:#FFC93C;--muted:#625D70;--soft:#E3DDD0;--dashed:#9A93A8;--track:#E6DFD0;--em:#2E9C6A;--emt:#DDF2E7;--emi:#17603F;--rt:#FDE7E1;--ri:#9E2F18;
+    --display:"Fredoka",ui-rounded,system-ui,sans-serif;--sans:"Plus Jakarta Sans",ui-sans-serif,system-ui,sans-serif}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:var(--sans);background:var(--ink);color:var(--cream)}
+  .app{max-width:430px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column;padding:14px 14px 14px;gap:12px}
+  /* Time bar */
+  .clock{display:flex;align-items:center;gap:10px}
+  .clock .num{font:700 30px var(--display);color:var(--sun);min-width:52px}
+  .track{flex:1;height:16px;border-radius:9px;background:#fff1;border:2px solid var(--cream);overflow:hidden}
+  .track i{display:block;height:100%;width:56%;background:repeating-linear-gradient(-45deg,var(--sun) 0 10px,var(--coral) 10px 20px)}
+  .track i{animation:shrink 42s linear forwards}
+  @keyframes shrink{to{width:0}}
+  .meta{font-size:12px;color:var(--soft);text-align:right}
+  /* Race */
+  .race{list-style:none;margin:0;padding:10px 12px;border:2px solid var(--cream);border-radius:20px;display:flex;flex-direction:column;gap:7px}
+  .race h2{font:700 11px var(--sans);letter-spacing:.12em;color:var(--soft);margin:0 0 2px;text-transform:uppercase}
+  .lane{display:grid;grid-template-columns:62px 1fr 38px;align-items:center;gap:8px;font-size:13px;font-weight:600}
+  .lane .t{height:10px;border-radius:9px;background:#fff2;position:relative}
+  .lane .t i{position:absolute;left:0;top:0;bottom:0;border-radius:9px}
+  .lane .p{text-align:right;font:700 14px var(--display)}
+  .lane.me{color:var(--sun)}
+  .lane.me .t{outline:2px solid var(--sun);outline-offset:2px}
+  .tag{font-size:10px;font-weight:700;color:var(--ink);background:var(--sun);border-radius:6px;padding:1px 5px;margin-left:2px}
+  /* Canvas */
+  .board{background:#fff;border:2px solid var(--cream);border-radius:24px;box-shadow:4px 5px 0 var(--coral);padding:10px;position:relative}
+  .board svg{display:block;width:100%;height:auto}
+  .who{position:absolute;top:10px;left:12px;font-size:12px;font-weight:700;color:var(--ink);background:var(--sun);border:2px solid var(--ink);border-radius:999px;padding:3px 10px}
+  /* Hint tiles */
+  .tiles{display:flex;gap:5px;justify-content:center;list-style:none;margin:0;padding:0}
+  .tiles li{width:34px;height:40px;border-radius:8px;background:#fff1;border:2px solid var(--cream);display:grid;place-items:center;font:700 20px var(--display)}
+  .tiles li.shown{background:var(--sun);color:var(--ink);border-color:var(--sun)}
+  /* Feed */
+  .feed{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px;flex:1;justify-content:flex-end}
+  .feed li{font-size:14px;color:var(--soft)}
+  .feed b{color:var(--cream)}
+  .feed .close{color:var(--ink);background:var(--rt);border-radius:10px;padding:5px 9px;font-weight:600}
+  .feed .close b{color:var(--ri)}
+  form{display:flex;gap:8px}
+  label.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  input{flex:1;min-width:0;font:500 16px var(--sans);padding:12px 14px;border:2px solid var(--cream);border-radius:14px;background:#fff;color:var(--ink)}
+  button{font:700 16px var(--display);background:var(--coral);color:#fff;border:2px solid var(--cream);border-radius:14px;padding:0 18px;min-height:48px;cursor:pointer;letter-spacing:.04em}
+  button:hover{background:var(--coral-h)}
+  :focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+  @media (prefers-reduced-motion:reduce){.track i{animation:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="clock" role="timer" aria-label="Quedan 42 segundos">
+      <span class="num">42</span><div class="track" aria-hidden="true"><i></i></div>
+    </div>
+    <p class="meta" style="margin:4px 0 0">Ronda 2/3 · turno 7 de 15</p>
+  </header>
+
+  <section class="race" aria-label="Marcador">
+    <h2>Carrera</h2>
+    <div class="lane"><span>Lucía</span><span class="t"><i style="width:80%;background:#FFC93C"></i></span><span class="p">240</span></div>
+    <div class="lane me"><span>Vos</span><span class="t"><i style="width:70%;background:#A9DDD3"></i></span><span class="p">210</span></div>
+    <div class="lane"><span>Sofía <span class="tag">✏️</span></span><span class="t"><i style="width:60%;background:#F6B7A8"></i></span><span class="p">180</span></div>
+    <div class="lane"><span>Mateo</span><span class="t"><i style="width:50%;background:#C9C1F0"></i></span><span class="p">150</span></div>
+  </section>
+
+  <main class="board" aria-label="Dibujo de Sofía">
+    <span class="who">Dibuja Sofía</span>
+    <svg viewBox="0 0 300 200" role="img" aria-label="Dibujo en curso">
+      <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M40 110 Q150 0 260 110 Q232 92 205 110 Q178 92 150 110 Q122 92 95 110 Q68 92 40 110" stroke="#D2401F" stroke-width="7"/>
+        <path d="M150 110 L150 172 Q150 194 128 189" stroke="#1D1B2E" stroke-width="7"/>
+      </g>
+    </svg>
+  </main>
+
+  <ol class="tiles" aria-label="Pista: 8 letras, la tercera es R">
+    <li></li><li></li><li class="shown">R</li><li></li><li></li><li></li><li></li><li></li>
+  </ol>
+
+  <ul class="feed" aria-live="polite" aria-label="Intentos">
+    <li><b>Tomás:</b> lámpara</li>
+    <li><b>Lucía:</b> hongo</li>
+    <li class="close"><b>Mateo:</b> sombrilla — ¡muy cerca!</li>
+  </ul>
+
+  <form onsubmit="return false">
+    <label class="sr" for="g">Tu respuesta</label>
+    <input id="g" placeholder="¿Qué es?" autocomplete="off" enterkeyhint="send">
+    <button type="submit">¡VA!</button>
+  </form>
+</div>
+</body>
+</html>
