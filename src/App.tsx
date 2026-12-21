@@ -7,6 +7,7 @@ import { LobbyScreen } from './components/LobbyScreen';
 import { ResultsScreen, type PlayerScore } from './components/ResultsScreen';
 import { SecretWordScreen } from './components/SecretWordScreen';
 import { useRoom } from './hooks/useRoom';
+import { useWakeLock } from './hooks/useWakeLock';
 import { normalizeRoomCode } from './lib/roomCode';
 import { loadSession } from './lib/session';
 import type { Player, RoomErrorCode, TurnDuration } from './types/room';
@@ -168,6 +169,9 @@ export default function App() {
   const [initialRoomCode] = useState<string>(() => getInitialRoomCodeFromUrl());
   const room = useRoom();
   const { rejoinRoom } = room;
+
+  // Keep the screen on while in a room (lobby and game)
+  useWakeLock(room.isConnected && !previewScreen);
 
   // Reload with `?room=CODE` of the saved session: go back on our own, once
   const autoRejoinStartedRef = useRef(false);

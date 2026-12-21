@@ -1,6 +1,6 @@
 # SPEC 07 — Lienzo congelado al acabarse el tiempo
 
-> **Estado:** Borrador
+> **Estado:** Aprobado
 > **Depende de:** SPEC 02
 > **Fecha:** 2026-12-20
 > **Objetivo:** Que, cuando el turno termina por tiempo, todos vean el dibujo congelado 2,5 s con la palabra revelada en el chat antes del resumen, igual que tras un acierto.

@@ -162,7 +162,7 @@ export function HomeScreen({
   };
 
   return (
-    <main className="relative mx-auto flex min-h-dvh w-full max-w-[390px] flex-col justify-center px-5 py-7">
+    <main className="relative mx-auto flex min-h-dvh w-full max-w-97.5 flex-col justify-center px-5 py-7">
       <button
         ref={helpButtonRef}
         type="button"
@@ -170,7 +170,7 @@ export function HomeScreen({
         aria-label="Cómo se juega"
         aria-haspopup="dialog"
         aria-expanded={isHelpOpen}
-        className="absolute top-4 right-4 flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#1D1B2E] bg-[#FFFDF8] font-display text-[19px] font-bold text-[#1D1B2E] transition hover:bg-[#FFF8EC] active:translate-y-[1px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D2401F] focus-visible:ring-offset-2"
+        className="absolute top-4 right-4 flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-[#FFFDF8] font-display text-[19px] font-bold text-ink transition hover:bg-cream active:translate-y-px focus:outline-none focus-visible:ring-2 focus-visible:ring-coral focus-visible:ring-offset-2"
       >
         ?
       </button>
@@ -189,10 +189,10 @@ export function HomeScreen({
           </svg>
         </div>
 
-        <h1 className="font-display text-[44px] leading-none font-bold tracking-[-0.02em] text-[#1D1B2E]">
+        <h1 className="font-display text-[44px] leading-none font-bold tracking-[-0.02em] text-ink">
           Píntalo
         </h1>
-        <p className="mx-auto mt-3 max-w-[290px] text-[15px] leading-[1.45] text-[#625D70]">
+        <p className="mx-auto mt-3 max-w-72.5 text-[15px] leading-[1.45] text-muted">
           Dibuja, adivina y ríe con tu grupo. Sin cuentas, sin registro.
         </p>
       </header>
@@ -201,11 +201,11 @@ export function HomeScreen({
         <div
           role="status"
           aria-live="polite"
-          className="mb-4 flex items-center justify-center gap-2.5 rounded-[16px] border-2 border-[#1D1B2E] bg-[#FFF8EC] px-4 py-3 font-display text-[16px] font-bold text-[#1D1B2E]"
+          className="mb-4 flex items-center justify-center gap-2.5 rounded-2xl border-2 border-ink bg-cream px-4 py-3 font-display text-[16px] font-bold text-ink"
         >
           <span
             aria-hidden="true"
-            className="h-4 w-4 animate-spin rounded-full border-[2.5px] border-[#1D1B2E] border-t-transparent"
+            className="h-4 w-4 animate-spin rounded-full border-[2.5px] border-ink border-t-transparent"
           />
           Volviendo a la partida…
         </div>
@@ -214,7 +214,7 @@ export function HomeScreen({
       {errorMessage && (
         <div
           role="alert"
-          className="mb-4 rounded-[16px] border-2 border-[#D2401F] bg-[#FDE7E1] px-4 py-3 text-[13.5px] font-medium text-[#9E2F18]"
+          className="mb-4 rounded-2xl border-2 border-coral bg-rose-tint px-4 py-3 text-[13.5px] font-medium text-rose-ink"
         >
           <div className="flex items-start justify-between gap-3">
             <p className="leading-snug">{errorMessage}</p>
@@ -222,7 +222,7 @@ export function HomeScreen({
               <button
                 type="button"
                 onClick={onClearError}
-                className="shrink-0 rounded-lg px-1.5 py-0.5 text-xs font-bold text-[#9E2F18] hover:bg-[#D2401F]/10"
+                className="shrink-0 rounded-lg px-1.5 py-0.5 text-xs font-bold text-rose-ink hover:bg-coral/10"
                 aria-label="Cerrar aviso"
               >
                 ✕
@@ -233,7 +233,7 @@ export function HomeScreen({
       )}
 
       <section className="card-ink p-5">
-        <h2 className="font-display text-[21px] font-bold text-[#1D1B2E]">
+        <h2 className="font-display text-[21px] font-bold text-ink">
           Unirse a una sala
         </h2>
 
@@ -241,7 +241,7 @@ export function HomeScreen({
           <div>
             <label
               htmlFor="nickname-input"
-              className="mb-1.5 block text-[13.5px] font-bold text-[#1D1B2E]"
+              className="mb-1.5 block text-[13.5px] font-bold text-ink"
             >
               Tu nombre
             </label>
@@ -257,17 +257,17 @@ export function HomeScreen({
                 setNickname(e.target.value);
                 if (nicknameError) setNicknameError(null);
               }}
-              className="w-full rounded-[14px] border-[1.5px] border-[#DFD8CA] bg-[#FFFDF8] px-4 py-3 text-[15.5px] font-medium text-[#1D1B2E] placeholder:text-[#9A93A8] focus:border-[#1D1B2E] focus:outline-none disabled:opacity-50"
+              className="w-full rounded-[14px] border-[1.5px] border-[#DFD8CA] bg-[#FFFDF8] px-4 py-3 text-[15.5px] font-medium text-ink placeholder:text-border-dashed focus:border-ink focus:outline-none disabled:opacity-50"
             />
             {nicknameError && (
-              <p className="mt-1.5 text-[12.5px] font-semibold text-[#D2401F]">{nicknameError}</p>
+              <p className="mt-1.5 text-[12.5px] font-semibold text-coral">{nicknameError}</p>
             )}
           </div>
 
           <div className="mt-4">
             <label
               htmlFor="room-code-0"
-              className="mb-2 block text-[13.5px] font-bold text-[#1D1B2E]"
+              className="mb-2 block text-[13.5px] font-bold text-ink"
             >
               Código de sala
             </label>
@@ -293,17 +293,17 @@ export function HomeScreen({
                     onChange={(e) => handleCodeCharChange(index, e.target.value)}
                     onKeyDown={(e) => handleCodeKeyDown(index, e)}
                     onPaste={handleCodePaste}
-                    className={`h-[60px] w-full rounded-[16px] text-center font-display text-[26px] font-bold uppercase text-[#1D1B2E] transition focus:border-2 focus:border-solid focus:border-[#1D1B2E] focus:bg-[#FFF8EC] focus:outline-none disabled:opacity-50 ${
+                    className={`h-15 w-full rounded-2xl text-center font-display text-[26px] font-bold uppercase text-ink transition focus:border-2 focus:border-solid focus:border-ink focus:bg-cream focus:outline-none disabled:opacity-50 ${
                       filled
-                        ? 'border-2 border-solid border-[#1D1B2E] bg-[#FFF8EC]'
-                        : 'border-2 border-dashed border-[#9A93A8] bg-white'
+                        ? 'border-2 border-solid border-ink bg-cream'
+                        : 'border-2 border-dashed border-border-dashed bg-white'
                     }`}
                   />
                 );
               })}
             </div>
 
-            <p className="mt-2 text-[12.5px] leading-snug text-[#625D70]">
+            <p className="mt-2 text-[12.5px] leading-snug text-muted">
               Pídeselo a quien creó la sala o abre su enlace.
             </p>
           </div>
@@ -311,7 +311,7 @@ export function HomeScreen({
           <button
             type="submit"
             disabled={isJoining || isMissingEnv || !canJoinWithCode}
-            className="mt-4 h-[54px] w-full rounded-[16px] bg-[#D2401F] px-4 font-display text-[18px] font-bold text-white transition hover:bg-[#BE3719] active:translate-y-[1px] disabled:cursor-not-allowed disabled:opacity-55"
+            className="mt-4 h-13.5 w-full rounded-2xl bg-coral px-4 font-display text-[18px] font-bold text-white transition hover:bg-coral-hover active:translate-y-px disabled:cursor-not-allowed disabled:opacity-55"
           >
             {isRejoining ? 'Volviendo a la partida…' : isJoining ? 'Entrando...' : 'Entrar a la sala'}
           </button>
@@ -319,16 +319,16 @@ export function HomeScreen({
       </section>
 
       <div className="my-5 flex items-center gap-3">
-        <div className="h-[1.5px] flex-1 bg-[#E6DFD0]" />
-        <span className="text-[13px] font-bold text-[#625D70]">o</span>
-        <div className="h-[1.5px] flex-1 bg-[#E6DFD0]" />
+        <div className="h-[1.5px] flex-1 bg-track" />
+        <span className="text-[13px] font-bold text-muted">o</span>
+        <div className="h-[1.5px] flex-1 bg-track" />
       </div>
 
       <button
         type="button"
         onClick={handleCreate}
         disabled={isJoining || isMissingEnv}
-        className="flex h-[56px] w-full items-center justify-center gap-2 rounded-[16px] border-2 border-[#1D1B2E] bg-[#FFC93C] px-4 font-display text-[18px] font-bold text-[#1D1B2E] transition hover:bg-[#F4BD2D] active:translate-y-[1px] disabled:cursor-not-allowed disabled:opacity-55"
+        className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl border-2 border-ink bg-sun px-4 font-display text-[18px] font-bold text-ink transition hover:bg-sun-hover active:translate-y-px disabled:cursor-not-allowed disabled:opacity-55"
       >
         <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
           <path
@@ -341,7 +341,7 @@ export function HomeScreen({
         <span>{isJoining ? 'Creando...' : 'Crear sala nueva'}</span>
       </button>
 
-      <p className="mt-7 text-center text-[13px] text-[#625D70]">
+      <p className="mt-7 text-center text-[13px] text-muted">
         De 3 a 12 jugadores · turnos de 60 a 90 s
       </p>
 
