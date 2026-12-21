@@ -11,6 +11,7 @@ import type {
   GameStartConfig,
   NormalizedPoint,
   Player,
+  ScoreBoard,
   TurnDuration,
   TurnEndReason,
   TurnWinner,
@@ -48,6 +49,22 @@ const DRAWER_BONUS = 50;
 const SYNC_INTERVAL_MS = 2500;
 /** Minimum delay between two `turn:sync_request` sent by the same client. */
 const SYNC_REQUEST_THROTTLE_MS = 2000;
+
+/**
+ * Scoreboard after a turn: the winner's points plus the drawer bonus.
+ * Without a winner the scoreboard is returned unchanged.
+ */
+function applyTurnPoints(
+  scores: ScoreBoard,
+  winner: TurnWinner | undefined,
+  drawerId: string,
+): ScoreBoard {
+  if (!winner) return { ...scores };
+  const next: ScoreBoard = { ...scores };
+  next[winner.playerId] = (next[winner.playerId] ?? 0) + winner.points;
+  next[drawerId] = (next[drawerId] ?? 0) + DRAWER_BONUS;
+  return next;
+}
 
 function roundCoord(n: number): number {
   return Math.round(n * 1000) / 1000;
@@ -135,11 +152,14 @@ export function GameFlow({
   const [winnerName, setWinnerName] = useState<string | null>(null);
   const [turnEarnedPoints, setTurnEarnedPoints] = useState<TurnEarnedItem[]>([]);
 
-  const [scores, setScores] = useState<Record<string, number>>(() => {
-    const map: Record<string, number> = {};
+  const [scores, setScores] = useState<ScoreBoard>(() => {
+    const map: ScoreBoard = {};
     for (const id of initialOrder) map[id] = 0;
     return map;
   });
+  // Synchronous copy of the scoreboard so the host can read it when emitting events
+  const scoresRef = useRef<ScoreBoard>(scores);
+  scoresRef.current = scores;
 
   const [fastestGuess, setFastestGuess] = useState<{ playerName: string; seconds: number } | null>(
     null,
@@ -242,6 +262,7 @@ export function GameFlow({
         reason,
         secretWord: word,
         ...(winner ? { winner } : {}),
+        scores: applyTurnPoints(scoresRef.current, winner, stateRef.current.drawerId),
       });
     },
     [sendGameEvent],
@@ -318,6 +339,8 @@ export function GameFlow({
 
         setTurnEndReason(event.reason);
         setRevealedWord(event.secretWord);
+        // The host's scoreboard is authoritative: replace, never add
+        setScores(event.scores);
 
         const winner = event.reason === 'word_guessed' ? event.winner : undefined;
         if (!winner) {
@@ -333,12 +356,6 @@ export function GameFlow({
         const winnerDisplayName = guesserMeta.nickname || winner.playerName;
         const isOwn = winner.playerId === currentPlayerId;
         const word = event.secretWord ?? current.secretWord;
-
-        setScores((prev) => ({
-          ...prev,
-          [winner.playerId]: (prev[winner.playerId] ?? 0) + winner.points,
-          [activeDrawerId]: (prev[activeDrawerId] ?? 0) + DRAWER_BONUS,
-        }));
 
         setTurnEarnedPoints([
           {
@@ -403,6 +420,7 @@ export function GameFlow({
         setTurnIndex(event.turnIndex);
         setRound(event.round);
         setDrawerId(event.drawerId);
+        setScores(event.scores);
         setSecretWord('');
         setRevealedWord(null);
         setWinnerName(null);
@@ -416,6 +434,7 @@ export function GameFlow({
       }
 
       if (event.type === 'game:finish') {
+        setScores(event.scores);
         setPhase('results');
         return;
       }
@@ -638,11 +657,13 @@ export function GameFlow({
           turnIndex: next.index,
           round: next.turn.round,
           drawerId: next.turn.drawerId,
+          scores: scoresRef.current,
         });
       } else {
         sendGameEvent({
           type: 'game:finish',
           turnIndex,
+          scores: scoresRef.current,
         });
       }
     }, TURN_SUMMARY_SECONDS * 1000);

@@ -33,6 +33,9 @@ export type TurnEndReason =
   | 'word_timeout'
   | 'drawer_left';
 
+/** Marcador completo: playerId → puntos. Incluye a jugadores que ya salieron. */
+export type ScoreBoard = Record<string, number>;
+
 export interface TurnWinner {
   playerId: string;
   playerName: string;
@@ -80,9 +83,11 @@ export type GameBroadcastEvent =
       secretWord: string | null;
       /** Present only when `reason === 'word_guessed'`. */
       winner?: TurnWinner;
+      /** Host's full scoreboard after applying this turn. */
+      scores: ScoreBoard;
     }
-  | { type: 'turn:next'; turnIndex: number; round: number; drawerId: string }
-  | { type: 'game:finish'; turnIndex: number }
+  | { type: 'turn:next'; turnIndex: number; round: number; drawerId: string; scores: ScoreBoard }
+  | { type: 'game:finish'; turnIndex: number; scores: ScoreBoard }
   | {
       /**
        * Periodic heartbeat sent by the drawer during the drawing phase so that
