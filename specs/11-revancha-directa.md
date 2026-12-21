@@ -1,6 +1,6 @@
 # SPEC 11 — Revancha directa desde el podio
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01, SPEC 02
 > **Fecha:** 2026-12-20
 > **Objetivo:** Que el botón "Jugar otra vez" del podio empiece al instante una partida nueva con los mismos jugadores y ajustes, y que los invitados vean que esperan al anfitrión.
