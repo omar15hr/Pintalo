@@ -1,6 +1,6 @@
 # SPEC 04 — Marcador sincronizado por el anfitrión
 
-> **Estado:** Borrador
+> **Estado:** Aprobado
 > **Depende de:** SPEC 02
 > **Fecha:** 2026-12-20
 > **Objetivo:** Que el anfitrión envíe el marcador completo en cada `turn:end`, `turn:next` y `game:finish`, para que todos los clientes terminen con los mismos puntos aunque se pierdan un evento.
