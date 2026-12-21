@@ -12,7 +12,8 @@ interface ChatFeedProps {
 /**
  * Live chat of guesses, auto-scrolled to the newest message.
  * The single `correct` item is created from the host's `turn:end` and carries
- * the revealed word in `text`.
+ * the revealed word in `text`. The `timeout` item is created from a `time_up`
+ * `turn:end` and also carries the revealed word.
  */
 export function ChatFeed({ items, emptyText, className = '', compact = false }: ChatFeedProps) {
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -34,14 +35,14 @@ export function ChatFeed({ items, emptyText, className = '', compact = false }: 
       className={`flex flex-col gap-1.5 overflow-y-auto overscroll-contain ${className}`}
     >
       {items.length === 0 ? (
-        <p className={`m-auto px-2 text-center ${textSize} font-medium text-[#9A93A8]`}>{emptyText}</p>
+        <p className={`m-auto px-2 text-center ${textSize} font-medium text-border-dashed`}>{emptyText}</p>
       ) : (
         items.map((item) => {
           if (item.status === 'correct') {
             return (
               <div
                 key={item.id}
-                className={`flex shrink-0 items-center justify-between gap-2 rounded-[12px] border-[1.5px] border-[#2E9C6A] bg-[#DDF2E7] px-3 py-2 ${textSize} font-bold text-[#17603F]`}
+                className={`flex shrink-0 items-center justify-between gap-2 rounded-xl border-[1.5px] border-emerald-accent bg-emerald-tint px-3 py-2 ${textSize} font-bold text-emerald-ink`}
               >
                 <span className="min-w-0 truncate">
                   {item.isOwn
@@ -53,11 +54,22 @@ export function ChatFeed({ items, emptyText, className = '', compact = false }: 
             );
           }
 
+          if (item.status === 'timeout') {
+            return (
+              <div
+                key={item.id}
+                className={`shrink-0 rounded-xl border-[1.5px] border-[#C9862B] bg-[#FFF3CC] px-3 py-2 ${textSize} font-bold break-words text-ink`}
+              >
+                Se acabó el tiempo · era {item.text.toUpperCase()}
+              </div>
+            );
+          }
+
           if (item.status === 'close') {
             return (
               <div
                 key={item.id}
-                className={`shrink-0 rounded-[12px] bg-[#FDE7E1] px-3 py-2 ${textSize} break-words text-[#9E2F18]`}
+                className={`shrink-0 rounded-xl bg-rose-tint px-3 py-2 ${textSize} break-words text-rose-ink`}
               >
                 <strong className="font-bold">{item.playerName}:</strong> {item.text} ·{' '}
                 <strong className="font-bold">¡casi!</strong>
@@ -69,7 +81,7 @@ export function ChatFeed({ items, emptyText, className = '', compact = false }: 
             <p
               key={item.id}
               className={`shrink-0 px-1 ${textSize} break-words ${
-                item.isOwn ? 'text-[#625D70]' : 'text-[#1D1B2E]'
+                item.isOwn ? 'text-muted' : 'text-ink'
               }`}
             >
               <strong className="font-bold">{item.playerName}:</strong> {item.text}

@@ -360,6 +360,24 @@ export function GameFlow({
         // The host's scoreboard is authoritative: replace, never add
         setScores(event.scores);
 
+        // Time up: hold the frozen board with the word revealed, like after a guess
+        if (event.reason === 'time_up') {
+          setWinnerName(null);
+          setDrawingSecondsLeft(0);
+          setGuesses((prev) => [
+            ...prev,
+            {
+              id: `timeout-${event.turnIndex}`,
+              playerName: '',
+              text: event.secretWord ?? current.secretWord,
+              status: 'timeout',
+            },
+          ]);
+          setPhase('reveal');
+          stateRef.current = { ...current, phase: 'reveal', drawingSecondsLeft: 0 };
+          return;
+        }
+
         const winner = event.reason === 'word_guessed' ? event.winner : undefined;
         if (!winner) {
           setWinnerName(null);
@@ -742,7 +760,7 @@ export function GameFlow({
     }
   }, [isHost, phase, drawingSecondsLeft, turnIndex, secretWord, emitTurnEnd]);
 
-  // Every client: after the winning guess, hold the frozen board for a moment,
+  // Every client: after the winning guess or time up, hold the frozen board for a moment,
   // then show the turn summary. The host keeps driving `turn:next` from there.
   useEffect(() => {
     if (phase !== 'reveal') return;

@@ -9,7 +9,8 @@ export interface GuessItem {
   id: string;
   playerName: string;
   text: string;
-  status: 'normal' | 'correct' | 'close';
+  /** 'timeout' carries the revealed word in `text` and an empty `playerName`. */
+  status: 'normal' | 'correct' | 'close' | 'timeout';
   points?: number;
   isOwn?: boolean;
 }
@@ -28,7 +29,7 @@ interface GuesserScreenProps {
   guesses?: GuessItem[];
   /** Turn already won: input and send button are disabled. */
   locked?: boolean;
-  /** Name of the player who guessed the word (shown while locked). */
+  /** Name of the player who guessed the word (shown while locked; null when time ran out). */
   winnerName?: string | null;
   onSubmitGuess?: (text: string) => void;
   onFinishGame?: () => void;
@@ -200,11 +201,11 @@ export function GuesserScreen({
   };
 
   const hudPill =
-    'flex items-center gap-2 rounded-full border-2 border-[#1D1B2E] bg-white shadow-[3px_4px_0_#1D1B2E]';
+    'flex items-center gap-2 rounded-full border-2 border-ink bg-white shadow-[3px_4px_0_#1D1B2E]';
 
   return (
     <main
-      className="relative mx-auto flex h-dvh min-h-[600px] w-full max-w-[430px] flex-col bg-white bg-[radial-gradient(#E3DDD0_1px,transparent_1px)] [background-size:22px_22px]"
+      className="relative mx-auto flex h-dvh min-h-150 w-full max-w-107.5 flex-col bg-white bg-[radial-gradient(#E3DDD0_1px,transparent_1px)] [background-size:22px_22px]"
     >
       <header className="z-10 flex items-center gap-2 px-3.5 pt-3.5">
         <div className={`${hudPill} p-1`}>
@@ -214,14 +215,14 @@ export function GuesserScreen({
         <div className={`${hudPill} min-w-0 py-1 pr-3.5 pl-1`}>
           <span
             aria-hidden="true"
-            className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border-2 border-[#1D1B2E] bg-[#F6B7A8] font-display text-[14px] font-bold"
+            className="flex h-7.5 w-7.5 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-[#F6B7A8] font-display text-[14px] font-bold"
           >
             {drawerName.trim().charAt(0).toUpperCase() || '?'}
           </span>
           <span className="min-w-0">
             <span className="block truncate text-[14px] leading-tight font-bold">{drawerName}</span>
-            <span className="flex items-center gap-1 text-[11px] leading-tight font-medium text-[#625D70]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#D2401F] motion-safe:animate-pulse" />
+            <span className="flex items-center gap-1 text-[11px] leading-tight font-medium text-muted">
+              <span className="h-1.5 w-1.5 rounded-full bg-coral motion-safe:animate-pulse" />
               dibujando
             </span>
           </span>
@@ -233,11 +234,11 @@ export function GuesserScreen({
       </header>
 
       <div
-        className="z-10 mx-auto mt-3 rounded-[16px] bg-[#1D1B2E] px-4 pt-1.5 pb-2.5 shadow-[3px_4px_0_#D2401F]"
+        className="z-10 mx-auto mt-3 rounded-2xl bg-ink px-4 pt-1.5 pb-2.5 shadow-[3px_4px_0_#D2401F]"
         aria-label={`Pista: palabra de ${letterCount} ${letterCount === 1 ? 'letra' : 'letras'}`}
         role="img"
       >
-        <p className="text-center text-[11px] font-semibold tracking-[0.06em] text-[#FFC93C] uppercase">
+        <p className="text-center text-[11px] font-semibold tracking-[0.06em] text-sun uppercase">
           {letterCount} {letterCount === 1 ? 'letra' : 'letras'}
         </p>
         <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5">
@@ -245,7 +246,7 @@ export function GuesserScreen({
             ch === ' ' ? (
               <span key={idx} className="w-3" />
             ) : (
-              <span key={idx} className="h-[3.5px] w-[16px] rounded-full bg-white" />
+              <span key={idx} className="h-[3.5px] w-4 rounded-full bg-white" />
             ),
           )}
         </div>
@@ -263,7 +264,7 @@ export function GuesserScreen({
             <>
               <canvas ref={canvasRef} className="h-full w-full" />
               {liveStrokes.length === 0 && (
-                <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-[14px] font-medium text-[#625D70]">
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-[14px] font-medium text-muted">
                   Esperando trazos de {drawerName}...
                 </div>
               )}
@@ -301,7 +302,7 @@ export function GuesserScreen({
               <circle cx="235" cy="140" r="5.8" fill="#F2BE5C" stroke="#C9862B" strokeWidth="3.2" />
             </svg>
           ) : (
-            <div className="flex h-full w-full items-center justify-center px-6 text-center text-[14px] font-medium text-[#625D70]">
+            <div className="flex h-full w-full items-center justify-center px-6 text-center text-[14px] font-medium text-muted">
               Esperando trazos de {drawerName}...
             </div>
           )}
@@ -317,9 +318,9 @@ export function GuesserScreen({
           aria-expanded={historyOpen}
           aria-controls="guess-history"
           onClick={() => setHistoryOpen((open) => !open)}
-          className="block w-full rounded-[12px] pt-1 pb-2 text-[12px] font-semibold text-[#625D70] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#D2401F]"
+          className="block w-full rounded-xl pt-1 pb-2 text-[12px] font-semibold text-muted focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-coral"
         >
-          <span aria-hidden="true" className="mx-auto mb-1.5 block h-[5px] w-10 rounded-full bg-[#E6DFD0]" />
+          <span aria-hidden="true" className="mx-auto mb-1.5 block h-1.25 w-10 rounded-full bg-track" />
           {historyOpen
             ? 'Ocultar intentos'
             : guesses.length > 2
@@ -331,7 +332,7 @@ export function GuesserScreen({
           <ChatFeed
             items={visibleGuesses}
             emptyText="Aún nadie ha escrito. ¡Sé el primero en adivinar!"
-            className={historyOpen ? 'max-h-[min(45dvh,360px)] pb-1' : 'max-h-[92px] pb-1'}
+            className={historyOpen ? 'max-h-[min(45dvh,360px)] pb-1' : 'max-h-23 pb-1'}
           />
         </div>
 
@@ -351,14 +352,20 @@ export function GuesserScreen({
             spellCheck={false}
             enterKeyHint="send"
             autoFocus
-            placeholder={locked ? `¡${winnerName ?? 'Alguien'} adivinó!` : 'Escribe tu respuesta…'}
+            placeholder={
+              locked
+                ? winnerName
+                  ? `¡${winnerName} adivinó!`
+                  : '¡Se acabó el tiempo!'
+                : 'Escribe tu respuesta…'
+            }
             onChange={(e) => setGuessInput(e.target.value)}
-            className="h-12 min-w-0 flex-1 rounded-full border-2 border-[#1D1B2E] bg-[#FFF8EC] px-4 text-[16px] font-medium text-[#1D1B2E] placeholder:text-[#625D70] focus:outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#FFC93C] disabled:opacity-60"
+            className="h-12 min-w-0 flex-1 rounded-full border-2 border-ink bg-cream px-4 text-[16px] font-medium text-ink placeholder:text-muted focus:outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-sun disabled:opacity-60"
           />
           <button
             type="submit"
             disabled={locked || !guessInput.trim()}
-            className="h-12 shrink-0 rounded-full border-2 border-[#1D1B2E] bg-[#D2401F] px-[18px] text-[16px] font-bold text-white shadow-[2px_3px_0_#1D1B2E] transition hover:bg-[#BE3719] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#D2401F] active:translate-y-[1px] disabled:opacity-50"
+            className="h-12 shrink-0 rounded-full border-2 border-ink bg-coral px-4.5 text-[16px] font-bold text-white shadow-[2px_3px_0_#1D1B2E] transition hover:bg-coral-hover focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-coral active:translate-y-px disabled:opacity-50"
           >
             Enviar
           </button>
@@ -369,7 +376,7 @@ export function GuesserScreen({
             <button
               type="button"
               onClick={onFinishGame}
-              className="text-[13px] font-bold text-[#D2401F] underline underline-offset-4 transition hover:text-[#BE3719]"
+              className="text-[13px] font-bold text-coral underline underline-offset-4 transition hover:text-coral-hover"
             >
               Ir al final de la partida →
             </button>

@@ -46,7 +46,7 @@ export function CountdownRing({
         />
       </svg>
       <span
-        className="absolute font-display leading-none font-bold text-[#1D1B2E]"
+        className="absolute font-display leading-none font-bold text-ink"
         style={{ fontSize }}
       >
         {secondsLeft}

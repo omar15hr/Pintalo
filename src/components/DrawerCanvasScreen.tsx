@@ -250,14 +250,14 @@ export function DrawerCanvasScreen({
   };
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[390px] flex-col px-5 py-4">
+    <main className="mx-auto flex min-h-dvh w-full max-w-97.5 flex-col px-5 py-4">
       <header>
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[12px] font-bold tracking-[0.06em] text-[#625D70] uppercase">
+            <p className="text-[12px] font-bold tracking-[0.06em] text-muted uppercase">
               Estás dibujando
             </p>
-            <h1 className="truncate font-display text-[26px] leading-tight font-bold text-[#1D1B2E] uppercase">
+            <h1 className="truncate font-display text-[26px] leading-tight font-bold text-ink uppercase">
               {secretWord}
             </h1>
           </div>
@@ -265,9 +265,9 @@ export function DrawerCanvasScreen({
           <CountdownRing secondsLeft={secondsLeft} totalSeconds={totalSeconds} />
         </div>
 
-        <div className="mt-2.5 h-[6px] w-full overflow-hidden rounded-full bg-[#E6DFD0]">
+        <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-track">
           <div
-            className="h-full rounded-full bg-[#D2401F] transition-[width] duration-300"
+            className="h-full rounded-full bg-coral transition-[width] duration-300"
             style={{ width: `${progressPercent}%` }}
           />
         </div>
@@ -275,7 +275,7 @@ export function DrawerCanvasScreen({
 
       <div
         ref={containerRef}
-        className="relative mt-3 aspect-[1.06/1] w-full shrink-0 overflow-hidden rounded-[22px] border-2 border-[#1D1B2E] bg-white"
+        className="relative mt-3 aspect-[1.06/1] w-full shrink-0 overflow-hidden rounded-[22px] border-2 border-ink bg-white"
       >
         {previewIllustration && strokes.length === 0 && (
           <svg
@@ -335,9 +335,9 @@ export function DrawerCanvasScreen({
                   setSelectedColor(swatch.hex);
                   setIsEraser(false);
                 }}
-                className={`h-[44px] w-[44px] rounded-full transition disabled:opacity-40 ${
+                className={`h-11 w-11 rounded-full transition disabled:opacity-40 ${
                   active
-                    ? 'ring-2 ring-[#1D1B2E] ring-offset-[3px] ring-offset-[#FFF8EC]'
+                    ? 'ring-2 ring-ink ring-offset-3 ring-offset-cream'
                     : 'hover:scale-105'
                 }`}
                 style={{ backgroundColor: swatch.hex }}
@@ -348,7 +348,7 @@ export function DrawerCanvasScreen({
       </section>
 
       <section className="mt-3 flex items-center justify-between gap-2.5" aria-label="Herramientas de dibujo">
-        <div className="flex items-center gap-1 rounded-[14px] border-[1.5px] border-[#E3DDD0] bg-white p-1">
+        <div className="flex items-center gap-1 rounded-[14px] border-[1.5px] border-border-soft bg-white p-1">
           {BRUSH_SIZES.map((brush, index) => {
             const active = brushIndex === index;
             return (
@@ -359,12 +359,12 @@ export function DrawerCanvasScreen({
                 aria-pressed={active}
                 disabled={locked}
                 onClick={() => setBrushIndex(index)}
-                className={`flex h-[38px] w-[44px] items-center justify-center rounded-[10px] transition disabled:opacity-40 ${
-                  active ? 'bg-[#FFC93C]' : 'hover:bg-[#FFF8EC]'
+                className={`flex h-9.5 w-11 items-center justify-center rounded-[10px] transition disabled:opacity-40 ${
+                  active ? 'bg-sun' : 'hover:bg-cream'
                 }`}
               >
                 <span
-                  className="rounded-full bg-[#1D1B2E]"
+                  className="rounded-full bg-ink"
                   style={{ width: brush.dotPx, height: brush.dotPx }}
                 />
               </button>
@@ -378,7 +378,7 @@ export function DrawerCanvasScreen({
             onClick={handleUndo}
             disabled={locked || strokes.length === 0}
             aria-label="Deshacer último trazo"
-            className="flex h-[46px] w-[46px] items-center justify-center rounded-[14px] border-2 border-[#1D1B2E] bg-white text-[#1D1B2E] transition hover:bg-[#FFFDF8] active:translate-y-[1px] disabled:opacity-40"
+            className="flex h-11.5 w-11.5 items-center justify-center rounded-[14px] border-2 border-ink bg-white text-ink transition hover:bg-[#FFFDF8] active:translate-y-px disabled:opacity-40"
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path
@@ -403,8 +403,8 @@ export function DrawerCanvasScreen({
             disabled={locked}
             aria-label="Borrador"
             aria-pressed={isEraser}
-            className={`flex h-[46px] w-[46px] items-center justify-center rounded-[14px] border-2 border-[#1D1B2E] text-[#1D1B2E] transition active:translate-y-[1px] disabled:opacity-40 ${
-              isEraser ? 'bg-[#FFC93C]' : 'bg-white hover:bg-[#FFFDF8]'
+            className={`flex h-11.5 w-11.5 items-center justify-center rounded-[14px] border-2 border-ink text-ink transition active:translate-y-px disabled:opacity-40 ${
+              isEraser ? 'bg-sun' : 'bg-white hover:bg-[#FFFDF8]'
             }`}
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -423,7 +423,7 @@ export function DrawerCanvasScreen({
             onClick={handleClear}
             disabled={locked || strokes.length === 0}
             aria-label="Limpiar lienzo"
-            className="flex h-[46px] w-[46px] items-center justify-center rounded-[14px] border-2 border-[#1D1B2E] bg-white text-[#1D1B2E] transition hover:bg-[#FFFDF8] active:translate-y-[1px] disabled:opacity-40"
+            className="flex h-11.5 w-11.5 items-center justify-center rounded-[14px] border-2 border-ink bg-white text-ink transition hover:bg-[#FFFDF8] active:translate-y-px disabled:opacity-40"
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path
@@ -438,21 +438,21 @@ export function DrawerCanvasScreen({
         </div>
       </section>
 
-      <section className="mt-3 rounded-[18px] border-[1.5px] border-[#E3DDD0] bg-white px-4 py-3">
+      <section className="mt-3 rounded-[18px] border-[1.5px] border-border-soft bg-white px-4 py-3">
         {chat ? (
           <>
-            <p className="text-[12px] font-bold tracking-[0.06em] text-[#625D70] uppercase">
+            <p className="text-[12px] font-bold tracking-[0.06em] text-muted uppercase">
               Chat en vivo
             </p>
             <ChatFeed
               items={chat}
               compact
               emptyText="Esperando los primeros intentos del grupo..."
-              className="mt-2 h-[132px] border-t border-[#ECE6DA] pt-2"
+              className="mt-2 h-33 border-t border-[#ECE6DA] pt-2"
             />
           </>
         ) : (
-          <p className="truncate text-[13px] text-[#625D70]">
+          <p className="truncate text-[13px] text-muted">
             {recentAttempts.length > 0
               ? `Últimos intentos: ${recentAttempts.map((a) => `«${a}»`).join(', ')}`
               : 'Esperando los primeros intentos del grupo...'}
@@ -465,7 +465,7 @@ export function DrawerCanvasScreen({
           <button
             type="button"
             onClick={handleGoToGuesser}
-            className="text-[14px] font-bold text-[#D2401F] underline underline-offset-4 transition hover:text-[#BE3719]"
+            className="text-[14px] font-bold text-coral underline underline-offset-4 transition hover:text-coral-hover"
           >
             Ver lo que ven los demás →
           </button>

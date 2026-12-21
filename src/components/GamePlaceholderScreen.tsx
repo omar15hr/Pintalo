@@ -92,7 +92,7 @@ export function GamePlaceholderScreen({
             type="button"
             disabled={isReturning}
             onClick={() => void handleReturn()}
-            className="w-full rounded-2xl bg-indigo-500 px-4 py-4 text-base font-bold text-white shadow-lg shadow-indigo-500/20 transition hover:bg-indigo-400 active:scale-[0.99] disabled:opacity-50"
+            className="w-full rounded-2xl bg-indigo-500 px-4 py-4 text-base font-bold text-white shadow-lg shadow-indigo-500/20 transition hover:bg-indigo-400 active:scale-99 disabled:opacity-50"
           >
             {isReturning ? 'Volviendo...' : 'Volver al lobby'}
           </button>

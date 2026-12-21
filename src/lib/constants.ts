@@ -17,7 +17,7 @@ export const DEFAULT_TURN_DURATION = 75;
 export const DEFAULT_TOTAL_ROUNDS = 3;
 export const CHOOSE_WORD_SECONDS = 15;
 export const TURN_SUMMARY_SECONDS = 4;
-/** Pause after the winning guess (clock frozen, input locked) before the turn summary. */
+/** Pausa con el lienzo congelado tras un acierto o al acabarse el tiempo. */
 export const GUESS_REVEAL_MS = 2500;
 
 export const AVATAR_COLORS = [

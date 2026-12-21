@@ -87,7 +87,7 @@ export function HowToPlaySheet({ open, onClose }: HowToPlaySheetProps) {
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center">
       <div
-        className="absolute inset-0 bg-[#1D1B2E]/55"
+        className="absolute inset-0 bg-ink/55"
         aria-hidden="true"
         onClick={onClose}
       />
@@ -96,12 +96,12 @@ export function HowToPlaySheet({ open, onClose }: HowToPlaySheetProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby={TITLE_ID}
-        className="relative flex max-h-[85dvh] w-full max-w-[390px] flex-col rounded-t-[24px] border-2 border-b-0 border-[#1D1B2E] bg-[#FFFDF8]"
+        className="relative flex max-h-[85dvh] w-full max-w-97.5 flex-col rounded-t-3xl border-2 border-b-0 border-ink bg-[#FFFDF8]"
       >
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b-[1.5px] border-[#E6DFD0] px-5 pt-5 pb-3">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b-[1.5px] border-track px-5 pt-5 pb-3">
           <h2
             id={TITLE_ID}
-            className="font-display text-[24px] font-bold leading-tight text-[#1D1B2E]"
+            className="font-display text-[24px] font-bold leading-tight text-ink"
           >
             Cómo se juega
           </h2>
@@ -110,7 +110,7 @@ export function HowToPlaySheet({ open, onClose }: HowToPlaySheetProps) {
             type="button"
             onClick={onClose}
             aria-label="Cerrar ayuda"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-[#1D1B2E] bg-white text-[16px] font-bold text-[#1D1B2E] transition hover:bg-[#FFF8EC] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D2401F] focus-visible:ring-offset-2"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-white text-[16px] font-bold text-ink transition hover:bg-cream focus:outline-none focus-visible:ring-2 focus-visible:ring-coral focus-visible:ring-offset-2"
           >
             ✕
           </button>
@@ -119,12 +119,12 @@ export function HowToPlaySheet({ open, onClose }: HowToPlaySheetProps) {
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
           {SECTIONS.map((section) => (
             <section key={section.title} className="mb-5 last:mb-0">
-              <h3 className="font-display text-[18px] font-bold text-[#1D1B2E]">
+              <h3 className="font-display text-[18px] font-bold text-ink">
                 {section.title}
               </h3>
               <div className="mt-1.5 space-y-1.5">
                 {section.paragraphs.map((paragraph) => (
-                  <p key={paragraph} className="text-[14.5px] leading-[1.5] text-[#625D70]">
+                  <p key={paragraph} className="text-[14.5px] leading-normal text-muted">
                     {paragraph}
                   </p>
                 ))}

@@ -77,29 +77,29 @@ export function TurnSummaryScreen({
 
   const badgeBg =
     reason === 'word_guessed'
-      ? 'bg-[#DDF2E7]'
+      ? 'bg-emerald-tint'
       : reason === 'time_up'
-        ? 'bg-[#FFC93C]'
-        : 'bg-[#FDE7E1]';
+        ? 'bg-sun'
+        : 'bg-rose-tint';
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[390px] flex-col px-5 py-5">
+    <main className="mx-auto flex min-h-dvh w-full max-w-97.5 flex-col px-5 py-5">
       <header>
         <div className="flex items-center justify-between gap-3">
-          <span className="text-[14.5px] font-bold text-[#625D70]">
+          <span className="text-[14.5px] font-bold text-muted">
             Ronda {round} de {totalRounds}
           </span>
 
-          <div className="flex items-center gap-1.5 rounded-full bg-[#1D1B2E] px-3.5 py-1.5 text-[13px] font-bold text-white">
+          <div className="flex items-center gap-1.5 rounded-full bg-ink px-3.5 py-1.5 text-[13px] font-bold text-white">
             <span>
               {isFinalTurn ? `Podio en ${secondsLeft}s` : `Siguiente en ${secondsLeft}s`}
             </span>
           </div>
         </div>
 
-        <div className="mt-3.5 h-[7px] w-full overflow-hidden rounded-full bg-[#E6DFD0]">
+        <div className="mt-3.5 h-1.75 w-full overflow-hidden rounded-full bg-track">
           <div
-            className="h-full rounded-full bg-[#D2401F] transition-[width] duration-300"
+            className="h-full rounded-full bg-coral transition-[width] duration-300"
             style={{ width: `${progressPercent}%` }}
           />
         </div>
@@ -107,7 +107,7 @@ export function TurnSummaryScreen({
 
       <section className="mt-7 text-center">
         <div
-          className={`mx-auto flex h-[74px] w-[74px] items-center justify-center rounded-full border-2 border-[#1D1B2E] ${badgeBg}`}
+          className={`mx-auto flex h-18.5 w-18.5 items-center justify-center rounded-full border-2 border-ink ${badgeBg}`}
           aria-hidden="true"
         >
           {reason === 'word_guessed' ? (
@@ -133,26 +133,26 @@ export function TurnSummaryScreen({
           )}
         </div>
 
-        <h1 className="mt-4 font-display text-[30px] leading-tight font-bold text-[#1D1B2E]">
+        <h1 className="mt-4 font-display text-[30px] leading-tight font-bold text-ink">
           {headline}
         </h1>
-        <p className="mt-1.5 text-[15px] text-[#625D70]">{subtitle}</p>
+        <p className="mt-1.5 text-[15px] text-muted">{subtitle}</p>
       </section>
 
       {secretWord && (
         <section className="card-ink mt-6 px-5 py-4 text-center">
-          <p className="text-[12.5px] font-bold text-[#625D70]">La palabra secreta era</p>
-          <p className="mt-1 font-display text-[30px] leading-tight font-bold tracking-wide text-[#1D1B2E] uppercase">
+          <p className="text-[12.5px] font-bold text-muted">La palabra secreta era</p>
+          <p className="mt-1 font-display text-[30px] leading-tight font-bold tracking-wide text-ink uppercase">
             {secretWord}
           </p>
         </section>
       )}
 
       <section
-        className="mt-5 rounded-[20px] border-[1.5px] border-[#E3DDD0] bg-white p-4"
+        className="mt-5 rounded-[20px] border-[1.5px] border-border-soft bg-white p-4"
         aria-label="Puntos del turno"
       >
-        <p className="mb-3 text-[13.5px] font-bold text-[#625D70]">Puntos de este turno</p>
+        <p className="mb-3 text-[13.5px] font-bold text-muted">Puntos de este turno</p>
 
         {earnedPoints.length > 0 ? (
           <ul className="space-y-2.5">
@@ -160,33 +160,33 @@ export function TurnSummaryScreen({
               <li key={`${item.playerId}-${item.role}`} className="flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2.5">
                   <span
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-display text-[13px] font-bold text-[#1D1B2E] uppercase"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-display text-[13px] font-bold text-ink uppercase"
                     style={{ backgroundColor: getAvatarColor(item.colorIndex) }}
                   >
                     {item.playerName.charAt(0)}
                   </span>
                   <div className="min-w-0">
-                    <p className="truncate text-[14.5px] font-bold text-[#1D1B2E]">
+                    <p className="truncate text-[14.5px] font-bold text-ink">
                       {item.playerName}
                     </p>
-                    <p className="text-[12px] text-[#625D70]">
+                    <p className="text-[12px] text-muted">
                       {item.role === 'drawer' ? 'Dibujante' : 'Adivinó'}
                     </p>
                   </div>
                 </div>
-                <span className="shrink-0 rounded-full bg-[#DDF2E7] px-2.5 py-1 text-[13px] font-bold text-[#17603F]">
+                <span className="shrink-0 rounded-full bg-emerald-tint px-2.5 py-1 text-[13px] font-bold text-emerald-ink">
                   +{item.points}
                 </span>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-[14px] text-[#625D70]">Nadie sumó puntos en este turno.</p>
+          <p className="text-[14px] text-muted">Nadie sumó puntos en este turno.</p>
         )}
       </section>
 
       <footer className="mt-auto pt-6">
-        <div className="flex items-center justify-between gap-3 rounded-[18px] bg-[#1D1B2E] px-4 py-3.5 text-white">
+        <div className="flex items-center justify-between gap-3 rounded-[18px] bg-ink px-4 py-3.5 text-white">
           <div className="min-w-0">
             <p className="text-[12px] font-semibold text-[#B7B2C6]">
               {isFinalTurn ? 'Fin de la partida' : 'Siguiente en dibujar'}
@@ -198,7 +198,7 @@ export function TurnSummaryScreen({
 
           {!isFinalTurn && nextDrawerName && (
             <span
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-white font-display text-[16px] font-bold text-[#1D1B2E] uppercase"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-white font-display text-[16px] font-bold text-ink uppercase"
               style={{ backgroundColor: getAvatarColor(nextDrawerColorIndex) }}
             >
               {nextDrawerName.charAt(0)}

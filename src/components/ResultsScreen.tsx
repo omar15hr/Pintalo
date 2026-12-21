@@ -37,12 +37,12 @@ export function ResultsScreen({
   const rest = sorted.slice(3);
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[390px] flex-col px-5 py-6">
+    <main className="mx-auto flex min-h-dvh w-full max-w-97.5 flex-col px-5 py-6">
       <header className="text-center">
-        <p className="text-[14px] font-bold text-[#625D70]">
+        <p className="text-[14px] font-bold text-muted">
           Fin de la partida · {totalRounds} rondas
         </p>
-        <h1 className="mt-1 font-display text-[38px] leading-tight font-bold text-[#1D1B2E]">
+        <h1 className="mt-1 font-display text-[38px] leading-tight font-bold text-ink">
           {first ? `¡Ganó ${first.nickname}!` : '¡Fin de la partida!'}
         </h1>
       </header>
@@ -54,19 +54,19 @@ export function ResultsScreen({
             {second && (
               <>
                 <span
-                  className="flex h-[52px] w-[52px] items-center justify-center rounded-full border-2 border-[#1D1B2E] font-display text-[20px] font-bold text-[#1D1B2E] uppercase"
+                  className="flex h-13 w-13 items-center justify-center rounded-full border-2 border-ink font-display text-[20px] font-bold text-ink uppercase"
                   style={{ backgroundColor: getAvatarColor(second.colorIndex) }}
                 >
                   {second.nickname.charAt(0)}
                 </span>
-                <p className="mt-1.5 max-w-full truncate text-[14px] font-bold text-[#1D1B2E]">
+                <p className="mt-1.5 max-w-full truncate text-[14px] font-bold text-ink">
                   {second.nickname}
                 </p>
-                <div className="mt-2 flex h-[112px] w-full flex-col items-center justify-center rounded-t-[18px] border-2 border-b-0 border-[#1D1B2E] bg-white px-2">
-                  <span className="font-display text-[30px] leading-none font-bold text-[#1D1B2E]">
+                <div className="mt-2 flex h-28 w-full flex-col items-center justify-center rounded-t-[18px] border-2 border-b-0 border-ink bg-white px-2">
+                  <span className="font-display text-[30px] leading-none font-bold text-ink">
                     2
                   </span>
-                  <span className="mt-1.5 text-[13px] font-bold text-[#625D70]">
+                  <span className="mt-1.5 text-[13px] font-bold text-muted">
                     {formatPoints(second.score)}
                   </span>
                 </div>
@@ -95,15 +95,15 @@ export function ResultsScreen({
                   />
                 </svg>
                 <span
-                  className="flex h-[64px] w-[64px] items-center justify-center rounded-full border-2 border-[#1D1B2E] font-display text-[24px] font-bold text-[#1D1B2E] uppercase"
+                  className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-ink font-display text-[24px] font-bold text-ink uppercase"
                   style={{ backgroundColor: getAvatarColor(first.colorIndex) }}
                 >
                   {first.nickname.charAt(0)}
                 </span>
-                <p className="mt-1.5 max-w-full truncate text-[15px] font-bold text-[#1D1B2E]">
+                <p className="mt-1.5 max-w-full truncate text-[15px] font-bold text-ink">
                   {first.nickname}
                 </p>
-                <div className="mt-2 flex h-[152px] w-full flex-col items-center justify-center rounded-t-[18px] border-2 border-b-0 border-[#1D1B2E] bg-[#D2401F] px-2 text-white">
+                <div className="mt-2 flex h-38 w-full flex-col items-center justify-center rounded-t-[18px] border-2 border-b-0 border-ink bg-coral px-2 text-white">
                   <span className="font-display text-[36px] leading-none font-bold">1</span>
                   <span className="mt-1.5 text-[13.5px] font-bold text-white/95">
                     {formatPoints(first.score)}
@@ -118,19 +118,19 @@ export function ResultsScreen({
             {third && (
               <>
                 <span
-                  className="flex h-[50px] w-[50px] items-center justify-center rounded-full border-2 border-[#1D1B2E] font-display text-[19px] font-bold text-[#1D1B2E] uppercase"
+                  className="flex h-12.5 w-12.5 items-center justify-center rounded-full border-2 border-ink font-display text-[19px] font-bold text-ink uppercase"
                   style={{ backgroundColor: getAvatarColor(third.colorIndex) }}
                 >
                   {third.nickname.charAt(0)}
                 </span>
-                <p className="mt-1.5 max-w-full truncate text-[14px] font-bold text-[#1D1B2E]">
+                <p className="mt-1.5 max-w-full truncate text-[14px] font-bold text-ink">
                   {third.nickname}
                 </p>
-                <div className="mt-2 flex h-[90px] w-full flex-col items-center justify-center rounded-t-[18px] border-2 border-b-0 border-[#1D1B2E] bg-white px-2">
-                  <span className="font-display text-[28px] leading-none font-bold text-[#1D1B2E]">
+                <div className="mt-2 flex h-22.5 w-full flex-col items-center justify-center rounded-t-[18px] border-2 border-b-0 border-ink bg-white px-2">
+                  <span className="font-display text-[28px] leading-none font-bold text-ink">
                     3
                   </span>
-                  <span className="mt-1.5 text-[13px] font-bold text-[#625D70]">
+                  <span className="mt-1.5 text-[13px] font-bold text-muted">
                     {formatPoints(third.score)}
                   </span>
                 </div>
@@ -140,52 +140,52 @@ export function ResultsScreen({
         </div>
 
         {rest.length > 0 ? (
-          <ul className="divide-y divide-[#ECE6DA] overflow-hidden rounded-b-[20px] border-2 border-[#1D1B2E] bg-white">
+          <ul className="divide-y divide-[#ECE6DA] overflow-hidden rounded-b-[20px] border-2 border-ink bg-white">
             {rest.map((player, idx) => (
               <li
                 key={player.id}
                 className="flex items-center justify-between gap-3 px-4 py-3"
               >
                 <div className="flex min-w-0 items-center gap-3">
-                  <span className="w-4 text-center text-[14px] font-bold text-[#625D70]">
+                  <span className="w-4 text-center text-[14px] font-bold text-muted">
                     {idx + 4}
                   </span>
                   <span
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-display text-[14px] font-bold text-[#1D1B2E] uppercase"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-display text-[14px] font-bold text-ink uppercase"
                     style={{ backgroundColor: getAvatarColor(player.colorIndex) }}
                   >
                     {player.nickname.charAt(0)}
                   </span>
-                  <span className="truncate text-[15px] font-bold text-[#1D1B2E]">
+                  <span className="truncate text-[15px] font-bold text-ink">
                     {player.nickname}
                   </span>
                 </div>
-                <span className="shrink-0 text-[15px] font-bold text-[#1D1B2E]">
+                <span className="shrink-0 text-[15px] font-bold text-ink">
                   {formatPoints(player.score)}
                 </span>
               </li>
             ))}
           </ul>
         ) : (
-          <div className="h-[2px] w-full bg-[#1D1B2E]" />
+          <div className="h-0.5 w-full bg-ink" />
         )}
       </section>
 
       <section className="mt-4 grid grid-cols-2 gap-3" aria-label="Destacados de la partida">
-        <div className="rounded-[18px] border-[1.5px] border-[#E3DDD0] bg-white px-3.5 py-3">
-          <p className="text-[11px] font-bold tracking-[0.06em] text-[#625D70] uppercase">
+        <div className="rounded-[18px] border-[1.5px] border-border-soft bg-white px-3.5 py-3">
+          <p className="text-[11px] font-bold tracking-[0.06em] text-muted uppercase">
             Adivinó más rápido
           </p>
-          <p className="mt-1 truncate text-[15px] font-bold text-[#1D1B2E]">
+          <p className="mt-1 truncate text-[15px] font-bold text-ink">
             {fastestGuesserLabel}
           </p>
         </div>
 
-        <div className="rounded-[18px] border-[1.5px] border-[#E3DDD0] bg-white px-3.5 py-3">
-          <p className="text-[11px] font-bold tracking-[0.06em] text-[#625D70] uppercase">
+        <div className="rounded-[18px] border-[1.5px] border-border-soft bg-white px-3.5 py-3">
+          <p className="text-[11px] font-bold tracking-[0.06em] text-muted uppercase">
             Dibujo más rápido
           </p>
-          <p className="mt-1 truncate text-[15px] font-bold text-[#1D1B2E]">
+          <p className="mt-1 truncate text-[15px] font-bold text-ink">
             {fastestDrawingLabel}
           </p>
         </div>
@@ -196,7 +196,7 @@ export function ResultsScreen({
           type="button"
           disabled={!canPlayAgain}
           onClick={() => void onPlayAgain()}
-          className="h-[56px] w-full rounded-[16px] bg-[#D2401F] px-4 font-display text-[17.5px] font-bold text-white transition hover:bg-[#BE3719] active:translate-y-[1px] disabled:cursor-not-allowed disabled:opacity-55"
+          className="h-14 w-full rounded-2xl bg-coral px-4 font-display text-[17.5px] font-bold text-white transition hover:bg-coral-hover active:translate-y-px disabled:cursor-not-allowed disabled:opacity-55"
         >
           Jugar otra vez
         </button>
@@ -204,7 +204,7 @@ export function ResultsScreen({
         <button
           type="button"
           onClick={() => void onLeaveRoom()}
-          className="h-[56px] w-full rounded-[16px] border-2 border-[#1D1B2E] bg-white px-4 font-display text-[17.5px] font-bold text-[#1D1B2E] transition hover:bg-[#FFFDF8] active:translate-y-[1px]"
+          className="h-14 w-full rounded-2xl border-2 border-ink bg-white px-4 font-display text-[17.5px] font-bold text-ink transition hover:bg-[#FFFDF8] active:translate-y-px"
         >
           Salir de la sala
         </button>
