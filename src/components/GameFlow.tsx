@@ -4,6 +4,7 @@ import {
   DEFAULT_TOTAL_ROUNDS,
   GUESS_REVEAL_MS,
   MAX_VISIBLE_REACTIONS,
+  MIN_PLAYERS,
   NEAR_MISS_POINTS,
   REACTION_DURATION_MS,
   TURN_SUMMARY_SECONDS,
@@ -28,7 +29,7 @@ import { DrawerCanvasScreen } from './DrawerCanvasScreen';
 import { GuesserScreen, type GuessItem } from './GuesserScreen';
 import type { FloatingReaction } from './ReactionLayer';
 import { RejoiningScreen } from './RejoiningScreen';
-import { ResultsScreen, type PlayerScore } from './ResultsScreen';
+import { ResultsScreen, type PlayAgainMode, type PlayerScore } from './ResultsScreen';
 import { SecretWordScreen } from './SecretWordScreen';
 import { TurnSummaryScreen, type TurnEarnedItem } from './TurnSummaryScreen';
 import { WaitingForWordScreen, type WaitingPlayerRow } from './WaitingForWordScreen';
@@ -52,6 +53,8 @@ interface GameFlowProps {
   onRejoinHandled: () => void;
   sendGameEvent: (event: GameBroadcastEvent) => void;
   subscribeGameEvents: (listener: (event: GameBroadcastEvent) => void) => () => void;
+  /** Starts a new game right from the podium (SPEC 11). */
+  onRestartGame: () => Promise<void>;
   onReturnToLobby: () => Promise<void>;
   onLeaveRoom: () => Promise<void>;
 }
@@ -109,6 +112,7 @@ export function GameFlow({
   onRejoinHandled,
   sendGameEvent,
   subscribeGameEvents,
+  onRestartGame,
   onReturnToLobby,
   onLeaveRoom,
 }: GameFlowProps) {
@@ -1177,6 +1181,12 @@ export function GameFlow({
     );
   }
 
+  const playAgainMode: PlayAgainMode = !isHost
+    ? 'waiting'
+    : players.length >= MIN_PLAYERS
+      ? 'restart'
+      : 'lobby';
+
   return (
     <ResultsScreen
       totalRounds={totalRounds}
@@ -1189,8 +1199,8 @@ export function GameFlow({
           ? `${fastestDrawing.drawerName} · ${fastestDrawing.word.toLowerCase()} · ${fastestDrawing.seconds} s`
           : 'Sin dibujos adivinados'
       }
-      canPlayAgain={isHost}
-      onPlayAgain={onReturnToLobby}
+      playAgainMode={playAgainMode}
+      onPlayAgain={playAgainMode === 'restart' ? onRestartGame : onReturnToLobby}
       onLeaveRoom={onLeaveRoom}
     />
   );

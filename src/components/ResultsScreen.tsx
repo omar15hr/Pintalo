@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { getAvatarColor } from '../lib/constants';
 
 export interface PlayerScore {
@@ -7,12 +8,15 @@ export interface PlayerScore {
   colorIndex: number;
 }
 
+/** What the host can do from the podium; guests only wait (SPEC 11). */
+export type PlayAgainMode = 'restart' | 'lobby' | 'waiting';
+
 interface ResultsScreenProps {
   totalRounds: number;
   standings: PlayerScore[];
   fastestGuesserLabel: string;
   fastestDrawingLabel: string;
-  canPlayAgain: boolean;
+  playAgainMode: PlayAgainMode;
   onPlayAgain: () => void | Promise<void>;
   onLeaveRoom: () => void | Promise<void>;
 }
@@ -26,10 +30,23 @@ export function ResultsScreen({
   standings,
   fastestGuesserLabel,
   fastestDrawingLabel,
-  canPlayAgain,
+  playAgainMode,
   onPlayAgain,
   onLeaveRoom,
 }: ResultsScreenProps) {
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // A second tap would send another `game:start` and restart the new game
+  const handlePlayAgain = async () => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      await onPlayAgain();
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const sorted = [...standings].sort((a, b) => b.score - a.score);
   const first = sorted[0];
   const second = sorted[1];
@@ -192,14 +209,20 @@ export function ResultsScreen({
       </section>
 
       <footer className="mt-auto space-y-3 pt-6">
-        <button
-          type="button"
-          disabled={!canPlayAgain}
-          onClick={() => void onPlayAgain()}
-          className="h-14 w-full rounded-2xl bg-coral px-4 font-display text-[17.5px] font-bold text-white transition hover:bg-coral-hover active:translate-y-px disabled:cursor-not-allowed disabled:opacity-55"
-        >
-          Jugar otra vez
-        </button>
+        {playAgainMode === 'waiting' ? (
+          <p className="flex h-14 w-full items-center justify-center px-4 text-center font-display text-[17.5px] font-bold text-muted">
+            Esperando al anfitrión…
+          </p>
+        ) : (
+          <button
+            type="button"
+            disabled={isSubmitting}
+            onClick={() => void handlePlayAgain()}
+            className="h-14 w-full rounded-2xl bg-coral px-4 font-display text-[17.5px] font-bold text-white transition hover:bg-coral-hover active:translate-y-px disabled:cursor-not-allowed disabled:opacity-55"
+          >
+            {playAgainMode === 'restart' ? 'Jugar otra vez' : 'Volver al lobby'}
+          </button>
+        )}
 
         <button
           type="button"

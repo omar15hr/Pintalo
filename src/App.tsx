@@ -159,7 +159,7 @@ function PreviewRouter({ screen }: { screen: string }) {
       standings={PREVIEW_STANDINGS}
       fastestGuesserLabel="Sofía · 4 s"
       fastestDrawingLabel="Martina · jirafa · 8 s"
-      canPlayAgain={true}
+      playAgainMode="restart"
       onPlayAgain={() => setStep('2')}
       onLeaveRoom={() => setStep('1')}
     />
@@ -229,6 +229,7 @@ export default function App() {
         onRejoinHandled={room.clearRejoining}
         sendGameEvent={room.sendGameEvent}
         subscribeGameEvents={room.subscribeGameEvents}
+        onRestartGame={room.startGame}
         onReturnToLobby={room.returnToLobby}
         onLeaveRoom={handleLeaveRoom}
       />
