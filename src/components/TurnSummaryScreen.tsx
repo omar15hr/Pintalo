@@ -15,6 +15,8 @@ interface TurnSummaryScreenProps {
   totalRounds: number;
   drawerName: string;
   reason: TurnEndReason;
+  /** Who guessed the word, when `reason === 'word_guessed'`. */
+  winnerName?: string | null;
   secretWord: string | null;
   earnedPoints: TurnEarnedItem[];
   nextDrawerName: string | null;
@@ -28,6 +30,7 @@ export function TurnSummaryScreen({
   totalRounds,
   drawerName,
   reason,
+  winnerName = null,
   secretWord,
   earnedPoints,
   nextDrawerName,
@@ -55,8 +58,8 @@ export function TurnSummaryScreen({
   );
 
   const headline =
-    reason === 'all_guessed'
-      ? '¡Todos adivinaron!'
+    reason === 'word_guessed'
+      ? `¡${winnerName ?? 'Alguien'} adivinó!`
       : reason === 'time_up'
         ? '¡Se acabó el tiempo!'
         : reason === 'word_timeout'
@@ -64,7 +67,7 @@ export function TurnSummaryScreen({
           : `${drawerName} salió de la sala`;
 
   const subtitle =
-    reason === 'all_guessed'
+    reason === 'word_guessed'
       ? `Gran dibujo de ${drawerName}.`
       : reason === 'time_up'
         ? `Terminó el turno de ${drawerName}.`
@@ -73,7 +76,7 @@ export function TurnSummaryScreen({
           : 'Pasando automáticamente al siguiente jugador.';
 
   const badgeBg =
-    reason === 'all_guessed'
+    reason === 'word_guessed'
       ? 'bg-[#DDF2E7]'
       : reason === 'time_up'
         ? 'bg-[#FFC93C]'
@@ -107,7 +110,7 @@ export function TurnSummaryScreen({
           className={`mx-auto flex h-[74px] w-[74px] items-center justify-center rounded-full border-2 border-[#1D1B2E] ${badgeBg}`}
           aria-hidden="true"
         >
-          {reason === 'all_guessed' ? (
+          {reason === 'word_guessed' ? (
             <svg width="34" height="34" viewBox="0 0 24 24" fill="none">
               <path
                 d="M5 13L9.5 17.5L19 7.5"

@@ -11,7 +11,8 @@ interface ChatFeedProps {
 
 /**
  * Live chat of guesses, auto-scrolled to the newest message.
- * Correct guesses never reveal the word (their text is empty on the wire).
+ * The single `correct` item is created from the host's `turn:end` and carries
+ * the revealed word in `text`.
  */
 export function ChatFeed({ items, emptyText, className = '', compact = false }: ChatFeedProps) {
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -43,7 +44,9 @@ export function ChatFeed({ items, emptyText, className = '', compact = false }: 
                 className={`flex shrink-0 items-center justify-between gap-2 rounded-[12px] border-[1.5px] border-[#2E9C6A] bg-[#DDF2E7] px-3 py-2 ${textSize} font-bold text-[#17603F]`}
               >
                 <span className="min-w-0 truncate">
-                  {item.isOwn ? '¡Adivinaste la palabra!' : `${item.playerName} adivinó la palabra`}
+                  {item.isOwn
+                    ? `¡Adivinaste! ${item.text.toUpperCase()}`
+                    : `${item.playerName} adivinó: ${item.text.toUpperCase()}`}
                 </span>
                 {item.points !== undefined && <span className="shrink-0">+{item.points}</span>}
               </div>

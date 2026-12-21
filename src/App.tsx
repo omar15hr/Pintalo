@@ -31,9 +31,8 @@ const PREVIEW_PLAYERS: Player[] = [
 const PREVIEW_GUESSES: GuessItem[] = [
   { id: '1', playerName: 'Diego', text: 'caballo', status: 'normal' },
   { id: '2', playerName: 'Tomás', text: 'llama', status: 'normal' },
-  { id: '3', playerName: 'Sofía', text: 'jirafa', status: 'correct', points: 180 },
-  { id: '4', playerName: 'Camila', text: 'dinosaurio', status: 'normal' },
-  { id: '5', playerName: 'Tú', text: 'cebra', status: 'close', isOwn: true },
+  { id: '3', playerName: 'Camila', text: 'dinosaurio', status: 'normal' },
+  { id: '4', playerName: 'Tú', text: 'cebra', status: 'close', isOwn: true },
 ];
 
 const PREVIEW_STANDINGS: PlayerScore[] = [
@@ -125,11 +124,6 @@ function PreviewRouter({ screen }: { screen: string }) {
         secretWord="JIRAFA"
         totalSeconds={75}
         initialSeconds={47}
-        guessedPlayers={[
-          { id: 'p-sofia', initial: 'S', colorIndex: 0 },
-          { id: 'p-diego', initial: 'D', colorIndex: 2 },
-        ]}
-        totalGuessers={4}
         recentAttempts={['caballo', 'llama', 'dinosaurio']}
         previewIllustration={true}
         onViewAsGuesser={() => setStep('5')}
@@ -158,7 +152,7 @@ function PreviewRouter({ screen }: { screen: string }) {
       totalRounds={3}
       standings={PREVIEW_STANDINGS}
       fastestGuesserLabel="Sofía · 4 s"
-      bestDrawingLabel="Martina · jirafa"
+      fastestDrawingLabel="Martina · jirafa · 8 s"
       canPlayAgain={true}
       onPlayAgain={() => setStep('2')}
       onLeaveRoom={() => setStep('1')}

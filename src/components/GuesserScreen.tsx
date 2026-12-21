@@ -26,7 +26,10 @@ interface GuesserScreenProps {
   liveStrokes?: DrawStroke[];
   initialGuesses?: GuessItem[];
   guesses?: GuessItem[];
-  hasGuessed?: boolean;
+  /** Turn already won: input and send button are disabled. */
+  locked?: boolean;
+  /** Name of the player who guessed the word (shown while locked). */
+  winnerName?: string | null;
   onSubmitGuess?: (text: string) => void;
   onFinishGame?: () => void;
   previewIllustration?: boolean;
@@ -46,7 +49,8 @@ export function GuesserScreen({
   liveStrokes,
   initialGuesses = [],
   guesses: controlledGuesses,
-  hasGuessed: controlledHasGuessed,
+  locked = false,
+  winnerName = null,
   onSubmitGuess,
   onFinishGame,
   previewIllustration = false,
@@ -55,10 +59,8 @@ export function GuesserScreen({
   const secondsLeft = controlledSecondsLeft ?? internalSecondsLeft;
   const [guessInput, setGuessInput] = useState('');
   const [internalGuesses, setInternalGuesses] = useState<GuessItem[]>(initialGuesses);
-  const [internalHasGuessed, setInternalHasGuessed] = useState(false);
 
   const guesses = controlledGuesses ?? internalGuesses;
-  const hasGuessed = controlledHasGuessed ?? internalHasGuessed;
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -152,7 +154,7 @@ export function GuesserScreen({
   const handleGuessSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const text = guessInput.replace(/\s+/g, ' ').trim().slice(0, GUESS_MAX_LENGTH);
-    if (!text || hasGuessed) return;
+    if (!text || locked) return;
 
     if (onSubmitGuess) {
       onSubmitGuess(text);
@@ -168,13 +170,12 @@ export function GuesserScreen({
         {
           id: createId(),
           playerName: 'Tú',
-          text,
+          text: trimmedWord,
           status: 'correct',
           points: earned,
           isOwn: true,
         },
       ]);
-      setInternalHasGuessed(true);
     } else {
       setInternalGuesses((prev) => [
         ...prev,
@@ -199,27 +200,19 @@ export function GuesserScreen({
               Dibuja {drawerName} · Ronda {round} de {totalRounds}
             </p>
 
-            {hasGuessed ? (
-              <p className="mt-1.5 font-display text-[22px] leading-tight font-bold text-[#17603F] uppercase">
-                {trimmedWord}
-              </p>
-            ) : (
-              <>
-                <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-2">
-                  {wordChars.map((ch, idx) =>
-                    ch === ' ' ? (
-                      <span key={idx} className="w-3" aria-hidden="true" />
-                    ) : (
-                      <span key={idx} className="h-[3.5px] w-[19px] rounded-full bg-[#1D1B2E]" />
-                    ),
-                  )}
-                </div>
+            <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-2">
+              {wordChars.map((ch, idx) =>
+                ch === ' ' ? (
+                  <span key={idx} className="w-3" aria-hidden="true" />
+                ) : (
+                  <span key={idx} className="h-[3.5px] w-[19px] rounded-full bg-[#1D1B2E]" />
+                ),
+              )}
+            </div>
 
-                <p className="mt-1.5 text-[12.5px] font-medium text-[#625D70]">
-                  {letterCount} {letterCount === 1 ? 'letra' : 'letras'}
-                </p>
-              </>
-            )}
+            <p className="mt-1.5 text-[12.5px] font-medium text-[#625D70]">
+              {letterCount} {letterCount === 1 ? 'letra' : 'letras'}
+            </p>
           </div>
 
           <CountdownRing secondsLeft={secondsLeft} totalSeconds={totalSeconds} />
@@ -322,7 +315,7 @@ export function GuesserScreen({
             id="guess-input"
             type="text"
             value={guessInput}
-            disabled={hasGuessed}
+            disabled={locked}
             maxLength={GUESS_MAX_LENGTH}
             autoComplete="off"
             autoCorrect="off"
@@ -330,14 +323,14 @@ export function GuesserScreen({
             spellCheck={false}
             enterKeyHint="send"
             autoFocus
-            placeholder={hasGuessed ? '¡Ya adivinaste esta ronda!' : 'Escribe y envía'}
+            placeholder={locked ? `¡${winnerName ?? 'Alguien'} adivinó!` : 'Escribe y envía'}
             onChange={(e) => setGuessInput(e.target.value)}
             className="h-[52px] flex-1 rounded-[16px] border-2 border-[#1D1B2E] bg-white px-4 text-[15px] font-medium text-[#1D1B2E] placeholder:text-[#8B8699] focus:outline-none disabled:bg-[#FFFDF8] disabled:opacity-60"
           />
 
           <button
             type="submit"
-            disabled={hasGuessed || !guessInput.trim()}
+            disabled={locked || !guessInput.trim()}
             aria-label="Enviar respuesta"
             className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-[16px] bg-[#D2401F] text-white transition hover:bg-[#BE3719] active:translate-y-[1px] disabled:opacity-50"
           >

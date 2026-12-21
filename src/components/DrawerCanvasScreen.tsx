@@ -1,24 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
-import { BRUSH_SIZES, DRAWING_COLORS, getAvatarColor } from '../lib/constants';
+import { BRUSH_SIZES, DRAWING_COLORS } from '../lib/constants';
 import { createId } from '../lib/id';
 import type { DrawStroke, NormalizedPoint } from '../types/room';
 import { ChatFeed } from './ChatFeed';
 import { CountdownRing } from './CountdownRing';
 import type { GuessItem } from './GuesserScreen';
 
-interface GuessedBadge {
-  id: string;
-  initial: string;
-  colorIndex: number;
-}
-
 interface DrawerCanvasScreenProps {
   secretWord: string;
   totalSeconds: number;
   initialSeconds?: number;
   secondsLeft?: number;
-  guessedPlayers: GuessedBadge[];
-  totalGuessers: number;
   recentAttempts: string[];
   /** Live chat of guesses (when provided, replaces the "recent attempts" line). */
   chat?: GuessItem[];
@@ -35,6 +27,8 @@ interface DrawerCanvasScreenProps {
   onUndo?: () => void;
   onClear?: () => void;
   previewIllustration?: boolean;
+  /** Turn already won: drawing, undo, clear and tool changes are disabled. */
+  locked?: boolean;
 }
 
 const STREAM_FLUSH_MS = 40;
@@ -44,8 +38,6 @@ export function DrawerCanvasScreen({
   totalSeconds,
   initialSeconds,
   secondsLeft: controlledSecondsLeft,
-  guessedPlayers,
-  totalGuessers,
   recentAttempts,
   chat,
   onCanvasSnapshot,
@@ -56,6 +48,7 @@ export function DrawerCanvasScreen({
   onUndo,
   onClear,
   previewIllustration = false,
+  locked = false,
 }: DrawerCanvasScreenProps) {
   const [internalSecondsLeft, setInternalSecondsLeft] = useState(initialSeconds ?? totalSeconds);
   const secondsLeft = controlledSecondsLeft ?? internalSecondsLeft;
@@ -186,6 +179,7 @@ export function DrawerCanvasScreen({
   };
 
   const handlePointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
+    if (locked) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     const canvas = canvasRef.current!;
     const rect = canvas.getBoundingClientRect();
@@ -207,7 +201,7 @@ export function DrawerCanvasScreen({
 
   const handlePointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
     const current = activeStrokeRef.current;
-    if (!current) return;
+    if (!current || locked) return;
     const pt = getNormalizedPoint(event);
     current.points.push(pt);
     redrawCanvas(strokesRef.current, current);
@@ -234,6 +228,7 @@ export function DrawerCanvasScreen({
   };
 
   const handleUndo = () => {
+    if (locked) return;
     setStrokes((prev) => {
       if (prev.length === 0) return prev;
       return prev.slice(0, -1);
@@ -242,6 +237,7 @@ export function DrawerCanvasScreen({
   };
 
   const handleClear = () => {
+    if (locked) return;
     setStrokes([]);
     onClear?.();
   };
@@ -319,7 +315,8 @@ export function DrawerCanvasScreen({
           onPointerMove={handlePointerMove}
           onPointerUp={finishStroke}
           onPointerCancel={finishStroke}
-          className={`h-full w-full touch-none ${previewIllustration && strokes.length === 0 ? 'opacity-0' : 'opacity-100'}`}
+          aria-disabled={locked}
+          className={`h-full w-full touch-none ${locked ? 'cursor-not-allowed' : ''} ${previewIllustration && strokes.length === 0 ? 'opacity-0' : 'opacity-100'}`}
         />
       </div>
 
@@ -333,11 +330,12 @@ export function DrawerCanvasScreen({
                 type="button"
                 aria-label={swatch.label}
                 aria-pressed={active}
+                disabled={locked}
                 onClick={() => {
                   setSelectedColor(swatch.hex);
                   setIsEraser(false);
                 }}
-                className={`h-[44px] w-[44px] rounded-full transition ${
+                className={`h-[44px] w-[44px] rounded-full transition disabled:opacity-40 ${
                   active
                     ? 'ring-2 ring-[#1D1B2E] ring-offset-[3px] ring-offset-[#FFF8EC]'
                     : 'hover:scale-105'
@@ -359,8 +357,9 @@ export function DrawerCanvasScreen({
                 type="button"
                 aria-label={`Grosor ${brush.label}`}
                 aria-pressed={active}
+                disabled={locked}
                 onClick={() => setBrushIndex(index)}
-                className={`flex h-[38px] w-[44px] items-center justify-center rounded-[10px] transition ${
+                className={`flex h-[38px] w-[44px] items-center justify-center rounded-[10px] transition disabled:opacity-40 ${
                   active ? 'bg-[#FFC93C]' : 'hover:bg-[#FFF8EC]'
                 }`}
               >
@@ -377,7 +376,7 @@ export function DrawerCanvasScreen({
           <button
             type="button"
             onClick={handleUndo}
-            disabled={strokes.length === 0}
+            disabled={locked || strokes.length === 0}
             aria-label="Deshacer último trazo"
             className="flex h-[46px] w-[46px] items-center justify-center rounded-[14px] border-2 border-[#1D1B2E] bg-white text-[#1D1B2E] transition hover:bg-[#FFFDF8] active:translate-y-[1px] disabled:opacity-40"
           >
@@ -401,9 +400,10 @@ export function DrawerCanvasScreen({
           <button
             type="button"
             onClick={() => setIsEraser((prev) => !prev)}
+            disabled={locked}
             aria-label="Borrador"
             aria-pressed={isEraser}
-            className={`flex h-[46px] w-[46px] items-center justify-center rounded-[14px] border-2 border-[#1D1B2E] text-[#1D1B2E] transition active:translate-y-[1px] ${
+            className={`flex h-[46px] w-[46px] items-center justify-center rounded-[14px] border-2 border-[#1D1B2E] text-[#1D1B2E] transition active:translate-y-[1px] disabled:opacity-40 ${
               isEraser ? 'bg-[#FFC93C]' : 'bg-white hover:bg-[#FFFDF8]'
             }`}
           >
@@ -421,7 +421,7 @@ export function DrawerCanvasScreen({
           <button
             type="button"
             onClick={handleClear}
-            disabled={strokes.length === 0}
+            disabled={locked || strokes.length === 0}
             aria-label="Limpiar lienzo"
             className="flex h-[46px] w-[46px] items-center justify-center rounded-[14px] border-2 border-[#1D1B2E] bg-white text-[#1D1B2E] transition hover:bg-[#FFFDF8] active:translate-y-[1px] disabled:opacity-40"
           >
@@ -439,35 +439,20 @@ export function DrawerCanvasScreen({
       </section>
 
       <section className="mt-3 rounded-[18px] border-[1.5px] border-[#E3DDD0] bg-white px-4 py-3">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-[14.5px] font-bold text-[#1D1B2E]">
-            {guessedPlayers.length} de {Math.max(1, totalGuessers)} ya adivinaron
-          </p>
-
-          {guessedPlayers.length > 0 && (
-            <div className="flex items-center -space-x-1.5">
-              {guessedPlayers.map((player) => (
-                <span
-                  key={player.id}
-                  className="flex h-7 w-7 items-center justify-center rounded-full font-display text-[12px] font-bold text-[#1D1B2E] uppercase ring-2 ring-white"
-                  style={{ backgroundColor: getAvatarColor(player.colorIndex) }}
-                >
-                  {player.initial}
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-
         {chat ? (
-          <ChatFeed
-            items={chat}
-            compact
-            emptyText="Esperando los primeros intentos del grupo..."
-            className="mt-2 h-[132px] border-t border-[#ECE6DA] pt-2"
-          />
+          <>
+            <p className="text-[12px] font-bold tracking-[0.06em] text-[#625D70] uppercase">
+              Chat en vivo
+            </p>
+            <ChatFeed
+              items={chat}
+              compact
+              emptyText="Esperando los primeros intentos del grupo..."
+              className="mt-2 h-[132px] border-t border-[#ECE6DA] pt-2"
+            />
+          </>
         ) : (
-          <p className="mt-1.5 truncate text-[13px] text-[#625D70]">
+          <p className="truncate text-[13px] text-[#625D70]">
             {recentAttempts.length > 0
               ? `Últimos intentos: ${recentAttempts.map((a) => `«${a}»`).join(', ')}`
               : 'Esperando los primeros intentos del grupo...'}

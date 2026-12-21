@@ -11,7 +11,7 @@ interface ResultsScreenProps {
   totalRounds: number;
   standings: PlayerScore[];
   fastestGuesserLabel: string;
-  bestDrawingLabel: string;
+  fastestDrawingLabel: string;
   canPlayAgain: boolean;
   onPlayAgain: () => void | Promise<void>;
   onLeaveRoom: () => void | Promise<void>;
@@ -25,7 +25,7 @@ export function ResultsScreen({
   totalRounds,
   standings,
   fastestGuesserLabel,
-  bestDrawingLabel,
+  fastestDrawingLabel,
   canPlayAgain,
   onPlayAgain,
   onLeaveRoom,
@@ -183,10 +183,10 @@ export function ResultsScreen({
 
         <div className="rounded-[18px] border-[1.5px] border-[#E3DDD0] bg-white px-3.5 py-3">
           <p className="text-[11px] font-bold tracking-[0.06em] text-[#625D70] uppercase">
-            Mejor dibujo
+            Dibujo más rápido
           </p>
           <p className="mt-1 truncate text-[15px] font-bold text-[#1D1B2E]">
-            {bestDrawingLabel}
+            {fastestDrawingLabel}
           </p>
         </div>
       </section>

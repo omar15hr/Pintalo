@@ -1,6 +1,6 @@
 # SPEC 02 — El primer acierto cierra el turno
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01
 > **Fecha:** 2026-12-20
 > **Objetivo:** Que el primer jugador que adivine la palabra cierre el turno al instante: se bloquea el chat para todos, se congela el reloj, el chat anuncia quién acertó y la partida pasa al siguiente dibujante.

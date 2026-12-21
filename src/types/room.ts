@@ -27,7 +27,20 @@ export interface DrawStroke {
   points: NormalizedPoint[];
 }
 
-export type TurnEndReason = 'all_guessed' | 'time_up' | 'word_timeout' | 'drawer_left';
+export type TurnEndReason =
+  | 'word_guessed'
+  | 'time_up'
+  | 'word_timeout'
+  | 'drawer_left';
+
+export interface TurnWinner {
+  playerId: string;
+  playerName: string;
+  /** Computed by the guesser's own client, from its remaining time. */
+  points: number;
+  /** Seconds elapsed since the drawing phase started. */
+  elapsedSeconds: number;
+}
 
 export interface GameStartConfig {
   turnOrder: string[];
@@ -65,6 +78,8 @@ export type GameBroadcastEvent =
       turnIndex: number;
       reason: TurnEndReason;
       secretWord: string | null;
+      /** Present only when `reason === 'word_guessed'`. */
+      winner?: TurnWinner;
     }
   | { type: 'turn:next'; turnIndex: number; round: number; drawerId: string }
   | { type: 'game:finish'; turnIndex: number }
@@ -83,7 +98,6 @@ export type GameBroadcastEvent =
       word: string;
       secondsLeft: number;
       strokeCount: number;
-      guessedPlayerIds: string[];
       targetId?: string;
       strokes?: DrawStroke[];
     }

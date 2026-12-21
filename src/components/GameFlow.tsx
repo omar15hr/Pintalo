@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CHOOSE_WORD_SECONDS,
   DEFAULT_TOTAL_ROUNDS,
+  GUESS_REVEAL_MS,
   TURN_SUMMARY_SECONDS,
 } from '../lib/constants';
 import type {
@@ -12,6 +13,7 @@ import type {
   Player,
   TurnDuration,
   TurnEndReason,
+  TurnWinner,
 } from '../types/room';
 import { createId } from '../lib/id';
 import { isCloseGuess, isCorrectGuess } from '../lib/text';
@@ -22,7 +24,7 @@ import { SecretWordScreen } from './SecretWordScreen';
 import { TurnSummaryScreen, type TurnEarnedItem } from './TurnSummaryScreen';
 import { WaitingForWordScreen, type WaitingPlayerRow } from './WaitingForWordScreen';
 
-type GamePhase = 'choosing' | 'drawing' | 'turn-end' | 'results';
+type GamePhase = 'choosing' | 'drawing' | 'reveal' | 'turn-end' | 'results';
 
 interface ScheduledTurn {
   round: number;
@@ -41,7 +43,7 @@ interface GameFlowProps {
   onLeaveRoom: () => Promise<void>;
 }
 
-const DRAWER_BONUS_PER_GUESSER = 50;
+const DRAWER_BONUS = 50;
 /** How often the drawer broadcasts a `turn:sync` heartbeat while drawing. */
 const SYNC_INTERVAL_MS = 2500;
 /** Minimum delay between two `turn:sync_request` sent by the same client. */
@@ -126,11 +128,11 @@ export function GameFlow({
 
   const [liveStrokes, setLiveStrokes] = useState<DrawStroke[]>([]);
   const [guesses, setGuesses] = useState<GuessItem[]>([]);
-  const [guessedPlayerIds, setGuessedPlayerIds] = useState<string[]>([]);
   const [recentWrongAttempts, setRecentWrongAttempts] = useState<string[]>([]);
 
   const [turnEndReason, setTurnEndReason] = useState<TurnEndReason>('time_up');
   const [revealedWord, setRevealedWord] = useState<string | null>(null);
+  const [winnerName, setWinnerName] = useState<string | null>(null);
   const [turnEarnedPoints, setTurnEarnedPoints] = useState<TurnEarnedItem[]>([]);
 
   const [scores, setScores] = useState<Record<string, number>>(() => {
@@ -142,10 +144,10 @@ export function GameFlow({
   const [fastestGuess, setFastestGuess] = useState<{ playerName: string; seconds: number } | null>(
     null,
   );
-  const [bestDrawing, setBestDrawing] = useState<{
+  const [fastestDrawing, setFastestDrawing] = useState<{
     drawerName: string;
     word: string;
-    guessedCount: number;
+    seconds: number;
   } | null>(null);
 
   // Refs for reading fresh values inside event listeners without re-subscribing
@@ -155,7 +157,6 @@ export function GameFlow({
     round,
     drawerId,
     secretWord,
-    guessedPlayerIds,
     drawingSecondsLeft,
   });
   stateRef.current = {
@@ -164,11 +165,15 @@ export function GameFlow({
     round,
     drawerId,
     secretWord,
-    guessedPlayerIds,
     drawingSecondsLeft,
   };
 
+  const isHostRef = useRef(isHost);
+  isHostRef.current = isHost;
+
   const turnEndedSentRef = useRef<number>(-1);
+  /** Last turn whose `turn:end` this client already applied (scores, phase). */
+  const turnEndAppliedRef = useRef<number>(-1);
   const turnAdvancedSentRef = useRef<number>(-1);
   const seenGuessIdsRef = useRef<Set<string>>(new Set());
 
@@ -205,7 +210,6 @@ export function GameFlow({
         word: current.secretWord,
         secondsLeft: current.drawingSecondsLeft,
         strokeCount: drawerStrokesRef.current.length,
-        guessedPlayerIds: current.guessedPlayerIds,
         ...(targetId
           ? { targetId, strokes: snapshotStrokes(drawerStrokesRef.current) }
           : {}),
@@ -229,7 +233,7 @@ export function GameFlow({
   );
 
   const emitTurnEnd = useCallback(
-    (forTurnIndex: number, reason: TurnEndReason, word: string | null) => {
+    (forTurnIndex: number, reason: TurnEndReason, word: string | null, winner?: TurnWinner) => {
       if (turnEndedSentRef.current >= forTurnIndex) return;
       turnEndedSentRef.current = forTurnIndex;
       sendGameEvent({
@@ -237,6 +241,7 @@ export function GameFlow({
         turnIndex: forTurnIndex,
         reason,
         secretWord: word,
+        ...(winner ? { winner } : {}),
       });
     },
     [sendGameEvent],
@@ -254,7 +259,6 @@ export function GameFlow({
         setSecretWord(event.word);
         setLiveStrokes([]);
         setGuesses([]);
-        setGuessedPlayerIds([]);
         setRecentWrongAttempts([]);
         setTurnEarnedPoints([]);
         setDrawingSecondsLeft(turnDuration);
@@ -271,61 +275,14 @@ export function GameFlow({
         const displayName = isOwn ? 'Tú' : event.playerName;
 
         if (event.isCorrect) {
-          setGuessedPlayerIds((prev) =>
-            prev.includes(event.playerId) ? prev : [...prev, event.playerId],
-          );
-
-          setGuesses((prev) => [
-            ...prev,
-            {
-              id: event.guessId,
-              playerName: displayName,
-              text: '',
-              status: 'correct',
-              points: event.points,
-              isOwn,
-            },
-          ]);
-
-          // Award points to guesser and drawer
-          const activeDrawerId = current.drawerId;
-          setScores((prev) => ({
-            ...prev,
-            [event.playerId]: (prev[event.playerId] ?? 0) + event.points,
-            [activeDrawerId]: (prev[activeDrawerId] ?? 0) + DRAWER_BONUS_PER_GUESSER,
-          }));
-
-          const guesserMeta = getPlayerMeta(event.playerId);
-          const drawerMeta = getPlayerMeta(activeDrawerId);
-
-          setTurnEarnedPoints((prev) => {
-            const withoutDrawer = prev.filter((item) => item.role !== 'drawer');
-            const existingDrawer = prev.find((item) => item.role === 'drawer');
-            const nextDrawerPoints = (existingDrawer?.points ?? 0) + DRAWER_BONUS_PER_GUESSER;
-            return [
-              ...withoutDrawer,
-              {
-                playerId: event.playerId,
-                playerName: guesserMeta.nickname,
-                colorIndex: guesserMeta.colorIndex,
-                points: event.points,
-                role: 'guesser',
-              },
-              {
-                playerId: activeDrawerId,
-                playerName: drawerMeta.nickname,
-                colorIndex: drawerMeta.colorIndex,
-                points: nextDrawerPoints,
-                role: 'drawer',
-              },
-            ];
-          });
-
-          setFastestGuess((prev) => {
-            if (!prev || event.elapsedSeconds < prev.seconds) {
-              return { playerName: event.playerName, seconds: event.elapsedSeconds };
-            }
-            return prev;
+          // Only the host arbitrates correct guesses: the first one it receives wins
+          // the turn. Everyone else waits for the host's `turn:end`.
+          if (!isHostRef.current) return;
+          emitTurnEnd(current.turnIndex, 'word_guessed', current.secretWord || null, {
+            playerId: event.playerId,
+            playerName: event.playerName,
+            points: event.points,
+            elapsedSeconds: event.elapsedSeconds,
           });
         } else {
           const close = isOwn && isCloseGuess(event.text, current.secretWord);
@@ -346,30 +303,95 @@ export function GameFlow({
       }
 
       if (event.type === 'turn:end') {
-        if (event.turnIndex !== current.turnIndex || current.phase === 'turn-end' || current.phase === 'results') {
+        if (
+          event.turnIndex !== current.turnIndex ||
+          current.phase === 'reveal' ||
+          current.phase === 'turn-end' ||
+          current.phase === 'results'
+        ) {
           return;
         }
+        // Guard against applying the same turn end twice before a re-render
+        if (turnEndAppliedRef.current >= event.turnIndex) return;
+        turnEndAppliedRef.current = event.turnIndex;
         turnEndedSentRef.current = Math.max(turnEndedSentRef.current, event.turnIndex);
 
-        // Update best drawing award if at least one person guessed
-        const guessedCount = current.guessedPlayerIds.length;
-        if (guessedCount > 0 && event.secretWord) {
-          const drawerMeta = getPlayerMeta(current.drawerId);
-          setBestDrawing((prev) => {
-            if (!prev || guessedCount > prev.guessedCount) {
+        setTurnEndReason(event.reason);
+        setRevealedWord(event.secretWord);
+
+        const winner = event.reason === 'word_guessed' ? event.winner : undefined;
+        if (!winner) {
+          setWinnerName(null);
+          setPhase('turn-end');
+          stateRef.current = { ...current, phase: 'turn-end' };
+          return;
+        }
+
+        const activeDrawerId = current.drawerId;
+        const guesserMeta = getPlayerMeta(winner.playerId);
+        const drawerMeta = getPlayerMeta(activeDrawerId);
+        const winnerDisplayName = guesserMeta.nickname || winner.playerName;
+        const isOwn = winner.playerId === currentPlayerId;
+        const word = event.secretWord ?? current.secretWord;
+
+        setScores((prev) => ({
+          ...prev,
+          [winner.playerId]: (prev[winner.playerId] ?? 0) + winner.points,
+          [activeDrawerId]: (prev[activeDrawerId] ?? 0) + DRAWER_BONUS,
+        }));
+
+        setTurnEarnedPoints([
+          {
+            playerId: winner.playerId,
+            playerName: guesserMeta.nickname,
+            colorIndex: guesserMeta.colorIndex,
+            points: winner.points,
+            role: 'guesser',
+          },
+          {
+            playerId: activeDrawerId,
+            playerName: drawerMeta.nickname,
+            colorIndex: drawerMeta.colorIndex,
+            points: DRAWER_BONUS,
+            role: 'drawer',
+          },
+        ]);
+
+        setFastestGuess((prev) => {
+          if (!prev || winner.elapsedSeconds < prev.seconds) {
+            return { playerName: winnerDisplayName, seconds: winner.elapsedSeconds };
+          }
+          return prev;
+        });
+
+        if (word) {
+          setFastestDrawing((prev) => {
+            if (!prev || winner.elapsedSeconds < prev.seconds) {
               return {
                 drawerName: drawerMeta.nickname,
-                word: event.secretWord!,
-                guessedCount,
+                word,
+                seconds: winner.elapsedSeconds,
               };
             }
             return prev;
           });
         }
 
-        setTurnEndReason(event.reason);
-        setRevealedWord(event.secretWord);
-        setPhase('turn-end');
+        setGuesses((prev) => [
+          ...prev,
+          {
+            id: `winner-${event.turnIndex}`,
+            playerName: isOwn ? 'Tú' : winnerDisplayName,
+            text: word,
+            status: 'correct',
+            points: winner.points,
+            isOwn,
+          },
+        ]);
+
+        setWinnerName(winnerDisplayName);
+        setPhase('reveal');
+        stateRef.current = { ...current, phase: 'reveal' };
         return;
       }
 
@@ -383,9 +405,9 @@ export function GameFlow({
         setDrawerId(event.drawerId);
         setSecretWord('');
         setRevealedWord(null);
+        setWinnerName(null);
         setLiveStrokes([]);
         setGuesses([]);
-        setGuessedPlayerIds([]);
         setRecentWrongAttempts([]);
         setTurnEarnedPoints([]);
         setDrawingSecondsLeft(turnDuration);
@@ -411,7 +433,12 @@ export function GameFlow({
         if (event.senderId === currentPlayerId) return;
         if (event.turnIndex < current.turnIndex) return;
         const sameTurn = event.turnIndex === current.turnIndex;
-        if (sameTurn && (current.phase === 'turn-end' || current.phase === 'results')) return;
+        if (
+          sameTurn &&
+          (current.phase === 'reveal' || current.phase === 'turn-end' || current.phase === 'results')
+        ) {
+          return;
+        }
 
         const needsAdopt = !sameTurn || current.phase !== 'drawing';
         const isForMe = !event.targetId || event.targetId === currentPlayerId;
@@ -432,11 +459,6 @@ export function GameFlow({
           setDrawerId(event.drawerId);
           setSecretWord(event.word);
           setRevealedWord(null);
-          setGuessedPlayerIds((prev) =>
-            sameTurn
-              ? Array.from(new Set([...prev, ...event.guessedPlayerIds]))
-              : [...event.guessedPlayerIds],
-          );
           setLiveStrokes(strokes);
           setDrawingSecondsLeft(event.secondsLeft);
           setPhase('drawing');
@@ -459,9 +481,6 @@ export function GameFlow({
         if (Math.abs(event.secondsLeft - current.drawingSecondsLeft) > 2) {
           setDrawingSecondsLeft(event.secondsLeft);
         }
-        if (event.guessedPlayerIds.some((id) => !current.guessedPlayerIds.includes(id))) {
-          setGuessedPlayerIds((prev) => Array.from(new Set([...prev, ...event.guessedPlayerIds])));
-        }
         if (event.strokes) {
           if (!isForMe) return;
           liveStrokeIdsRef.current = event.strokes.map((s) => s.id);
@@ -481,7 +500,9 @@ export function GameFlow({
         // Drawing is happening but we're not on the canvas: we missed something
         const sameTurnEnded =
           event.turnIndex === current.turnIndex &&
-          (current.phase === 'turn-end' || current.phase === 'results');
+          (current.phase === 'reveal' ||
+            current.phase === 'turn-end' ||
+            current.phase === 'results');
         if (!sameTurnEnded) requestSync(event.turnIndex);
         return;
       }
@@ -521,7 +542,15 @@ export function GameFlow({
         setLiveStrokes([]);
       }
     });
-  }, [subscribeGameEvents, currentPlayerId, turnDuration, getPlayerMeta, requestSync, sendSync]);
+  }, [
+    subscribeGameEvents,
+    currentPlayerId,
+    turnDuration,
+    getPlayerMeta,
+    requestSync,
+    sendSync,
+    emitTurnEnd,
+  ]);
 
   // Drawer: periodic heartbeat so players who missed events can catch up
   const isCurrentDrawer = currentPlayerId === drawerId;
@@ -567,21 +596,15 @@ export function GameFlow({
     }
   }, [isHost, phase, drawingSecondsLeft, turnIndex, secretWord, emitTurnEnd]);
 
-  // Host: end turn when all active guessers have guessed the word
+  // Every client: after the winning guess, hold the frozen board for a moment,
+  // then show the turn summary. The host keeps driving `turn:next` from there.
   useEffect(() => {
-    if (!isHost || phase !== 'drawing') return;
-    const activeGuessers = players.filter((p) => p.id !== drawerId);
-    if (activeGuessers.length === 0) return;
-
-    const allGuessed = activeGuessers.every((g) => guessedPlayerIds.includes(g.id));
-    if (!allGuessed) return;
-
+    if (phase !== 'reveal') return;
     const timer = window.setTimeout(() => {
-      emitTurnEnd(turnIndex, 'all_guessed', secretWord || null);
-    }, 650);
-
+      setPhase((prev) => (prev === 'reveal' ? 'turn-end' : prev));
+    }, GUESS_REVEAL_MS);
     return () => window.clearTimeout(timer);
-  }, [isHost, phase, players, drawerId, guessedPlayerIds, turnIndex, secretWord, emitTurnEnd]);
+  }, [phase, turnIndex]);
 
   // Host: fallback timeout if drawer fails to pick a word within CHOOSE_WORD_SECONDS + 2s
   useEffect(() => {
@@ -719,7 +742,7 @@ export function GameFlow({
   // Callback for guesser
   const handleSubmitGuess = useCallback(
     (rawText: string) => {
-      if (guessedPlayerIds.includes(currentPlayerId)) return;
+      if (stateRef.current.phase !== 'drawing') return;
       const myMeta = getPlayerMeta(currentPlayerId);
       const isCorrect = isCorrectGuess(rawText, secretWord);
       const elapsedSeconds = Math.max(1, turnDuration - drawingSecondsLeft);
@@ -740,7 +763,6 @@ export function GameFlow({
       });
     },
     [
-      guessedPlayerIds,
       currentPlayerId,
       getPlayerMeta,
       secretWord,
@@ -764,19 +786,6 @@ export function GameFlow({
         };
       }),
     [players, getPlayerMeta, scores, drawerId, nextTurnCandidate],
-  );
-
-  const guessedBadges = useMemo(
-    () =>
-      guessedPlayerIds.map((id) => {
-        const meta = getPlayerMeta(id);
-        return {
-          id,
-          initial: meta.nickname.charAt(0),
-          colorIndex: meta.colorIndex,
-        };
-      }),
-    [guessedPlayerIds, getPlayerMeta],
   );
 
   const standings = useMemo<PlayerScore[]>(() => {
@@ -821,8 +830,9 @@ export function GameFlow({
     );
   }
 
-  if (phase === 'drawing') {
-    const totalGuessers = Math.max(1, players.filter((p) => p.id !== drawerId).length);
+  if (phase === 'drawing' || phase === 'reveal') {
+    // Same keys in both phases so the canvas keeps its strokes during the reveal
+    const locked = phase === 'reveal';
 
     if (isDrawer) {
       return (
@@ -831,8 +841,6 @@ export function GameFlow({
           secretWord={secretWord}
           totalSeconds={turnDuration}
           secondsLeft={drawingSecondsLeft}
-          guessedPlayers={guessedBadges}
-          totalGuessers={totalGuessers}
           recentAttempts={recentWrongAttempts}
           chat={guesses}
           onStrokeStart={handleStrokeStart}
@@ -840,6 +848,7 @@ export function GameFlow({
           onStrokeEnd={handleStrokeEnd}
           onUndo={handleUndo}
           onClear={handleClear}
+          locked={locked}
         />
       );
     }
@@ -855,7 +864,8 @@ export function GameFlow({
         secondsLeft={drawingSecondsLeft}
         liveStrokes={liveStrokes}
         guesses={guesses}
-        hasGuessed={guessedPlayerIds.includes(currentPlayerId)}
+        locked={locked}
+        winnerName={winnerName}
         onSubmitGuess={handleSubmitGuess}
       />
     );
@@ -869,6 +879,7 @@ export function GameFlow({
         totalRounds={totalRounds}
         drawerName={drawerMeta.nickname}
         reason={turnEndReason}
+        winnerName={winnerName}
         secretWord={revealedWord}
         earnedPoints={turnEarnedPoints}
         nextDrawerName={nextDrawerMeta?.nickname ?? null}
@@ -886,10 +897,10 @@ export function GameFlow({
       fastestGuesserLabel={
         fastestGuess ? `${fastestGuess.playerName} · ${fastestGuess.seconds} s` : 'Sin aciertos'
       }
-      bestDrawingLabel={
-        bestDrawing
-          ? `${bestDrawing.drawerName} · ${bestDrawing.word.toLowerCase()}`
-          : 'Sin dibujos acertados'
+      fastestDrawingLabel={
+        fastestDrawing
+          ? `${fastestDrawing.drawerName} · ${fastestDrawing.word.toLowerCase()} · ${fastestDrawing.seconds} s`
+          : 'Sin dibujos adivinados'
       }
       canPlayAgain={isHost}
       onPlayAgain={onReturnToLobby}
