@@ -51,6 +51,10 @@ export interface GameStartConfig {
   startedAt: number;
 }
 
+/** Únicos emojis válidos en la red (SPEC 10). */
+export const REACTION_EMOJIS = ['😂', '🔥', '👏', '😮', '🤔', '💀'] as const;
+export type ReactionEmoji = (typeof REACTION_EMOJIS)[number];
+
 export type RoomBroadcastEvent =
   | {
       type: 'game:start';
@@ -121,6 +125,13 @@ export type GameBroadcastEvent =
       strokes?: DrawStroke[];
     }
   | { type: 'turn:sync_request'; turnIndex: number; requesterId: string }
+  | {
+      type: 'reaction:send';
+      turnIndex: number;
+      senderId: string;
+      reactionId: string;
+      emoji: ReactionEmoji;
+    }
   /** Sent by a player coming back to the game; only the host answers. */
   | { type: 'game:state_request'; requesterId: string }
   | {

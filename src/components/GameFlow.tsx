@@ -3,15 +3,19 @@ import {
   CHOOSE_WORD_SECONDS,
   DEFAULT_TOTAL_ROUNDS,
   GUESS_REVEAL_MS,
+  MAX_VISIBLE_REACTIONS,
   NEAR_MISS_POINTS,
+  REACTION_DURATION_MS,
   TURN_SUMMARY_SECONDS,
 } from '../lib/constants';
+import { REACTION_EMOJIS } from '../types/room';
 import type {
   DrawStroke,
   GameBroadcastEvent,
   GameStartConfig,
   NormalizedPoint,
   Player,
+  ReactionEmoji,
   ScoreBoard,
   TurnDuration,
   TurnEndReason,
@@ -22,6 +26,7 @@ import { createId } from '../lib/id';
 import { isCloseGuess, isCorrectGuess } from '../lib/text';
 import { DrawerCanvasScreen } from './DrawerCanvasScreen';
 import { GuesserScreen, type GuessItem } from './GuesserScreen';
+import type { FloatingReaction } from './ReactionLayer';
 import { RejoiningScreen } from './RejoiningScreen';
 import { ResultsScreen, type PlayerScore } from './ResultsScreen';
 import { SecretWordScreen } from './SecretWordScreen';
@@ -191,6 +196,35 @@ export function GameFlow({
   fastestGuessRef.current = fastestGuess;
   const fastestDrawingRef = useRef(fastestDrawing);
   fastestDrawingRef.current = fastestDrawing;
+
+  // Emoji reactions floating over the canvas (SPEC 10). Each one removes itself.
+  const [reactions, setReactions] = useState<FloatingReaction[]>([]);
+  const reactionTimersRef = useRef<Set<number>>(new Set());
+
+  useEffect(() => {
+    const timers = reactionTimersRef.current;
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer));
+      timers.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    setReactions([]);
+  }, [turnIndex]);
+
+  const addReaction = useCallback((id: string, emoji: ReactionEmoji) => {
+    const left = Math.random();
+    // Over the limit, the new one is dropped
+    setReactions((prev) =>
+      prev.length >= MAX_VISIBLE_REACTIONS ? prev : [...prev, { id, emoji, left }],
+    );
+    const timer = window.setTimeout(() => {
+      reactionTimersRef.current.delete(timer);
+      setReactions((prev) => prev.filter((r) => r.id !== id));
+    }, REACTION_DURATION_MS);
+    reactionTimersRef.current.add(timer);
+  }, []);
 
   // Refs for reading fresh values inside event listeners without re-subscribing
   const stateRef = useRef({
@@ -663,6 +697,20 @@ export function GameFlow({
         return;
       }
 
+      // Before the `draw:*` block: a reaction must never trigger a sync request
+      if (event.type === 'reaction:send') {
+        if (
+          event.turnIndex !== current.turnIndex ||
+          (current.phase !== 'drawing' && current.phase !== 'reveal') ||
+          event.senderId === current.drawerId ||
+          !REACTION_EMOJIS.includes(event.emoji)
+        ) {
+          return;
+        }
+        addReaction(event.reactionId, event.emoji);
+        return;
+      }
+
       // Live drawing events (ignore our own broadcasts; drawer renders locally)
       if (event.senderId === currentPlayerId) return;
       if (event.turnIndex < current.turnIndex) return;
@@ -721,6 +769,7 @@ export function GameFlow({
     sendSync,
     emitTurnEnd,
     sendGameEvent,
+    addReaction,
   ]);
 
   // Coming back to the game (reload or socket drop): wait for the host's state
@@ -975,6 +1024,19 @@ export function GameFlow({
     ],
   );
 
+  const handleReact = useCallback(
+    (emoji: ReactionEmoji) => {
+      sendGameEvent({
+        type: 'reaction:send',
+        turnIndex,
+        senderId: currentPlayerId,
+        reactionId: createId(),
+        emoji,
+      });
+    },
+    [sendGameEvent, turnIndex, currentPlayerId],
+  );
+
   const waitingPlayerRows = useMemo<WaitingPlayerRow[]>(
     () =>
       players.map((player) => {
@@ -1070,6 +1132,7 @@ export function GameFlow({
           onUndo={handleUndo}
           onClear={handleClear}
           locked={locked}
+          reactions={reactions}
         />
       );
     }
@@ -1089,6 +1152,8 @@ export function GameFlow({
         winnerName={winnerName}
         onSubmitGuess={handleSubmitGuess}
         revealedPositions={revealedPositions}
+        reactions={reactions}
+        onReact={handleReact}
       />
     );
   }

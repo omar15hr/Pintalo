@@ -5,6 +5,7 @@ import type { DrawStroke, NormalizedPoint } from '../types/room';
 import { ChatFeed } from './ChatFeed';
 import { CountdownRing } from './CountdownRing';
 import type { GuessItem } from './GuesserScreen';
+import { ReactionLayer, type FloatingReaction } from './ReactionLayer';
 
 interface DrawerCanvasScreenProps {
   secretWord: string;
@@ -29,6 +30,7 @@ interface DrawerCanvasScreenProps {
   previewIllustration?: boolean;
   /** Turn already won: drawing, undo, clear and tool changes are disabled. */
   locked?: boolean;
+  reactions?: FloatingReaction[];
 }
 
 const STREAM_FLUSH_MS = 40;
@@ -49,6 +51,7 @@ export function DrawerCanvasScreen({
   onClear,
   previewIllustration = false,
   locked = false,
+  reactions = [],
 }: DrawerCanvasScreenProps) {
   const [internalSecondsLeft, setInternalSecondsLeft] = useState(initialSeconds ?? totalSeconds);
   const secondsLeft = controlledSecondsLeft ?? internalSecondsLeft;
@@ -318,6 +321,8 @@ export function DrawerCanvasScreen({
           aria-disabled={locked}
           className={`h-full w-full touch-none ${locked ? 'cursor-not-allowed' : ''} ${previewIllustration && strokes.length === 0 ? 'opacity-0' : 'opacity-100'}`}
         />
+
+        <ReactionLayer reactions={reactions} />
       </div>
 
       <section className="mt-3.5" aria-label="Paleta de colores">

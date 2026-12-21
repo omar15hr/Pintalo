@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { createId } from '../lib/id';
 import { isCloseGuess, isCorrectGuess } from '../lib/text';
-import type { DrawStroke } from '../types/room';
+import type { DrawStroke, ReactionEmoji } from '../types/room';
 import { ChatFeed } from './ChatFeed';
 import { CountdownRing } from './CountdownRing';
+import { ReactionBar } from './ReactionBar';
+import { ReactionLayer, type FloatingReaction } from './ReactionLayer';
 
 export interface GuessItem {
   id: string;
@@ -36,6 +38,8 @@ interface GuesserScreenProps {
   previewIllustration?: boolean;
   /** Posiciones de wordChars que se muestran como letra en lugar de raya. */
   revealedPositions?: number[];
+  reactions?: FloatingReaction[];
+  onReact?: (emoji: ReactionEmoji) => void;
 }
 
 const GUESS_MAX_LENGTH = 40;
@@ -58,6 +62,8 @@ export function GuesserScreen({
   onFinishGame,
   previewIllustration = false,
   revealedPositions = [],
+  reactions = [],
+  onReact,
 }: GuesserScreenProps) {
   const [internalSecondsLeft, setInternalSecondsLeft] = useState(initialSeconds ?? totalSeconds);
   const secondsLeft = controlledSecondsLeft ?? internalSecondsLeft;
@@ -314,6 +320,14 @@ export function GuesserScreen({
           ) : (
             <div className="flex h-full w-full items-center justify-center px-6 text-center text-[14px] font-medium text-muted">
               Esperando trazos de {drawerName}...
+            </div>
+          )}
+
+          <ReactionLayer reactions={reactions} />
+          {/* Sigue activa con `locked`: en la pausa tras el turno aún se puede reaccionar */}
+          {onReact && (
+            <div className="absolute right-1.5 bottom-1.5">
+              <ReactionBar disabled={false} onReact={onReact} />
             </div>
           )}
         </section>
