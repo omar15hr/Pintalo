@@ -170,7 +170,7 @@ export function HomeScreen({
         aria-label="Cómo se juega"
         aria-haspopup="dialog"
         aria-expanded={isHelpOpen}
-        className="absolute top-4 right-4 flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-[#FFFDF8] font-display text-[19px] font-bold text-ink transition hover:bg-cream active:translate-y-px focus:outline-none focus-visible:ring-2 focus-visible:ring-coral focus-visible:ring-offset-2"
+        className="absolute top-4 right-4 flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-white font-display text-[19px] font-bold text-ink transition hover:bg-cream active:translate-y-px focus:outline-none focus-visible:ring-2 focus-visible:ring-coral focus-visible:ring-offset-2"
       >
         ?
       </button>
@@ -180,12 +180,12 @@ export function HomeScreen({
           <svg width="88" height="44" viewBox="0 0 88 44" fill="none">
             <path
               d="M9 37C14 27 21 26 29 29C37 32 42 29 48 18C54 7 61 6 68 12L78 29"
-              stroke="#D2401F"
+              stroke="#F0003C"
               strokeWidth="8.5"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
-            <circle cx="67" cy="11.5" r="8.5" fill="#FFC93C" />
+            <circle cx="67" cy="11.5" r="8.5" fill="#FFE600" />
           </svg>
         </div>
 
@@ -257,7 +257,7 @@ export function HomeScreen({
                 setNickname(e.target.value);
                 if (nicknameError) setNicknameError(null);
               }}
-              className="w-full rounded-[14px] border-[1.5px] border-[#DFD8CA] bg-[#FFFDF8] px-4 py-3 text-[15.5px] font-medium text-ink placeholder:text-border-dashed focus:border-ink focus:outline-none disabled:opacity-50"
+              className="w-full rounded-[14px] border-[1.5px] border-[#00B8FF] bg-white px-4 py-3 text-[15.5px] font-medium text-ink placeholder:text-border-dashed focus:border-ink focus:outline-none disabled:opacity-50"
             />
             {nicknameError && (
               <p className="mt-1.5 text-[12.5px] font-semibold text-coral">{nicknameError}</p>
@@ -333,7 +333,7 @@ export function HomeScreen({
         <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
           <path
             d="M9 3.5V14.5M3.5 9H14.5"
-            stroke="#1D1B2E"
+            stroke="#14007A"
             strokeWidth="2.4"
             strokeLinecap="round"
           />

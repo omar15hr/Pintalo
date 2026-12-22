@@ -24,7 +24,7 @@ export function SecretWordScreen({
   round,
   totalRounds,
   initialSeconds = 12,
-  totalChooseSeconds = 15,
+  totalChooseSeconds = 20,
   initialWord = '',
   onSubmitWord,
   onTimeout,
@@ -116,24 +116,24 @@ export function SecretWordScreen({
                 height="11"
                 rx="2"
                 fill="white"
-                stroke="#1D1B2E"
+                stroke="#14007A"
                 strokeWidth="2.6"
               />
               <path
                 d="M7 15.5L1.5 21L7 26.5V15.5Z"
                 fill="white"
-                stroke="#1D1B2E"
+                stroke="#14007A"
                 strokeWidth="2.6"
                 strokeLinejoin="round"
               />
-              <path d="M3.5 19L1.5 21L3.5 23V19Z" fill="#1D1B2E" />
+              <path d="M3.5 19L1.5 21L3.5 23V19Z" fill="#14007A" />
               <rect
                 x="27"
                 y="15.5"
                 width="5"
                 height="11"
-                fill="#D2401F"
-                stroke="#1D1B2E"
+                fill="#F0003C"
+                stroke="#14007A"
                 strokeWidth="2.4"
               />
               <rect
@@ -143,7 +143,7 @@ export function SecretWordScreen({
                 height="11"
                 rx="1.5"
                 fill="white"
-                stroke="#1D1B2E"
+                stroke="#14007A"
                 strokeWidth="2.4"
               />
             </g>
@@ -180,7 +180,7 @@ export function SecretWordScreen({
               setWord(e.target.value);
               if (validationError) setValidationError(null);
             }}
-            className="h-13.5 w-full rounded-2xl border-2 border-ink bg-[#FFFDF8] px-4 pr-12 text-[17px] font-bold tracking-wider text-ink placeholder:font-normal placeholder:tracking-normal placeholder:text-border-dashed focus:outline-none"
+            className="h-13.5 w-full rounded-2xl border-2 border-ink bg-white px-4 pr-12 text-[17px] font-bold tracking-wider text-ink placeholder:font-normal placeholder:tracking-normal placeholder:text-border-dashed focus:outline-none"
           />
 
           <button
@@ -193,7 +193,7 @@ export function SecretWordScreen({
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path
                   d="M3 3L21 21M10.6 10.6A2.5 2.5 0 0 0 13.4 13.4M9.9 5.2A10.4 10.4 0 0 1 12 5C17 5 20.5 8.5 21.8 12A11.7 11.7 0 0 1 18.2 16.6M6.3 7.1A11.6 11.6 0 0 0 2.2 12C3.5 15.5 7 19 12 19A10 10 0 0 0 15.3 18.4"
-                  stroke="#1D1B2E"
+                  stroke="#14007A"
                   strokeWidth="2"
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -203,11 +203,11 @@ export function SecretWordScreen({
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path
                   d="M2.2 12C3.5 8.5 7 5 12 5C17 5 20.5 8.5 21.8 12C20.5 15.5 17 19 12 19C7 19 3.5 15.5 2.2 12Z"
-                  stroke="#1D1B2E"
+                  stroke="#14007A"
                   strokeWidth="2"
                   strokeLinejoin="round"
                 />
-                <circle cx="12" cy="12" r="3" stroke="#1D1B2E" strokeWidth="2" />
+                <circle cx="12" cy="12" r="3" stroke="#14007A" strokeWidth="2" />
               </svg>
             )}
           </button>

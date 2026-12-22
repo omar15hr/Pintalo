@@ -98,7 +98,7 @@ export function HowToPlaySheet({ open, onClose }: HowToPlaySheetProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby={TITLE_ID}
-        className="relative flex max-h-[85dvh] w-full max-w-97.5 flex-col rounded-t-3xl border-2 border-b-0 border-ink bg-[#FFFDF8]"
+        className="relative flex max-h-[85dvh] w-full max-w-97.5 flex-col rounded-t-3xl border-2 border-b-0 border-ink bg-white"
       >
         <div className="flex shrink-0 items-center justify-between gap-3 border-b-[1.5px] border-track px-5 pt-5 pb-3">
           <h2

@@ -4,21 +4,21 @@
   --font-display: "Fredoka", ui-rounded, system-ui, sans-serif;
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
 
-  --color-cream: #FFF8EC;
-  --color-ink: #1D1B2E;
-  --color-coral: #D2401F;
-  --color-coral-hover: #BE3719;
-  --color-sun: #FFC93C;
-  --color-sun-hover: #F4BD2D;
-  --color-muted: #625D70;
-  --color-border-soft: #E3DDD0;
-  --color-border-dashed: #9A93A8;
-  --color-track: #E6DFD0;
-  --color-emerald-accent: #2E9C6A;
-  --color-emerald-tint: #DDF2E7;
-  --color-emerald-ink: #17603F;
-  --color-rose-tint: #FDE7E1;
-  --color-rose-ink: #9E2F18;
+  --color-cream: #7DF9FF;
+  --color-ink: #14007A;
+  --color-coral: #F0003C;
+  --color-coral-hover: #C70032;
+  --color-sun: #FFE600;
+  --color-sun-hover: #F5D400;
+  --color-muted: #5A4B9A;
+  --color-border-soft: #00D4FF;
+  --color-border-dashed: #7A55F5;
+  --color-track: #7DF9FF;
+  --color-emerald-accent: #00C853;
+  --color-emerald-tint: #8CFFBE;
+  --color-emerald-ink: #005C2E;
+  --color-rose-tint: #FFC2D1;
+  --color-rose-ink: #A80029;
 }
 
 @layer base {
@@ -26,8 +26,8 @@
   body,
   #root {
     min-height: 100dvh;
-    background-color: #FFF8EC;
-    color: #1D1B2E;
+    background-color: #FFFFFF;
+    color: #14007A;
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
   }
@@ -35,9 +35,9 @@
 
 .card-ink {
   background-color: #FFFFFF;
-  border: 2px solid #1D1B2E;
+  border: 2px solid #14007A;
   border-radius: 24px;
-  box-shadow: 4px 5px 0 #1D1B2E;
+  box-shadow: 4px 5px 0 #14007A;
 }
 
 /* Reacciones sobre el lienzo (SPEC 10). El envoltorio ocupa todo el alto para

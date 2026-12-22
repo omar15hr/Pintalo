@@ -120,7 +120,7 @@ export function TurnSummaryScreen({
             <svg width="34" height="34" viewBox="0 0 24 24" fill="none">
               <path
                 d="M5 13L9.5 17.5L19 7.5"
-                stroke="#17603F"
+                stroke="#005C2E"
                 strokeWidth="3"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -128,10 +128,10 @@ export function TurnSummaryScreen({
             </svg>
           ) : (
             <svg width="32" height="32" viewBox="0 0 24 24" fill="none">
-              <circle cx="12" cy="13" r="7.5" stroke="#1D1B2E" strokeWidth="2.4" />
+              <circle cx="12" cy="13" r="7.5" stroke="#14007A" strokeWidth="2.4" />
               <path
                 d="M12 9V13L14.8 14.8M9.5 3H14.5"
-                stroke="#1D1B2E"
+                stroke="#14007A"
                 strokeWidth="2.4"
                 strokeLinecap="round"
               />
@@ -194,7 +194,7 @@ export function TurnSummaryScreen({
       <footer className="mt-auto pt-6">
         <div className="flex items-center justify-between gap-3 rounded-[18px] bg-ink px-4 py-3.5 text-white">
           <div className="min-w-0">
-            <p className="text-[12px] font-semibold text-[#B7B2C6]">
+            <p className="text-[12px] font-semibold text-[#7DF9FF]">
               {isFinalTurn ? 'Fin de la partida' : 'Siguiente en dibujar'}
             </p>
             <p className="truncate font-display text-[18px] font-bold text-white">

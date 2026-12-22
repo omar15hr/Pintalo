@@ -214,11 +214,11 @@ export function GuesserScreen({
   };
 
   const hudPill =
-    'flex items-center gap-2 rounded-full border-2 border-ink bg-white shadow-[3px_4px_0_#1D1B2E]';
+    'flex items-center gap-2 rounded-full border-2 border-ink bg-white shadow-[3px_4px_0_#14007A]';
 
   return (
     <main
-      className="relative mx-auto flex h-dvh min-h-150 w-full max-w-107.5 flex-col bg-white bg-[radial-gradient(#E3DDD0_1px,transparent_1px)] [background-size:22px_22px]"
+      className="relative mx-auto flex h-dvh min-h-150 w-full max-w-107.5 flex-col bg-white bg-[radial-gradient(#00D4FF_1px,transparent_1px)] [background-size:22px_22px]"
     >
       <header className="z-10 flex items-center gap-2 px-3.5 pt-3.5">
         <div className={`${hudPill} p-1`}>
@@ -228,7 +228,7 @@ export function GuesserScreen({
         <div className={`${hudPill} min-w-0 py-1 pr-3.5 pl-1`}>
           <span
             aria-hidden="true"
-            className="flex h-7.5 w-7.5 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-[#F6B7A8] font-display text-[14px] font-bold"
+            className="flex h-7.5 w-7.5 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-[#FF7A5C] font-display text-[14px] font-bold"
           >
             {drawerName.trim().charAt(0).toUpperCase() || '?'}
           </span>
@@ -247,7 +247,7 @@ export function GuesserScreen({
       </header>
 
       <div
-        className="z-10 mx-auto mt-3 rounded-2xl bg-ink px-4 pt-1.5 pb-2.5 shadow-[3px_4px_0_#D2401F]"
+        className="z-10 mx-auto mt-3 rounded-2xl bg-ink px-4 pt-1.5 pb-2.5 shadow-[3px_4px_0_#F0003C]"
         aria-label={`Pista: palabra de ${letterCount} ${letterCount === 1 ? 'letra' : 'letras'}`}
         role="img"
       >
@@ -297,25 +297,25 @@ export function GuesserScreen({
             />
           ) : previewIllustration ? (
             <svg viewBox="0 0 340 320" className="h-full w-full" aria-hidden="true">
-              <circle cx="72" cy="70" r="22" fill="none" stroke="#FFC93C" strokeWidth="4.5" />
-              <path d="M46 276 Q170 268 294 278" stroke="#2E9C6A" strokeWidth="4.5" strokeLinecap="round" fill="none" />
-              <path d="M112 204 Q94 210 92 230" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" fill="none" />
-              <line x1="124" y1="218" x2="120" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
-              <line x1="147" y1="220" x2="145" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
-              <line x1="198" y1="219" x2="201" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
-              <line x1="218" y1="216" x2="224" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
-              <ellipse cx="168" cy="204" rx="58" ry="20" fill="white" stroke="#1D1B2E" strokeWidth="4.5" />
+              <circle cx="72" cy="70" r="22" fill="none" stroke="#FFE600" strokeWidth="4.5" />
+              <path d="M46 276 Q170 268 294 278" stroke="#00C853" strokeWidth="4.5" strokeLinecap="round" fill="none" />
+              <path d="M112 204 Q94 210 92 230" stroke="#14007A" strokeWidth="4.5" strokeLinecap="round" fill="none" />
+              <line x1="124" y1="218" x2="120" y2="272" stroke="#14007A" strokeWidth="4.5" strokeLinecap="round" />
+              <line x1="147" y1="220" x2="145" y2="272" stroke="#14007A" strokeWidth="4.5" strokeLinecap="round" />
+              <line x1="198" y1="219" x2="201" y2="272" stroke="#14007A" strokeWidth="4.5" strokeLinecap="round" />
+              <line x1="218" y1="216" x2="224" y2="272" stroke="#14007A" strokeWidth="4.5" strokeLinecap="round" />
+              <ellipse cx="168" cy="204" rx="58" ry="20" fill="white" stroke="#14007A" strokeWidth="4.5" />
               <path
                 d="M206 190 L242 86 Q240 78 250 74 Q274 70 284 84 Q286 100 264 99 L258 98 L224 194"
                 fill="white"
-                stroke="#1D1B2E"
+                stroke="#14007A"
                 strokeWidth="4.5"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
-              <line x1="246" y1="75" x2="242" y2="60" stroke="#1D1B2E" strokeWidth="4" strokeLinecap="round" />
-              <line x1="260" y1="72" x2="262" y2="57" stroke="#1D1B2E" strokeWidth="4" strokeLinecap="round" />
-              <circle cx="269" cy="83" r="3.2" fill="#1D1B2E" />
+              <line x1="246" y1="75" x2="242" y2="60" stroke="#14007A" strokeWidth="4" strokeLinecap="round" />
+              <line x1="260" y1="72" x2="262" y2="57" stroke="#14007A" strokeWidth="4" strokeLinecap="round" />
+              <circle cx="269" cy="83" r="3.2" fill="#14007A" />
               <circle cx="145" cy="203" r="9" fill="#F2BE5C" stroke="#C9862B" strokeWidth="3.2" />
               <circle cx="178" cy="199" r="6.8" fill="#F2BE5C" stroke="#C9862B" strokeWidth="3.2" />
               <circle cx="201" cy="210" r="6.2" fill="#F2BE5C" stroke="#C9862B" strokeWidth="3.2" />
@@ -394,7 +394,7 @@ export function GuesserScreen({
           <button
             type="submit"
             disabled={locked || !guessInput.trim()}
-            className="h-12 shrink-0 rounded-full border-2 border-ink bg-coral px-4.5 text-[16px] font-bold text-white shadow-[2px_3px_0_#1D1B2E] transition hover:bg-coral-hover focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-coral active:translate-y-px disabled:opacity-50"
+            className="h-12 shrink-0 rounded-full border-2 border-ink bg-coral px-4.5 text-[16px] font-bold text-white shadow-[2px_3px_0_#14007A] transition hover:bg-coral-hover focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-coral active:translate-y-px disabled:opacity-50"
           >
             Enviar
           </button>

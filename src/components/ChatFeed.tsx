@@ -58,7 +58,7 @@ export function ChatFeed({ items, emptyText, className = '', compact = false }: 
             return (
               <div
                 key={item.id}
-                className={`shrink-0 rounded-xl border-[1.5px] border-[#C9862B] bg-[#FFF3CC] px-3 py-2 ${textSize} font-bold break-words text-ink`}
+                className={`shrink-0 rounded-xl border-[1.5px] border-[#FF9500] bg-[#FFF27A] px-3 py-2 ${textSize} font-bold break-words text-ink`}
               >
                 Se acabó el tiempo · era {item.text.toUpperCase()}
               </div>

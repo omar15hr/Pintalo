@@ -28,8 +28,8 @@ export function CountdownRing({
           cx={size / 2}
           cy={size / 2}
           r={radius}
-          fill="#FFF8EC"
-          stroke="#E6DFD0"
+          fill="#FFFFFF"
+          stroke="#7DF9FF"
           strokeWidth={strokeWidth}
         />
         <circle
@@ -37,7 +37,7 @@ export function CountdownRing({
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke="#D2401F"
+          stroke="#F0003C"
           strokeWidth={strokeWidth}
           strokeLinecap="round"
           strokeDasharray={circumference}

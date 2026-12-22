@@ -95,13 +95,13 @@ export function WaitingForWordScreen({
                   height="11"
                   rx="2"
                   fill="white"
-                  stroke="#1D1B2E"
+                  stroke="#14007A"
                   strokeWidth="3.2"
                 />
                 <path
                   d="M7 15.5L1.5 21L7 26.5V15.5Z"
                   fill="white"
-                  stroke="#1D1B2E"
+                  stroke="#14007A"
                   strokeWidth="3.2"
                   strokeLinejoin="round"
                 />
@@ -110,8 +110,8 @@ export function WaitingForWordScreen({
                   y="15.5"
                   width="5"
                   height="11"
-                  fill="#D2401F"
-                  stroke="#1D1B2E"
+                  fill="#F0003C"
+                  stroke="#14007A"
                   strokeWidth="3"
                 />
               </g>
@@ -141,7 +141,7 @@ export function WaitingForWordScreen({
 
         <div className="mt-4">
           <p className="mb-2.5 text-[13px] font-bold text-muted">Jugadores en la sala</p>
-          <ul className="divide-y divide-[#ECE6DA]">
+          <ul className="divide-y divide-[#00D4FF]">
             {players.map((row) => {
               const isCurrent = row.player.id === currentPlayerId;
               return (

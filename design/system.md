@@ -6,21 +6,21 @@ Source: `src/index.css` (Tailwind v4 `@theme` + base layer + `.card-ink`). Only 
 
 | Token | Value | Usage | Source |
 | --- | --- | --- | --- |
-| `--color-cream` | `#FFF8EC` | App background | `src/index.css` |
-| `--color-ink` | `#1D1B2E` | Text, borders, hard shadows | `src/index.css` |
-| `--color-coral` | `#D2401F` | Primary action | `src/index.css` |
-| `--color-coral-hover` | `#BE3719` | Primary action hover | `src/index.css` |
-| `--color-sun` | `#FFC93C` | Secondary action, highlights | `src/index.css` |
-| `--color-sun-hover` | `#F4BD2D` | Secondary hover | `src/index.css` |
-| `--color-muted` | `#625D70` | Secondary text | `src/index.css` |
-| `--color-border-soft` | `#E3DDD0` | Soft dividers | `src/index.css` |
-| `--color-border-dashed` | `#9A93A8` | Dashed placeholders | `src/index.css` |
-| `--color-track` | `#E6DFD0` | Progress tracks | `src/index.css` |
-| `--color-emerald-accent` | `#2E9C6A` | Success accent | `src/index.css` |
-| `--color-emerald-tint` | `#DDF2E7` | Success background | `src/index.css` |
-| `--color-emerald-ink` | `#17603F` | Success text | `src/index.css` |
-| `--color-rose-tint` | `#FDE7E1` | Error/close background | `src/index.css` |
-| `--color-rose-ink` | `#9E2F18` | Error/close text | `src/index.css` |
+| `--color-cream` | `#7DF9FF` | Accent panels (page background is `#FFFFFF`) | `src/index.css` |
+| `--color-ink` | `#14007A` | Text, borders, hard shadows | `src/index.css` |
+| `--color-coral` | `#F0003C` | Primary action | `src/index.css` |
+| `--color-coral-hover` | `#C70032` | Primary action hover | `src/index.css` |
+| `--color-sun` | `#FFE600` | Secondary action, highlights | `src/index.css` |
+| `--color-sun-hover` | `#F5D400` | Secondary hover | `src/index.css` |
+| `--color-muted` | `#5A4B9A` | Secondary text | `src/index.css` |
+| `--color-border-soft` | `#00D4FF` | Soft dividers | `src/index.css` |
+| `--color-border-dashed` | `#7A55F5` | Dashed placeholders | `src/index.css` |
+| `--color-track` | `#7DF9FF` | Progress tracks | `src/index.css` |
+| `--color-emerald-accent` | `#00C853` | Success accent | `src/index.css` |
+| `--color-emerald-tint` | `#8CFFBE` | Success background | `src/index.css` |
+| `--color-emerald-ink` | `#005C2E` | Success text | `src/index.css` |
+| `--color-rose-tint` | `#FFC2D1` | Error/close background | `src/index.css` |
+| `--color-rose-ink` | `#A80029` | Error/close text | `src/index.css` |
 
 Avatar and drawing palettes (`src/lib/constants.ts`) are game content, not UI tokens.
 
@@ -47,7 +47,7 @@ No spacing tokens declared; Tailwind defaults apply.
 
 | Token | Value | Source |
 | --- | --- | --- |
-| `.card-ink` shadow | `4px 5px 0 #1D1B2E` | `src/index.css` |
+| `.card-ink` shadow | `4px 5px 0 #14007A` | `src/index.css` |
 
 ## Motion
 
@@ -55,4 +55,4 @@ No motion tokens declared.
 
 ## Components
 
-- `.card-ink`: white surface, `2px solid #1D1B2E` border, `24px` radius, hard offset shadow `4px 5px 0 #1D1B2E`. The signature "sticker" look of the brand.
+- `.card-ink`: white surface, `2px solid #14007A` border, `24px` radius, hard offset shadow `4px 5px 0 #14007A`. The signature "sticker" look of the brand.

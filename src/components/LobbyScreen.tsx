@@ -113,12 +113,12 @@ export function LobbyScreen({
           type="button"
           onClick={() => void onLeaveRoom()}
           aria-label="Salir de la sala"
-          className="flex h-11 w-11 items-center justify-center rounded-[14px] border-2 border-ink bg-white text-ink transition hover:bg-[#FFFDF8] active:translate-y-px"
+          className="flex h-11 w-11 items-center justify-center rounded-[14px] border-2 border-ink bg-white text-ink transition hover:bg-cream active:translate-y-px"
         >
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
             <path
               d="M12.5 5L7.5 10L12.5 15"
-              stroke="#1D1B2E"
+              stroke="#14007A"
               strokeWidth="2.4"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -132,7 +132,7 @@ export function LobbyScreen({
       </header>
 
       <section className="rounded-3xl bg-ink p-5 text-white">
-        <p className="text-[12px] font-bold tracking-[0.11em] text-[#B7B2C6] uppercase">
+        <p className="text-[12px] font-bold tracking-[0.11em] text-[#7DF9FF] uppercase">
           Código de sala
         </p>
 
@@ -156,12 +156,12 @@ export function LobbyScreen({
           className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-[14px] bg-sun px-4 font-display text-[16px] font-bold text-ink transition hover:bg-sun-hover active:translate-y-px"
         >
           <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            <circle cx="15" cy="4.5" r="2.2" stroke="#1D1B2E" strokeWidth="2" />
-            <circle cx="5" cy="10" r="2.2" stroke="#1D1B2E" strokeWidth="2" />
-            <circle cx="15" cy="15.5" r="2.2" stroke="#1D1B2E" strokeWidth="2" />
+            <circle cx="15" cy="4.5" r="2.2" stroke="#14007A" strokeWidth="2" />
+            <circle cx="5" cy="10" r="2.2" stroke="#14007A" strokeWidth="2" />
+            <circle cx="15" cy="15.5" r="2.2" stroke="#14007A" strokeWidth="2" />
             <path
               d="M7 9L13 5.5M7 11L13 14.5"
-              stroke="#1D1B2E"
+              stroke="#14007A"
               strokeWidth="2"
               strokeLinecap="round"
             />

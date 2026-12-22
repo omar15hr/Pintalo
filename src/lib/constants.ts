@@ -15,7 +15,7 @@ export const REJOIN_TIMEOUT_MS = 4000;
 export const TURN_DURATION_OPTIONS = [60, 75, 90] as const;
 export const DEFAULT_TURN_DURATION = 75;
 export const DEFAULT_TOTAL_ROUNDS = 3;
-export const CHOOSE_WORD_SECONDS = 15;
+export const CHOOSE_WORD_SECONDS = 20;
 export const TURN_SUMMARY_SECONDS = 4;
 /** Pausa con el lienzo congelado tras un acierto o al acabarse el tiempo. */
 export const GUESS_REVEAL_MS = 2500;
@@ -32,22 +32,22 @@ export const REACTION_COOLDOWN_MS = 1000;
 export const MAX_VISIBLE_REACTIONS = 12;
 
 export const AVATAR_COLORS = [
-  '#FFC93C',
-  '#A9DDD3',
-  '#F6B7A8',
-  '#C9C1F0',
-  '#BFE3A0',
-  '#F9D59B',
-  '#B6D6F6',
-  '#F4B8D1',
+  '#FFE600',
+  '#00E5D0',
+  '#FF7A5C',
+  '#A98BFF',
+  '#8CF03C',
+  '#FFA826',
+  '#4DB8FF',
+  '#FF6EC7',
 ] as const;
 
 export const DRAWING_COLORS = [
   { id: 'ink', hex: '#1D1B2E', label: 'Negro' },
-  { id: 'coral', hex: '#D2401F', label: 'Rojo' },
-  { id: 'sun', hex: '#FFC93C', label: 'Amarillo' },
-  { id: 'green', hex: '#2E9C6A', label: 'Verde' },
-  { id: 'blue', hex: '#2F6FD1', label: 'Azul' },
+  { id: 'coral', hex: '#F0003C', label: 'Rojo' },
+  { id: 'sun', hex: '#FFD500', label: 'Amarillo' },
+  { id: 'green', hex: '#00C853', label: 'Verde' },
+  { id: 'blue', hex: '#0066FF', label: 'Azul' },
   { id: 'ochre', hex: '#C9862B', label: 'Marrón' },
 ] as const;
 

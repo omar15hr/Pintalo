@@ -105,8 +105,8 @@ export function ResultsScreen({
                 >
                   <path
                     d="M3 20L5.5 6L12 13L17 4L22 13L28.5 6L31 20H3Z"
-                    fill="#FFC93C"
-                    stroke="#1D1B2E"
+                    fill="#FFE600"
+                    stroke="#14007A"
                     strokeWidth="2.4"
                     strokeLinejoin="round"
                   />
@@ -157,7 +157,7 @@ export function ResultsScreen({
         </div>
 
         {rest.length > 0 ? (
-          <ul className="divide-y divide-[#ECE6DA] overflow-hidden rounded-b-[20px] border-2 border-ink bg-white">
+          <ul className="divide-y divide-[#00D4FF] overflow-hidden rounded-b-[20px] border-2 border-ink bg-white">
             {rest.map((player, idx) => (
               <li
                 key={player.id}
@@ -227,7 +227,7 @@ export function ResultsScreen({
         <button
           type="button"
           onClick={() => void onLeaveRoom()}
-          className="h-14 w-full rounded-2xl border-2 border-ink bg-white px-4 font-display text-[17.5px] font-bold text-ink transition hover:bg-[#FFFDF8] active:translate-y-px"
+          className="h-14 w-full rounded-2xl border-2 border-ink bg-white px-4 font-display text-[17.5px] font-bold text-ink transition hover:bg-cream active:translate-y-px"
         >
           Salir de la sala
         </button>

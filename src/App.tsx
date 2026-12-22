@@ -127,7 +127,7 @@ function PreviewRouter({ screen }: { screen: string }) {
         round={2}
         totalRounds={3}
         initialSeconds={12}
-        totalChooseSeconds={15}
+        totalChooseSeconds={20}
         initialWord="jirafa"
         onSubmitWord={() => setStep('4')}
       />
