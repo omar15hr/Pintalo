@@ -1,14 +1,34 @@
 import { useEffect, useRef } from 'react';
+import adivinarImg from '../assets/help/adivinar.webp';
+import compartirImg from '../assets/help/compartir.webp';
+import dibujarImg from '../assets/help/dibujar.webp';
+import empezarImg from '../assets/help/empezar.webp';
+import palabraImg from '../assets/help/palabra.webp';
+import puntosImg from '../assets/help/puntos.webp';
+import unirseImg from '../assets/help/unirse.webp';
 
 interface HowToPlaySheetProps {
   open: boolean;
   onClose: () => void;
 }
 
+/** Captura real de la app, recortada a 390 px de ancho (la imagen va a 2x). */
+interface HelpShot {
+  src: string;
+  height: number;
+  alt: string;
+  caption: string;
+  /** Ocupa media fila, junto a la captura siguiente. */
+  half?: boolean;
+}
+
 interface HelpSection {
   title: string;
   paragraphs: string[];
+  shots?: HelpShot[];
 }
+
+const SHOT_WIDTH = 390;
 
 const SECTIONS: HelpSection[] = [
   {
@@ -23,8 +43,22 @@ const SECTIONS: HelpSection[] = [
       'Escribe tu nombre y pulsa "Crear sala nueva".',
       'Comparte el código de 4 letras o el enlace con tu grupo.',
       'En el lobby eliges la duración del turno.',
-      'Pulsa "Iniciar partida" cuando haya al menos 3 jugadores.',
+      'Pulsa "Empezar partida" cuando haya al menos 3 jugadores.',
       'Si sales, otro jugador pasa a ser anfitrión.',
+    ],
+    shots: [
+      {
+        src: compartirImg,
+        height: 194,
+        alt: 'Sala de espera con el código KPLM y los botones Copiar y Compartir enlace',
+        caption: 'Comparte el código o el enlace',
+      },
+      {
+        src: empezarImg,
+        height: 210,
+        alt: 'Selector de tiempo por turno y botón Empezar partida',
+        caption: 'Elige el tiempo y empieza',
+      },
     ],
   },
   {
@@ -33,6 +67,14 @@ const SECTIONS: HelpSection[] = [
       'Escribe tu nombre y el código de 4 letras, o abre el enlace que te pasaron.',
       'Espera en el lobby a que el anfitrión inicie la partida.',
       'No se puede entrar si la sala está llena (12 jugadores) o si la partida ya empezó, salvo que ya estuvieras jugando en ella.',
+    ],
+    shots: [
+      {
+        src: unirseImg,
+        height: 390,
+        alt: 'Formulario para unirse con el nombre, el código de 4 letras y el botón Entrar a la sala',
+        caption: 'Pon tu nombre y el código',
+      },
     ],
   },
   {
@@ -44,6 +86,28 @@ const SECTIONS: HelpSection[] = [
       'Si nadie acierta, el turno termina al acabarse el tiempo.',
       'Todos dibujan una vez por ronda y la partida tiene varias rondas.',
     ],
+    shots: [
+      {
+        src: palabraImg,
+        height: 330,
+        alt: 'Campo para escribir la palabra secreta y vista previa de las rayas que verán los demás',
+        caption: 'Si te toca dibujar, escribe tu palabra',
+      },
+      {
+        src: dibujarImg,
+        height: 650,
+        alt: 'Lienzo con una jirafa dibujada, los colores, los grosores y la goma',
+        caption: 'Dibújala antes de que acabe el tiempo',
+        half: true,
+      },
+      {
+        src: adivinarImg,
+        height: 650,
+        alt: 'Dibujo de otro jugador con una letra de pista y el campo para escribir la respuesta',
+        caption: 'Si no dibujas, escribe tu respuesta',
+        half: true,
+      },
+    ],
   },
   {
     title: 'Puntos',
@@ -52,6 +116,14 @@ const SECTIONS: HelpSection[] = [
       'El dibujante también suma si adivinan su dibujo.',
       'Si te quedas muy cerca de la palabra, también sumas algunos puntos.',
       'Gana quien tenga más puntos al final.',
+    ],
+    shots: [
+      {
+        src: puntosImg,
+        height: 412,
+        alt: 'Podio final con los puntos de cada jugador',
+        caption: 'El podio al final de la partida',
+      },
     ],
   },
 ];
@@ -131,6 +203,24 @@ export function HowToPlaySheet({ open, onClose }: HowToPlaySheetProps) {
                   </p>
                 ))}
               </div>
+              {section.shots && (
+                <div className="mt-3 grid grid-cols-2 gap-3">
+                  {section.shots.map((shot) => (
+                    <figure key={shot.src} className={shot.half ? '' : 'col-span-2'}>
+                      <img
+                        src={shot.src}
+                        alt={shot.alt}
+                        width={SHOT_WIDTH}
+                        height={shot.height}
+                        className="h-auto w-full rounded-2xl border-2 border-ink"
+                      />
+                      <figcaption className="mt-1.5 text-center text-[13px] font-semibold leading-snug text-ink">
+                        {shot.caption}
+                      </figcaption>
+                    </figure>
+                  ))}
+                </div>
+              )}
             </section>
           ))}
         </div>
