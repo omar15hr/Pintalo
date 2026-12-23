@@ -9,7 +9,13 @@ interface TurnAnnouncementProps {
 }
 
 const CONFETTI_COUNT = 18;
-const CONFETTI_COLORS = ['#FFE600', '#F0003C', '#00C853', '#0066FF', '#FF6EC7'];
+const CONFETTI_COLORS = [
+  'var(--color-sun)',
+  'var(--color-pink)',
+  'var(--color-sky)',
+  'var(--color-tangerine)',
+  'var(--color-grape)',
+];
 
 /** Papelitos repartidos en círculo. Distancias en cqw: relativas al lienzo. */
 const CONFETTI_STYLES = Array.from({ length: CONFETTI_COUNT }, (_, i) => {
@@ -40,20 +46,20 @@ export function TurnAnnouncement({ announcement }: TurnAnnouncementProps) {
   return (
     <div
       role="status"
-      className="announcement-backdrop pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden bg-white/70 [container-type:size]"
+      className="announcement-backdrop pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden bg-paper/70 [container-type:size]"
     >
       {guessed &&
         CONFETTI_STYLES.map((style, i) => (
           <span key={i} aria-hidden="true" className="announcement-confetti" style={style} />
         ))}
       <div
-        className={`announcement-card relative max-w-[84cqw] rounded-[5cqw] border-2 border-ink px-[5cqw] py-[4cqw] text-center font-display shadow-[4px_5px_0_#14007A] [overflow-wrap:anywhere] ${
-          guessed ? 'bg-emerald-tint text-emerald-ink' : 'bg-sun text-ink'
+        className={`announcement-card relative max-w-[84cqw] rounded-[5cqw] border-2 border-ink px-[5cqw] py-[4cqw] text-center font-display text-ink shadow-[4px_5px_0_var(--color-ink)] [overflow-wrap:anywhere] ${
+          guessed ? 'bg-mint' : 'bg-sun'
         }`}
       >
         <p className="text-[7cqw] leading-tight font-semibold">{title}</p>
         {announcement.word && (
-          <p className="mt-[1cqw] text-[10cqw] leading-tight font-bold text-ink">
+          <p className="mt-[1cqw] text-[10cqw] leading-tight font-bold">
             {announcement.word.toLocaleUpperCase('es')}
           </p>
         )}

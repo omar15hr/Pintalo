@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import { useScreenPaint } from '../hooks/useScreenPaint';
 import { TURN_SUMMARY_SECONDS, getAvatarColor } from '../lib/constants';
 import type { TurnEndReason } from '../types/room';
+import { TimeBar } from './TimeBar';
 
 export interface TurnEarnedItem {
   playerId: string;
@@ -44,6 +46,8 @@ export function TurnSummaryScreen({
   isFinalTurn,
   summarySeconds = TURN_SUMMARY_SECONDS,
 }: TurnSummaryScreenProps) {
+  useScreenPaint(reason === 'word_guessed' ? 'mint' : 'sun');
+
   const [secondsLeft, setSecondsLeft] = useState(summarySeconds);
 
   useEffect(() => {
@@ -57,11 +61,6 @@ export function TurnSummaryScreen({
     }, 1000);
     return () => window.clearInterval(timer);
   }, [secondsLeft]);
-
-  const progressPercent = Math.max(
-    0,
-    Math.min(100, (secondsLeft / Math.max(1, summarySeconds)) * 100),
-  );
 
   const headline =
     reason === 'word_guessed'
@@ -81,18 +80,11 @@ export function TurnSummaryScreen({
           ? 'No alcanzó a escribir su palabra a tiempo.'
           : 'Pasando automáticamente al siguiente jugador.';
 
-  const badgeBg =
-    reason === 'word_guessed'
-      ? 'bg-emerald-tint'
-      : reason === 'time_up'
-        ? 'bg-sun'
-        : 'bg-rose-tint';
-
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-97.5 flex-col px-5 py-5">
       <header>
         <div className="flex items-center justify-between gap-3">
-          <span className="text-[14.5px] font-bold text-muted">
+          <span className="text-[14.5px] font-bold text-ink">
             Ronda {round} de {totalRounds}
           </span>
 
@@ -103,24 +95,21 @@ export function TurnSummaryScreen({
           </div>
         </div>
 
-        <div className="mt-3.5 h-1.75 w-full overflow-hidden rounded-full bg-track">
-          <div
-            className="h-full rounded-full bg-coral transition-[width] duration-300"
-            style={{ width: `${progressPercent}%` }}
-          />
+        <div className="mt-3.5">
+          <TimeBar progress={secondsLeft / Math.max(1, summarySeconds)} calm />
         </div>
       </header>
 
       <section className="mt-7 text-center">
         <div
-          className={`mx-auto flex h-18.5 w-18.5 items-center justify-center rounded-full border-2 border-ink ${badgeBg}`}
+          className="mx-auto flex h-18.5 w-18.5 items-center justify-center rounded-full border-2 border-ink bg-paper shadow-[3px_4px_0_var(--color-ink)]"
           aria-hidden="true"
         >
           {reason === 'word_guessed' ? (
             <svg width="34" height="34" viewBox="0 0 24 24" fill="none">
               <path
                 d="M5 13L9.5 17.5L19 7.5"
-                stroke="#005C2E"
+                className="stroke-mint-ink"
                 strokeWidth="3"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -128,10 +117,10 @@ export function TurnSummaryScreen({
             </svg>
           ) : (
             <svg width="32" height="32" viewBox="0 0 24 24" fill="none">
-              <circle cx="12" cy="13" r="7.5" stroke="#14007A" strokeWidth="2.4" />
+              <circle cx="12" cy="13" r="7.5" stroke="currentColor" strokeWidth="2.4" />
               <path
                 d="M12 9V13L14.8 14.8M9.5 3H14.5"
-                stroke="#14007A"
+                stroke="currentColor"
                 strokeWidth="2.4"
                 strokeLinecap="round"
               />
@@ -139,10 +128,10 @@ export function TurnSummaryScreen({
           )}
         </div>
 
-        <h1 className="mt-4 font-display text-[30px] leading-tight font-bold text-ink">
+        <h1 className="text-sticker mt-4 font-display text-[33px] leading-tight font-bold tracking-[0.01em] [overflow-wrap:anywhere]">
           {headline}
         </h1>
-        <p className="mt-1.5 text-[15px] text-muted">{subtitle}</p>
+        <p className="mt-2 text-[15px] font-medium text-ink">{subtitle}</p>
       </section>
 
       {secretWord && (
@@ -155,7 +144,7 @@ export function TurnSummaryScreen({
       )}
 
       <section
-        className="mt-5 rounded-[20px] border-[1.5px] border-border-soft bg-white p-4"
+        className="mt-5 rounded-[20px] border-2 border-ink bg-paper p-4"
         aria-label="Puntos del turno"
       >
         <p className="mb-3 text-[13.5px] font-bold text-muted">Puntos de este turno</p>
@@ -166,7 +155,7 @@ export function TurnSummaryScreen({
               <li key={`${item.playerId}-${item.role}`} className="flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2.5">
                   <span
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-display text-[13px] font-bold text-ink uppercase"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-ink font-display text-[13px] font-bold text-ink uppercase"
                     style={{ backgroundColor: getAvatarColor(item.colorIndex) }}
                   >
                     {item.playerName.charAt(0)}
@@ -180,7 +169,11 @@ export function TurnSummaryScreen({
                     </p>
                   </div>
                 </div>
-                <span className="shrink-0 rounded-full bg-emerald-tint px-2.5 py-1 text-[13px] font-bold text-emerald-ink">
+                <span
+                  className={`shrink-0 rounded-full border-2 border-ink px-2.5 py-0.5 text-[13px] font-bold text-ink ${
+                    item.role === 'near_miss' ? 'bg-tangerine' : 'bg-mint'
+                  }`}
+                >
                   +{item.points}
                 </span>
               </li>
@@ -194,7 +187,7 @@ export function TurnSummaryScreen({
       <footer className="mt-auto pt-6">
         <div className="flex items-center justify-between gap-3 rounded-[18px] bg-ink px-4 py-3.5 text-white">
           <div className="min-w-0">
-            <p className="text-[12px] font-semibold text-[#7DF9FF]">
+            <p className="text-[12px] font-semibold text-sun">
               {isFinalTurn ? 'Fin de la partida' : 'Siguiente en dibujar'}
             </p>
             <p className="truncate font-display text-[18px] font-bold text-white">

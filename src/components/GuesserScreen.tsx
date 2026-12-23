@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useScreenPaint } from '../hooks/useScreenPaint';
+import { getAvatarColor } from '../lib/constants';
 import { createId } from '../lib/id';
 import { isCloseGuess, isCorrectGuess } from '../lib/text';
 import type { DrawStroke, ReactionEmoji } from '../types/room';
@@ -20,6 +22,7 @@ export interface GuessItem {
 
 interface GuesserScreenProps {
   drawerName: string;
+  drawerColorIndex: number;
   round: number;
   totalRounds: number;
   secretWord: string;
@@ -49,6 +52,7 @@ const GUESS_MAX_LENGTH = 40;
 
 export function GuesserScreen({
   drawerName,
+  drawerColorIndex,
   round,
   totalRounds,
   secretWord,
@@ -69,6 +73,8 @@ export function GuesserScreen({
   announcement = null,
   onReact,
 }: GuesserScreenProps) {
+  useScreenPaint('grape');
+
   const [internalSecondsLeft, setInternalSecondsLeft] = useState(initialSeconds ?? totalSeconds);
   const secondsLeft = controlledSecondsLeft ?? internalSecondsLeft;
   const [guessInput, setGuessInput] = useState('');
@@ -214,12 +220,10 @@ export function GuesserScreen({
   };
 
   const hudPill =
-    'flex items-center gap-2 rounded-full border-2 border-ink bg-white shadow-[3px_4px_0_#14007A]';
+    'flex items-center gap-2 rounded-full border-2 border-ink bg-paper shadow-[3px_4px_0_var(--color-ink)]';
 
   return (
-    <main
-      className="relative mx-auto flex h-dvh min-h-150 w-full max-w-107.5 flex-col bg-white bg-[radial-gradient(#00D4FF_1px,transparent_1px)] [background-size:22px_22px]"
-    >
+    <main className="relative mx-auto flex h-dvh min-h-150 w-full max-w-107.5 flex-col">
       <header className="z-10 flex items-center gap-2 px-3.5 pt-3.5">
         <div className={`${hudPill} p-1`}>
           <CountdownRing secondsLeft={secondsLeft} totalSeconds={totalSeconds} size={38} />
@@ -228,14 +232,15 @@ export function GuesserScreen({
         <div className={`${hudPill} min-w-0 py-1 pr-3.5 pl-1`}>
           <span
             aria-hidden="true"
-            className="flex h-7.5 w-7.5 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-[#FF7A5C] font-display text-[14px] font-bold"
+            className="flex h-7.5 w-7.5 shrink-0 items-center justify-center rounded-full border-2 border-ink font-display text-[14px] font-bold"
+            style={{ backgroundColor: getAvatarColor(drawerColorIndex) }}
           >
             {drawerName.trim().charAt(0).toUpperCase() || '?'}
           </span>
           <span className="min-w-0">
             <span className="block truncate text-[14px] leading-tight font-bold">{drawerName}</span>
             <span className="flex items-center gap-1 text-[11px] leading-tight font-medium text-muted">
-              <span className="h-1.5 w-1.5 rounded-full bg-coral motion-safe:animate-pulse" />
+              <span className="h-1.5 w-1.5 rounded-full bg-tomato motion-safe:animate-pulse" />
               dibujando
             </span>
           </span>
@@ -247,7 +252,7 @@ export function GuesserScreen({
       </header>
 
       <div
-        className="z-10 mx-auto mt-3 rounded-2xl bg-ink px-4 pt-1.5 pb-2.5 shadow-[3px_4px_0_#F0003C]"
+        className="z-10 mx-auto mt-3 rounded-2xl bg-ink px-4 pt-1.5 pb-2.5 shadow-[3px_4px_0_var(--color-pink)]"
         aria-label={`Pista: palabra de ${letterCount} ${letterCount === 1 ? 'letra' : 'letras'}`}
         role="img"
       >
@@ -274,11 +279,11 @@ export function GuesserScreen({
 
       {/* The board keeps the drawer's 1.06:1 ratio (strokes are normalized to it)
           and takes the largest size that fits the free space. */}
-      <div className="flex min-h-0 flex-1 items-center justify-center px-2 py-2 [container-type:size]">
+      <div className="flex min-h-0 flex-1 items-center justify-center px-2 pt-3 pb-4 [container-type:size]">
         <section
           ref={containerRef}
           aria-label={`Dibujo de ${drawerName} en vivo`}
-          className="relative aspect-[1.06/1] w-[min(100cqw,calc(100cqh*1.06))] overflow-hidden bg-white"
+          className="relative aspect-[1.06/1] w-[min(100cqw,calc(100cqh*1.06))] overflow-hidden rounded-[20px] bg-paper shadow-[0_0_0_2px_var(--color-ink),4px_5px_0_2px_var(--color-ink)]"
         >
           {liveStrokes !== undefined ? (
             <>
@@ -297,29 +302,29 @@ export function GuesserScreen({
             />
           ) : previewIllustration ? (
             <svg viewBox="0 0 340 320" className="h-full w-full" aria-hidden="true">
-              <circle cx="72" cy="70" r="22" fill="none" stroke="#FFE600" strokeWidth="4.5" />
-              <path d="M46 276 Q170 268 294 278" stroke="#00C853" strokeWidth="4.5" strokeLinecap="round" fill="none" />
-              <path d="M112 204 Q94 210 92 230" stroke="#14007A" strokeWidth="4.5" strokeLinecap="round" fill="none" />
-              <line x1="124" y1="218" x2="120" y2="272" stroke="#14007A" strokeWidth="4.5" strokeLinecap="round" />
-              <line x1="147" y1="220" x2="145" y2="272" stroke="#14007A" strokeWidth="4.5" strokeLinecap="round" />
-              <line x1="198" y1="219" x2="201" y2="272" stroke="#14007A" strokeWidth="4.5" strokeLinecap="round" />
-              <line x1="218" y1="216" x2="224" y2="272" stroke="#14007A" strokeWidth="4.5" strokeLinecap="round" />
-              <ellipse cx="168" cy="204" rx="58" ry="20" fill="white" stroke="#14007A" strokeWidth="4.5" />
+              <circle cx="72" cy="70" r="22" fill="none" stroke="#FFC400" strokeWidth="4.5" />
+              <path d="M46 276 Q170 268 294 278" stroke="#12B552" strokeWidth="4.5" strokeLinecap="round" fill="none" />
+              <path d="M112 204 Q94 210 92 230" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" fill="none" />
+              <line x1="124" y1="218" x2="120" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
+              <line x1="147" y1="220" x2="145" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
+              <line x1="198" y1="219" x2="201" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
+              <line x1="218" y1="216" x2="224" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
+              <ellipse cx="168" cy="204" rx="58" ry="20" fill="white" stroke="#1D1B2E" strokeWidth="4.5" />
               <path
                 d="M206 190 L242 86 Q240 78 250 74 Q274 70 284 84 Q286 100 264 99 L258 98 L224 194"
                 fill="white"
-                stroke="#14007A"
+                stroke="#1D1B2E"
                 strokeWidth="4.5"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
-              <line x1="246" y1="75" x2="242" y2="60" stroke="#14007A" strokeWidth="4" strokeLinecap="round" />
-              <line x1="260" y1="72" x2="262" y2="57" stroke="#14007A" strokeWidth="4" strokeLinecap="round" />
-              <circle cx="269" cy="83" r="3.2" fill="#14007A" />
-              <circle cx="145" cy="203" r="9" fill="#F2BE5C" stroke="#C9862B" strokeWidth="3.2" />
-              <circle cx="178" cy="199" r="6.8" fill="#F2BE5C" stroke="#C9862B" strokeWidth="3.2" />
-              <circle cx="201" cy="210" r="6.2" fill="#F2BE5C" stroke="#C9862B" strokeWidth="3.2" />
-              <circle cx="235" cy="140" r="5.8" fill="#F2BE5C" stroke="#C9862B" strokeWidth="3.2" />
+              <line x1="246" y1="75" x2="242" y2="60" stroke="#1D1B2E" strokeWidth="4" strokeLinecap="round" />
+              <line x1="260" y1="72" x2="262" y2="57" stroke="#1D1B2E" strokeWidth="4" strokeLinecap="round" />
+              <circle cx="269" cy="83" r="3.2" fill="#1D1B2E" />
+              <circle cx="145" cy="203" r="9" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
+              <circle cx="178" cy="199" r="6.8" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
+              <circle cx="201" cy="210" r="6.2" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
+              <circle cx="235" cy="140" r="5.8" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
             </svg>
           ) : (
             <div className="flex h-full w-full items-center justify-center px-6 text-center text-[14px] font-medium text-muted">
@@ -347,9 +352,9 @@ export function GuesserScreen({
           aria-expanded={historyOpen}
           aria-controls="guess-history"
           onClick={() => setHistoryOpen((open) => !open)}
-          className="block w-full rounded-xl pt-1 pb-2 text-[12px] font-semibold text-muted focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-coral"
+          className="block w-full rounded-xl pt-1 pb-2 text-[12px] font-semibold text-muted focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
-          <span aria-hidden="true" className="mx-auto mb-1.5 block h-1.25 w-10 rounded-full bg-track" />
+          <span aria-hidden="true" className="mx-auto mb-1.5 block h-1.25 w-10 rounded-full bg-ink/20" />
           {historyOpen
             ? 'Ocultar intentos'
             : guesses.length > 2
@@ -389,12 +394,12 @@ export function GuesserScreen({
                 : 'Escribe tu respuesta…'
             }
             onChange={(e) => setGuessInput(e.target.value)}
-            className="h-12 min-w-0 flex-1 rounded-full border-2 border-ink bg-cream px-4 text-[16px] font-medium text-ink placeholder:text-muted focus:outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-sun disabled:opacity-60"
+            className="h-12 min-w-0 flex-1 rounded-full border-2 border-ink bg-paint-soft px-4 text-[16px] font-medium text-ink placeholder:text-muted focus:outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-paint disabled:border-disabled-ink disabled:bg-disabled disabled:placeholder:text-disabled-ink"
           />
           <button
             type="submit"
             disabled={locked || !guessInput.trim()}
-            className="h-12 shrink-0 rounded-full border-2 border-ink bg-coral px-4.5 text-[16px] font-bold text-white shadow-[2px_3px_0_#14007A] transition hover:bg-coral-hover focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-coral active:translate-y-px disabled:opacity-50"
+            className="btn-ink h-12 shrink-0 rounded-full bg-sun px-4.5 text-[16px] font-bold text-ink hover:bg-sun-hover"
           >
             Enviar
           </button>
@@ -405,7 +410,7 @@ export function GuesserScreen({
             <button
               type="button"
               onClick={onFinishGame}
-              className="text-[13px] font-bold text-coral underline underline-offset-4 transition hover:text-coral-hover"
+              className="text-[13px] font-bold text-ink underline underline-offset-4 transition hover:decoration-2"
             >
               Ir al final de la partida →
             </button>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useScreenPaint } from '../hooks/useScreenPaint';
 import { BRUSH_SIZES, DRAWING_COLORS } from '../lib/constants';
 import { createId } from '../lib/id';
 import type { DrawStroke, NormalizedPoint } from '../types/room';
@@ -6,6 +7,7 @@ import { ChatFeed } from './ChatFeed';
 import { CountdownRing } from './CountdownRing';
 import type { GuessItem } from './GuesserScreen';
 import { ReactionLayer, type FloatingReaction } from './ReactionLayer';
+import { TimeBar } from './TimeBar';
 import { TurnAnnouncement, type Announcement } from './TurnAnnouncement';
 
 interface DrawerCanvasScreenProps {
@@ -57,6 +59,8 @@ export function DrawerCanvasScreen({
   reactions = [],
   announcement = null,
 }: DrawerCanvasScreenProps) {
+  useScreenPaint('pink');
+
   const [internalSecondsLeft, setInternalSecondsLeft] = useState(initialSeconds ?? totalSeconds);
   const secondsLeft = controlledSecondsLeft ?? internalSecondsLeft;
   const [selectedColor, setSelectedColor] = useState<string>(DRAWING_COLORS[0].hex);
@@ -249,8 +253,6 @@ export function DrawerCanvasScreen({
     onClear?.();
   };
 
-  const progressPercent = Math.max(0, Math.min(100, (secondsLeft / Math.max(1, totalSeconds)) * 100));
-
   const handleGoToGuesser = () => {
     const snapshot = strokes.length > 0 && canvasRef.current ? canvasRef.current.toDataURL('image/png') : null;
     onViewAsGuesser?.(snapshot);
@@ -261,7 +263,7 @@ export function DrawerCanvasScreen({
       <header>
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[12px] font-bold tracking-[0.06em] text-muted uppercase">
+            <p className="text-[12px] font-bold tracking-[0.06em] text-ink uppercase">
               Estás dibujando
             </p>
             <h1 className="truncate font-display text-[26px] leading-tight font-bold text-ink uppercase">
@@ -269,20 +271,19 @@ export function DrawerCanvasScreen({
             </h1>
           </div>
 
-          <CountdownRing secondsLeft={secondsLeft} totalSeconds={totalSeconds} />
+          <div className="shrink-0 rounded-full border-2 border-ink bg-paper p-1 shadow-[3px_4px_0_var(--color-ink)]">
+            <CountdownRing secondsLeft={secondsLeft} totalSeconds={totalSeconds} size={50} />
+          </div>
         </div>
 
-        <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-track">
-          <div
-            className="h-full rounded-full bg-coral transition-[width] duration-300"
-            style={{ width: `${progressPercent}%` }}
-          />
+        <div className="mt-3">
+          <TimeBar progress={secondsLeft / Math.max(1, totalSeconds)} />
         </div>
       </header>
 
       <div
         ref={containerRef}
-        className="relative mt-3 aspect-[1.06/1] w-full shrink-0 overflow-hidden rounded-[22px] border-2 border-ink bg-white"
+        className="relative mt-3 aspect-[1.06/1] w-full shrink-0 overflow-hidden rounded-[22px] border-2 border-ink bg-paper shadow-[4px_5px_0_var(--color-ink)]"
       >
         {previewIllustration && strokes.length === 0 && (
           <svg
@@ -290,29 +291,29 @@ export function DrawerCanvasScreen({
             className="pointer-events-none absolute inset-0 h-full w-full"
             aria-hidden="true"
           >
-            <circle cx="66" cy="74" r="22" fill="none" stroke="#FFE600" strokeWidth="4.5" />
-            <path d="M40 286 Q170 278 300 288" stroke="#00C853" strokeWidth="4.5" strokeLinecap="round" fill="none" />
-            <path d="M110 212 Q92 218 90 238" stroke="#14007A" strokeWidth="4.5" strokeLinecap="round" fill="none" />
-            <line x1="122" y1="226" x2="118" y2="282" stroke="#14007A" strokeWidth="4.5" strokeLinecap="round" />
-            <line x1="145" y1="228" x2="143" y2="282" stroke="#14007A" strokeWidth="4.5" strokeLinecap="round" />
-            <line x1="198" y1="227" x2="201" y2="282" stroke="#14007A" strokeWidth="4.5" strokeLinecap="round" />
-            <line x1="219" y1="224" x2="225" y2="282" stroke="#14007A" strokeWidth="4.5" strokeLinecap="round" />
-            <ellipse cx="168" cy="212" rx="60" ry="20" fill="white" stroke="#14007A" strokeWidth="4.5" />
+            <circle cx="66" cy="74" r="22" fill="none" stroke="#FFC400" strokeWidth="4.5" />
+            <path d="M40 286 Q170 278 300 288" stroke="#12B552" strokeWidth="4.5" strokeLinecap="round" fill="none" />
+            <path d="M110 212 Q92 218 90 238" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" fill="none" />
+            <line x1="122" y1="226" x2="118" y2="282" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
+            <line x1="145" y1="228" x2="143" y2="282" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
+            <line x1="198" y1="227" x2="201" y2="282" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
+            <line x1="219" y1="224" x2="225" y2="282" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
+            <ellipse cx="168" cy="212" rx="60" ry="20" fill="white" stroke="#1D1B2E" strokeWidth="4.5" />
             <path
               d="M206 198 L244 92 Q242 84 252 80 Q276 76 286 90 Q288 106 266 105 L260 104 L224 202"
               fill="white"
-              stroke="#14007A"
+              stroke="#1D1B2E"
               strokeWidth="4.5"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
-            <line x1="248" y1="81" x2="244" y2="66" stroke="#14007A" strokeWidth="4" strokeLinecap="round" />
-            <line x1="262" y1="78" x2="264" y2="63" stroke="#14007A" strokeWidth="4" strokeLinecap="round" />
-            <circle cx="271" cy="89" r="3.2" fill="#14007A" />
-            <circle cx="144" cy="211" r="9.5" fill="#F2BE5C" stroke="#C9862B" strokeWidth="3.2" />
-            <circle cx="178" cy="207" r="7" fill="#F2BE5C" stroke="#C9862B" strokeWidth="3.2" />
-            <circle cx="202" cy="218" r="6.5" fill="#F2BE5C" stroke="#C9862B" strokeWidth="3.2" />
-            <circle cx="236" cy="147" r="6" fill="#F2BE5C" stroke="#C9862B" strokeWidth="3.2" />
+            <line x1="248" y1="81" x2="244" y2="66" stroke="#1D1B2E" strokeWidth="4" strokeLinecap="round" />
+            <line x1="262" y1="78" x2="264" y2="63" stroke="#1D1B2E" strokeWidth="4" strokeLinecap="round" />
+            <circle cx="271" cy="89" r="3.2" fill="#1D1B2E" />
+            <circle cx="144" cy="211" r="9.5" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
+            <circle cx="178" cy="207" r="7" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
+            <circle cx="202" cy="218" r="6.5" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
+            <circle cx="236" cy="147" r="6" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
           </svg>
         )}
 
@@ -330,7 +331,10 @@ export function DrawerCanvasScreen({
         <ReactionLayer reactions={reactions} />
       </div>
 
-      <section className="mt-3.5" aria-label="Paleta de colores">
+      <section
+        className="mt-4 rounded-[20px] border-2 border-ink bg-paper px-3 py-2.5"
+        aria-label="Paleta de colores"
+      >
         <div className="flex items-center justify-between gap-2">
           {DRAWING_COLORS.map((swatch) => {
             const active = !isEraser && selectedColor === swatch.hex;
@@ -345,9 +349,9 @@ export function DrawerCanvasScreen({
                   setSelectedColor(swatch.hex);
                   setIsEraser(false);
                 }}
-                className={`h-11 w-11 rounded-full transition disabled:opacity-40 ${
+                className={`aspect-square w-full max-w-11 rounded-full border-2 border-ink transition disabled:opacity-40 ${
                   active
-                    ? 'ring-2 ring-ink ring-offset-3 ring-offset-white'
+                    ? 'ring-2 ring-ink ring-offset-2 ring-offset-paper'
                     : 'hover:scale-105'
                 }`}
                 style={{ backgroundColor: swatch.hex }}
@@ -358,7 +362,7 @@ export function DrawerCanvasScreen({
       </section>
 
       <section className="mt-3 flex items-center justify-between gap-2.5" aria-label="Herramientas de dibujo">
-        <div className="flex items-center gap-1 rounded-[14px] border-[1.5px] border-border-soft bg-white p-1">
+        <div className="flex min-w-0 items-center gap-1 rounded-[14px] border-2 border-ink bg-paper p-0.75">
           {BRUSH_SIZES.map((brush, index) => {
             const active = brushIndex === index;
             return (
@@ -370,7 +374,7 @@ export function DrawerCanvasScreen({
                 disabled={locked}
                 onClick={() => setBrushIndex(index)}
                 className={`flex h-9.5 w-11 items-center justify-center rounded-[10px] transition disabled:opacity-40 ${
-                  active ? 'bg-sun' : 'hover:bg-cream'
+                  active ? 'bg-sun' : 'hover:bg-paint-soft'
                 }`}
               >
                 <span
@@ -382,25 +386,25 @@ export function DrawerCanvasScreen({
           })}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={handleUndo}
             disabled={locked || strokes.length === 0}
             aria-label="Deshacer último trazo"
-            className="flex h-11.5 w-11.5 items-center justify-center rounded-[14px] border-2 border-ink bg-white text-ink transition hover:bg-cream active:translate-y-px disabled:opacity-40"
+            className="flex h-11.5 w-11.5 items-center justify-center rounded-[14px] border-2 border-ink bg-paper text-ink transition enabled:hover:bg-sun-soft active:translate-y-px disabled:border-disabled-ink disabled:bg-disabled disabled:text-disabled-ink"
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path
                 d="M9 14L4 9L9 4"
-                stroke="#14007A"
+                stroke="currentColor"
                 strokeWidth="2.2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
               <path
                 d="M4 9H14.5C17.5 9 20 11.2 20 14.2C20 17.2 17.5 19.5 14.5 19.5H11"
-                stroke="#14007A"
+                stroke="currentColor"
                 strokeWidth="2.2"
                 strokeLinecap="round"
               />
@@ -413,18 +417,18 @@ export function DrawerCanvasScreen({
             disabled={locked}
             aria-label="Borrador"
             aria-pressed={isEraser}
-            className={`flex h-11.5 w-11.5 items-center justify-center rounded-[14px] border-2 border-ink text-ink transition active:translate-y-px disabled:opacity-40 ${
-              isEraser ? 'bg-sun' : 'bg-white hover:bg-cream'
+            className={`flex h-11.5 w-11.5 items-center justify-center rounded-[14px] border-2 border-ink text-ink transition active:translate-y-px disabled:border-disabled-ink disabled:bg-disabled disabled:text-disabled-ink ${
+              isEraser ? 'bg-sun' : 'bg-paper hover:bg-sun-soft'
             }`}
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path
                 d="M16.2 4.8L20.2 8.8L11 18H6.5L3.8 15.3L16.2 4.8Z"
-                stroke="#14007A"
+                stroke="currentColor"
                 strokeWidth="2.1"
                 strokeLinejoin="round"
               />
-              <path d="M11 18H20" stroke="#14007A" strokeWidth="2.1" strokeLinecap="round" />
+              <path d="M11 18H20" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" />
             </svg>
           </button>
 
@@ -433,12 +437,12 @@ export function DrawerCanvasScreen({
             onClick={handleClear}
             disabled={locked || strokes.length === 0}
             aria-label="Limpiar lienzo"
-            className="flex h-11.5 w-11.5 items-center justify-center rounded-[14px] border-2 border-ink bg-white text-ink transition hover:bg-cream active:translate-y-px disabled:opacity-40"
+            className="flex h-11.5 w-11.5 items-center justify-center rounded-[14px] border-2 border-ink bg-paper text-ink transition enabled:hover:bg-sun-soft active:translate-y-px disabled:border-disabled-ink disabled:bg-disabled disabled:text-disabled-ink"
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path
                 d="M4 7H20M9 7V4.5H15V7M6.5 7L7.5 19.5H16.5L17.5 7M10.5 11V16M13.5 11V16"
-                stroke="#14007A"
+                stroke="currentColor"
                 strokeWidth="2.1"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -448,7 +452,7 @@ export function DrawerCanvasScreen({
         </div>
       </section>
 
-      <section className="mt-3 rounded-[18px] border-[1.5px] border-border-soft bg-white px-4 py-3">
+      <section className="mt-3 rounded-[18px] border-2 border-ink bg-paper px-4 py-3">
         {chat ? (
           <>
             <p className="text-[12px] font-bold tracking-[0.06em] text-muted uppercase">
@@ -458,7 +462,7 @@ export function DrawerCanvasScreen({
               items={chat}
               compact
               emptyText="Esperando los primeros intentos del grupo..."
-              className="mt-2 h-33 border-t border-[#00D4FF] pt-2"
+              className="mt-2 h-33 border-t-2 border-ink/10 pt-2"
             />
           </>
         ) : (
@@ -475,7 +479,7 @@ export function DrawerCanvasScreen({
           <button
             type="button"
             onClick={handleGoToGuesser}
-            className="text-[14px] font-bold text-coral underline underline-offset-4 transition hover:text-coral-hover"
+            className="text-[14px] font-bold text-ink underline underline-offset-4 transition hover:decoration-2"
           >
             Ver lo que ven los demás →
           </button>

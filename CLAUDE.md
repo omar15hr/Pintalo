@@ -37,6 +37,7 @@ Supabase credentials go in `.env.local` (copy `.env.example`): `VITE_SUPABASE_UR
 - `src/types/room.ts` — the wire protocol. `RoomBroadcastEvent` (sent on broadcast event `room_event`: lobby/start/return-to-lobby/settings) and `GameBroadcastEvent` (sent on `game_event`: turn and `draw:*` events). Adding an event means extending these unions.
 - `src/lib/text.ts` — guess matching: case/accent/punctuation/space-insensitive equality, plus Levenshtein "close guess" detection.
 - `src/lib/constants.ts` — player limits, timings (`CHOOSE_WORD_SECONDS`, `TURN_SUMMARY_SECONDS`, `GUESS_REVEAL_MS`), palette, brush sizes, localStorage key (`pintalo:nickname:v1`).
+- `src/index.css` + `src/hooks/useScreenPaint.ts` — color system (details in `design/system.md`). Each screen calls `useScreenPaint` to flood the page with the paint of its moment: `sky` room, `pink` you draw, `grape` you guess, `mint` guessed, `sun` time is up. White is only for paper (cards, canvas); `sun` is what you tap or have selected; `tomato` only errors and the last seconds; `tangerine` is "¡casi!". Text on a paint is always `ink`, not `muted`. Use the tokens, not hex values.
 
 ### Game rule: first correct guess wins the turn
 

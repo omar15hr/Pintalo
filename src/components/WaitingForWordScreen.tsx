@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import { useScreenPaint } from '../hooks/useScreenPaint';
 import { CHOOSE_WORD_SECONDS, getAvatarColor } from '../lib/constants';
 import type { Player } from '../types/room';
+import { TimeBar } from './TimeBar';
 
 export interface WaitingPlayerRow {
   player: Player;
@@ -29,6 +31,8 @@ export function WaitingForWordScreen({
   players,
   totalChooseSeconds = CHOOSE_WORD_SECONDS,
 }: WaitingForWordScreenProps) {
+  useScreenPaint('grape');
+
   const [secondsLeft, setSecondsLeft] = useState(totalChooseSeconds);
 
   useEffect(() => {
@@ -43,16 +47,11 @@ export function WaitingForWordScreen({
     return () => window.clearInterval(timer);
   }, [secondsLeft]);
 
-  const progressPercent = Math.max(
-    0,
-    Math.min(100, (secondsLeft / Math.max(1, totalChooseSeconds)) * 100),
-  );
-
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-97.5 flex-col px-5 py-5">
       <header>
         <div className="flex items-center justify-between gap-3">
-          <span className="text-[14.5px] font-bold text-muted">
+          <span className="text-[14.5px] font-bold text-ink">
             Ronda {round} de {totalRounds}
           </span>
 
@@ -66,11 +65,8 @@ export function WaitingForWordScreen({
           </div>
         </div>
 
-        <div className="mt-3.5 h-1.75 w-full overflow-hidden rounded-full bg-track">
-          <div
-            className="h-full rounded-full bg-ink transition-[width] duration-300"
-            style={{ width: `${progressPercent}%` }}
-          />
+        <div className="mt-3.5">
+          <TimeBar progress={secondsLeft / Math.max(1, totalChooseSeconds)} calm />
         </div>
       </header>
 
@@ -95,13 +91,13 @@ export function WaitingForWordScreen({
                   height="11"
                   rx="2"
                   fill="white"
-                  stroke="#14007A"
+                  stroke="currentColor"
                   strokeWidth="3.2"
                 />
                 <path
                   d="M7 15.5L1.5 21L7 26.5V15.5Z"
                   fill="white"
-                  stroke="#14007A"
+                  stroke="currentColor"
                   strokeWidth="3.2"
                   strokeLinejoin="round"
                 />
@@ -110,8 +106,8 @@ export function WaitingForWordScreen({
                   y="15.5"
                   width="5"
                   height="11"
-                  fill="#F0003C"
-                  stroke="#14007A"
+                  className="fill-tomato"
+                  stroke="currentColor"
                   strokeWidth="3"
                 />
               </g>
@@ -122,26 +118,26 @@ export function WaitingForWordScreen({
         <h1 className="mt-4 font-display text-[30px] leading-tight font-bold text-ink">
           Turno de {drawerName}
         </h1>
-        <p className="mx-auto mt-2 max-w-75 text-[15px] leading-[1.45] text-muted">
+        <p className="mx-auto mt-2 max-w-75 text-[15px] leading-[1.45] font-medium text-ink">
           Está eligiendo su palabra secreta. Prepárate para ver el dibujo en vivo y adivinar.
         </p>
       </section>
 
       <section className="card-ink mt-6 p-5" aria-label="Estado del turno">
-        <div className="flex items-center justify-between gap-2 rounded-[14px] bg-cream px-4 py-3">
+        <div className="flex items-center justify-between gap-2 rounded-[14px] bg-paint-soft px-4 py-3">
           <span className="text-[14px] font-bold text-ink">
             Esperando palabra secreta
           </span>
           <span className="flex items-center gap-1.5" aria-hidden="true">
-            <span className="h-2 w-2 animate-bounce rounded-full bg-coral [animation-delay:-0.25s]" />
-            <span className="h-2 w-2 animate-bounce rounded-full bg-sun [animation-delay:-0.12s]" />
-            <span className="h-2 w-2 animate-bounce rounded-full bg-ink" />
+            <span className="h-3 w-3 animate-bounce rounded-full border-2 border-ink bg-pink [animation-delay:-0.25s]" />
+            <span className="h-3 w-3 animate-bounce rounded-full border-2 border-ink bg-sun [animation-delay:-0.12s]" />
+            <span className="h-3 w-3 animate-bounce rounded-full border-2 border-ink bg-sky" />
           </span>
         </div>
 
         <div className="mt-4">
           <p className="mb-2.5 text-[13px] font-bold text-muted">Jugadores en la sala</p>
-          <ul className="divide-y divide-[#00D4FF]">
+          <ul className="divide-y-2 divide-ink/10">
             {players.map((row) => {
               const isCurrent = row.player.id === currentPlayerId;
               return (
@@ -151,7 +147,7 @@ export function WaitingForWordScreen({
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
                     <span
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-[1.5px] border-ink font-display text-[13px] font-bold text-ink uppercase"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-ink font-display text-[13px] font-bold text-ink uppercase"
                       style={{ backgroundColor: getAvatarColor(row.colorIndex) }}
                     >
                       {row.player.nickname.charAt(0)}
@@ -168,11 +164,11 @@ export function WaitingForWordScreen({
                   </div>
 
                   {row.isDrawer ? (
-                    <span className="shrink-0 rounded-full border-[1.5px] border-ink bg-sun px-2.5 py-0.5 text-[11.5px] font-bold text-ink">
+                    <span className="shrink-0 rounded-full border-2 border-ink bg-pink px-2.5 py-0.5 text-[11.5px] font-bold text-ink">
                       Dibuja
                     </span>
                   ) : row.isNextUp ? (
-                    <span className="shrink-0 rounded-full bg-cream px-2.5 py-0.5 text-[11.5px] font-bold text-muted">
+                    <span className="shrink-0 rounded-full bg-paint-soft px-2.5 py-0.5 text-[11.5px] font-bold text-ink">
                       Siguiente
                     </span>
                   ) : null}
@@ -184,7 +180,7 @@ export function WaitingForWordScreen({
       </section>
 
       <footer className="mt-auto pt-6 text-center">
-        <p className="text-[13.5px] font-medium text-muted">
+        <p className="text-[13.5px] font-medium text-ink">
           En cuanto {drawerName} confirme su palabra, empezará el dibujo en vivo.
         </p>
       </footer>

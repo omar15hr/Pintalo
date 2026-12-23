@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=1440">
 <title>Pintalo · Sistema de diseño</title>
 <style>
-  :root{--cream:#7DF9FF;--ink:#14007A;--coral:#F0003C;--sun:#FFE600;--muted:#5A4B9A;--soft:#00D4FF;--dashed:#7A55F5;--track:#7DF9FF;--em:#00C853;--emt:#8CFFBE;--emi:#005C2E;--rt:#FFC2D1;--ri:#A80029;
+  :root{--ink:#1B0B5C;--muted:#574890;--paper:#FFFFFF;--disabled:#E4E0F2;--disabled-ink:#645A96;--sky:#48CAFD;--sky-soft:#D6F3FF;--pink:#FD8DC5;--pink-soft:#FFE2F1;--grape:#B08AFD;--grape-soft:#EBE1FF;--mint:#2BE3A2;--mint-soft:#CFF8E7;--mint-ink:#00563A;--sun:#FED838;--sun-hover:#FFE578;--sun-soft:#FFF3BF;--tangerine:#FD9E46;--tangerine-soft:#FFD9B0;--tangerine-ink:#7A3000;--tomato:#E3173C;--tomato-soft:#FFDCE1;--tomato-ink:#A30B2E;
     --display:"Fredoka",ui-rounded,system-ui,sans-serif;--sans:"Plus Jakarta Sans",ui-sans-serif,system-ui,sans-serif}
   *{box-sizing:border-box}
-  body{margin:0;background:#fff;color:var(--ink);font-family:var(--sans);padding:56px 72px}
+  body{margin:0;background:var(--sky) radial-gradient(rgb(255 255 255/.38) 1.5px,transparent 1.5px) 0 0/22px 22px;color:var(--ink);font-family:var(--sans);padding:56px 72px}
   h1{font-family:var(--display);font-size:48px;margin:0 0 8px}
   h2{font-family:var(--display);font-size:24px;margin:48px 0 16px}
-  p{color:var(--muted);margin:0}
+  p{margin:0}
+  .card-ink p{color:var(--muted)}
   .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:16px}
   .sw{border:2px solid var(--ink);border-radius:16px;overflow:hidden;background:#fff}
   .sw i{display:block;height:72px;border-bottom:2px solid var(--ink)}
@@ -20,8 +21,8 @@
   .card-ink{background:#fff;border:2px solid var(--ink);border-radius:24px;box-shadow:4px 5px 0 var(--ink);padding:24px}
   .row{display:flex;gap:24px;align-items:flex-start}
   button{font:700 18px var(--sans);border:2px solid var(--ink);border-radius:999px;padding:14px 28px;box-shadow:3px 4px 0 var(--ink);cursor:pointer}
-  button:focus-visible{outline:3px solid var(--coral);outline-offset:3px}
-  .pri{background:var(--coral);color:#fff}.sec{background:var(--sun);color:var(--ink)}
+  button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+  .pri{background:var(--sun);color:var(--ink)}.sec{background:var(--pink);color:var(--ink)}
 </style>
 </head>
 <body>
@@ -30,16 +31,29 @@
   <p>Tokens leídos de <code>src/index.css</code>. Fuentes remotas no disponibles en artboards: se muestran los fallbacks.</p>
   <h2>Colores</h2>
   <div class="grid">
-    <div class="sw"><i style="background:#7DF9FF"></i><div><b>cream</b>#7DF9FF</div></div>
-    <div class="sw"><i style="background:#14007A"></i><div><b>ink</b>#14007A</div></div>
-    <div class="sw"><i style="background:#F0003C"></i><div><b>coral</b>#F0003C</div></div>
-    <div class="sw"><i style="background:#FFE600"></i><div><b>sun</b>#FFE600</div></div>
-    <div class="sw"><i style="background:#5A4B9A"></i><div><b>muted</b>#5A4B9A</div></div>
-    <div class="sw"><i style="background:#00D4FF"></i><div><b>border-soft</b>#00D4FF</div></div>
-    <div class="sw"><i style="background:#7DF9FF"></i><div><b>track</b>#7DF9FF</div></div>
-    <div class="sw"><i style="background:#00C853"></i><div><b>emerald-accent</b>#00C853</div></div>
-    <div class="sw"><i style="background:#8CFFBE"></i><div><b>emerald-tint</b>#8CFFBE</div></div>
-    <div class="sw"><i style="background:#FFC2D1"></i><div><b>rose-tint</b>#FFC2D1</div></div>
+    <div class="sw"><i style="background:#1B0B5C"></i><div><b>ink</b>#1B0B5C</div></div>
+    <div class="sw"><i style="background:#574890"></i><div><b>muted</b>#574890</div></div>
+    <div class="sw"><i style="background:#FFFFFF"></i><div><b>paper</b>#FFFFFF</div></div>
+    <div class="sw"><i style="background:#E4E0F2"></i><div><b>disabled</b>#E4E0F2</div></div>
+    <div class="sw"><i style="background:#645A96"></i><div><b>disabled-ink</b>#645A96</div></div>
+    <div class="sw"><i style="background:#48CAFD"></i><div><b>sky</b>#48CAFD</div></div>
+    <div class="sw"><i style="background:#D6F3FF"></i><div><b>sky-soft</b>#D6F3FF</div></div>
+    <div class="sw"><i style="background:#FD8DC5"></i><div><b>pink</b>#FD8DC5</div></div>
+    <div class="sw"><i style="background:#FFE2F1"></i><div><b>pink-soft</b>#FFE2F1</div></div>
+    <div class="sw"><i style="background:#B08AFD"></i><div><b>grape</b>#B08AFD</div></div>
+    <div class="sw"><i style="background:#EBE1FF"></i><div><b>grape-soft</b>#EBE1FF</div></div>
+    <div class="sw"><i style="background:#2BE3A2"></i><div><b>mint</b>#2BE3A2</div></div>
+    <div class="sw"><i style="background:#CFF8E7"></i><div><b>mint-soft</b>#CFF8E7</div></div>
+    <div class="sw"><i style="background:#00563A"></i><div><b>mint-ink</b>#00563A</div></div>
+    <div class="sw"><i style="background:#FED838"></i><div><b>sun</b>#FED838</div></div>
+    <div class="sw"><i style="background:#FFE578"></i><div><b>sun-hover</b>#FFE578</div></div>
+    <div class="sw"><i style="background:#FFF3BF"></i><div><b>sun-soft</b>#FFF3BF</div></div>
+    <div class="sw"><i style="background:#FD9E46"></i><div><b>tangerine</b>#FD9E46</div></div>
+    <div class="sw"><i style="background:#FFD9B0"></i><div><b>tangerine-soft</b>#FFD9B0</div></div>
+    <div class="sw"><i style="background:#7A3000"></i><div><b>tangerine-ink</b>#7A3000</div></div>
+    <div class="sw"><i style="background:#E3173C"></i><div><b>tomato</b>#E3173C</div></div>
+    <div class="sw"><i style="background:#FFDCE1"></i><div><b>tomato-soft</b>#FFDCE1</div></div>
+    <div class="sw"><i style="background:#A30B2E"></i><div><b>tomato-ink</b>#A30B2E</div></div>
   </div>
   <h2>Tipografía</h2>
   <div class="row">
@@ -49,8 +63,8 @@
   <h2>Componentes</h2>
   <div class="row">
     <div class="card-ink" style="width:360px"><b>.card-ink</b><p style="margin-top:6px">Borde 2px ink, radio 24px, sombra dura 4px 5px.</p></div>
-    <button class="pri">Crear sala</button>
-    <button class="sec">Unirme</button>
+    <button class="pri">Entrar a la sala</button>
+    <button class="sec">Crear sala nueva</button>
   </div>
 </main>
 </body>

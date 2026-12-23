@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import { useScreenPaint } from '../hooks/useScreenPaint';
 import {
   DEFAULT_TOTAL_ROUNDS,
   MAX_PLAYERS,
   MIN_PLAYERS,
+  ROOM_CODE_COLORS,
   TURN_DURATION_OPTIONS,
   getAvatarColor,
 } from '../lib/constants';
@@ -60,6 +62,8 @@ export function LobbyScreen({
   onStartGame,
   onLeaveRoom,
 }: LobbyScreenProps) {
+  useScreenPaint('sky');
+
   const [copiedTarget, setCopiedTarget] = useState<'code' | 'link' | null>(null);
   const [isStarting, setIsStarting] = useState(false);
 
@@ -113,12 +117,12 @@ export function LobbyScreen({
           type="button"
           onClick={() => void onLeaveRoom()}
           aria-label="Salir de la sala"
-          className="flex h-11 w-11 items-center justify-center rounded-[14px] border-2 border-ink bg-white text-ink transition hover:bg-cream active:translate-y-px"
+          className="flex h-11 w-11 items-center justify-center rounded-[14px] border-2 border-ink bg-paper text-ink transition hover:bg-sun active:translate-y-px"
         >
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
             <path
               d="M12.5 5L7.5 10L12.5 15"
-              stroke="#14007A"
+              stroke="currentColor"
               strokeWidth="2.4"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -132,19 +136,24 @@ export function LobbyScreen({
       </header>
 
       <section className="rounded-3xl bg-ink p-5 text-white">
-        <p className="text-[12px] font-bold tracking-[0.11em] text-[#7DF9FF] uppercase">
+        <p className="text-[12px] font-bold tracking-[0.11em] text-sky uppercase">
           Código de sala
         </p>
 
         <div className="mt-2 flex items-center justify-between gap-3">
           <p className="font-display text-[38px] leading-none font-bold tracking-[0.16em] text-white">
-            {code.split('').join(' ')}
+            {code.split('').map((letter, index) => (
+              <span key={index} style={{ color: ROOM_CODE_COLORS[index] }}>
+                {index > 0 && ' '}
+                {letter}
+              </span>
+            ))}
           </p>
 
           <button
             type="button"
             onClick={() => void handleCopyCode()}
-            className="shrink-0 rounded-[14px] border-[1.5px] border-white/85 px-4 py-2 text-[14px] font-bold text-white transition hover:bg-white/10 active:translate-y-px"
+            className="shrink-0 rounded-[14px] border-[1.5px] border-white/85 px-4 py-2 text-[14px] font-bold text-white transition hover:bg-white/10 focus-visible:outline-paper active:translate-y-px"
           >
             {copiedTarget === 'code' ? '¡Copiado!' : 'Copiar'}
           </button>
@@ -153,15 +162,15 @@ export function LobbyScreen({
         <button
           type="button"
           onClick={() => void handleShareLink()}
-          className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-[14px] bg-sun px-4 font-display text-[16px] font-bold text-ink transition hover:bg-sun-hover active:translate-y-px"
+          className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-[14px] bg-paper px-4 font-display text-[16px] font-bold text-ink transition hover:bg-paint-soft focus-visible:outline-paper active:translate-y-px"
         >
           <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            <circle cx="15" cy="4.5" r="2.2" stroke="#14007A" strokeWidth="2" />
-            <circle cx="5" cy="10" r="2.2" stroke="#14007A" strokeWidth="2" />
-            <circle cx="15" cy="15.5" r="2.2" stroke="#14007A" strokeWidth="2" />
+            <circle cx="15" cy="4.5" r="2.2" stroke="currentColor" strokeWidth="2" />
+            <circle cx="5" cy="10" r="2.2" stroke="currentColor" strokeWidth="2" />
+            <circle cx="15" cy="15.5" r="2.2" stroke="currentColor" strokeWidth="2" />
             <path
               d="M7 9L13 5.5M7 11L13 14.5"
-              stroke="#14007A"
+              stroke="currentColor"
               strokeWidth="2"
               strokeLinecap="round"
             />
@@ -173,7 +182,7 @@ export function LobbyScreen({
       <section className="mt-6">
         <div className="mb-3 flex items-baseline justify-between">
           <h2 className="font-display text-[22px] font-bold text-ink">Jugadores</h2>
-          <span className="text-[15px] font-bold text-muted">
+          <span className="text-[15px] font-bold text-ink">
             {players.length} / {MAX_PLAYERS}
           </span>
         </div>
@@ -186,14 +195,12 @@ export function LobbyScreen({
             return (
               <li
                 key={player.id}
-                className={`flex min-h-16 items-center gap-2.5 rounded-2xl bg-white px-3 py-2.5 ${
-                  isCurrent
-                    ? 'border-2 border-ink'
-                    : 'border-[1.5px] border-border-soft'
+                className={`flex min-h-16 items-center gap-2.5 rounded-2xl border-2 border-ink px-3 py-2.5 ${
+                  isCurrent ? 'bg-sun-soft shadow-[2px_3px_0_var(--color-ink)]' : 'bg-paper'
                 }`}
               >
                 <span
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-display text-[15px] font-bold text-ink uppercase"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-ink font-display text-[15px] font-bold text-ink uppercase"
                   style={{ backgroundColor: getAvatarColor(index) }}
                 >
                   {player.nickname.charAt(0)}
@@ -215,7 +222,7 @@ export function LobbyScreen({
           {players.length < MAX_PLAYERS && (
             <li
               aria-label="Esperando más jugadores"
-              className="flex min-h-16 items-center justify-center rounded-2xl border-2 border-dashed border-border-dashed px-3 py-2.5 text-[14px] font-semibold text-muted"
+              className="flex min-h-16 items-center justify-center rounded-2xl border-2 border-dashed border-ink/60 px-3 py-2.5 text-[14px] font-semibold text-ink"
             >
               Esperando...
             </li>
@@ -234,10 +241,8 @@ export function LobbyScreen({
                 type="button"
                 disabled={!isHost}
                 onClick={() => void onChangeTurnDuration(seconds)}
-                className={`h-11.5 rounded-[14px] text-[15px] font-bold transition ${
-                  selected
-                    ? 'border-2 border-ink bg-ink text-white'
-                    : 'border-[1.5px] border-border-soft bg-white text-ink hover:border-ink/50'
+                className={`h-11.5 rounded-[14px] border-2 border-ink text-[15px] font-bold text-ink transition ${
+                  selected ? 'bg-sun' : 'bg-paper enabled:hover:bg-paint-soft'
                 } disabled:cursor-default`}
               >
                 {seconds} s
@@ -248,7 +253,7 @@ export function LobbyScreen({
       </section>
 
       <footer className="mt-auto pt-6">
-        <p className="mb-3 text-center text-[13px] text-muted">
+        <p className="mb-3 text-center text-[13px] font-medium text-ink">
           {missingPlayers > 0
             ? `Se necesitan al menos ${MIN_PLAYERS} jugadores (faltan ${missingPlayers}) · ${DEFAULT_TOTAL_ROUNDS} rondas`
             : `Cada jugador dibuja una vez por ronda · ${DEFAULT_TOTAL_ROUNDS} rondas`}
@@ -259,12 +264,12 @@ export function LobbyScreen({
             type="button"
             disabled={!canStartGame || isStarting}
             onClick={() => void handleStart()}
-            className="h-14 w-full rounded-2xl bg-coral px-4 font-display text-[18px] font-bold text-white transition hover:bg-coral-hover active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50"
+            className="btn-ink h-14 w-full rounded-2xl bg-sun px-4 font-display text-[18px] font-bold text-ink hover:bg-sun-hover"
           >
             {isStarting ? 'Empezando...' : 'Empezar partida'}
           </button>
         ) : (
-          <div className="rounded-2xl border-[1.5px] border-border-soft bg-white px-4 py-3.5 text-center text-[14px] font-semibold text-muted">
+          <div className="rounded-2xl border-2 border-ink bg-paper px-4 py-3.5 text-center text-[14px] font-semibold text-ink">
             {missingPlayers > 0
               ? `Esperando jugadores (faltan ${missingPlayers})...`
               : 'Esperando a que el anfitrión empiece la partida...'}

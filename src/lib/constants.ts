@@ -31,24 +31,44 @@ export const REACTION_DURATION_MS = 1800;
 export const REACTION_COOLDOWN_MS = 1000;
 export const MAX_VISIBLE_REACTIONS = 12;
 
+/** Fracción del tiempo restante a partir de la cual el reloj pasa a naranja y a rojo. */
+export const TIME_WARNING_RATIO = 0.5;
+export const TIME_URGENT_RATIO = 0.25;
+
+/**
+ * Un color por jugador, sin repetir hasta los 12. Los primeros (las partidas más
+ * comunes) son los que mejor se distinguen entre sí, también con daltonismo.
+ */
 export const AVATAR_COLORS = [
-  '#FFE600',
-  '#00E5D0',
-  '#FF7A5C',
-  '#A98BFF',
-  '#8CF03C',
-  '#FFA826',
-  '#4DB8FF',
-  '#FF6EC7',
+  '#FED838',
+  '#5E9EFD',
+  '#F76CC2',
+  '#5BF3F8',
+  '#56B926',
+  '#FFB3A3',
+  '#C9BBFF',
+  '#FF8516',
+  '#7DFBA0',
+  '#2EB88F',
+  '#FE6175',
+  '#B9D06B',
+] as const;
+
+/** Cada letra del código tiene su pintura, igual en el lobby que al escribirlo. */
+export const ROOM_CODE_COLORS = [
+  'var(--color-sun)',
+  'var(--color-pink)',
+  'var(--color-mint)',
+  'var(--color-tangerine)',
 ] as const;
 
 export const DRAWING_COLORS = [
   { id: 'ink', hex: '#1D1B2E', label: 'Negro' },
-  { id: 'coral', hex: '#F0003C', label: 'Rojo' },
-  { id: 'sun', hex: '#FFD500', label: 'Amarillo' },
-  { id: 'green', hex: '#00C853', label: 'Verde' },
-  { id: 'blue', hex: '#0066FF', label: 'Azul' },
-  { id: 'ochre', hex: '#C9862B', label: 'Marrón' },
+  { id: 'red', hex: '#F0263C', label: 'Rojo' },
+  { id: 'yellow', hex: '#FFC400', label: 'Amarillo' },
+  { id: 'green', hex: '#12B552', label: 'Verde' },
+  { id: 'blue', hex: '#1F6BFF', label: 'Azul' },
+  { id: 'brown', hex: '#9A5526', label: 'Marrón' },
 ] as const;
 
 export const BRUSH_SIZES = [

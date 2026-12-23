@@ -39,7 +39,7 @@ export function ReactionBar({ disabled, onReact }: ReactionBarProps) {
             setCoolingDown(true);
             onReact(emoji);
           }}
-          className="flex h-8 w-8 items-center justify-center rounded-full border-[1.5px] border-ink bg-white/80 text-[16px] leading-none transition focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-coral active:translate-y-px disabled:opacity-40"
+          className="flex h-8 w-8 items-center justify-center rounded-full border-[1.5px] border-ink bg-paper/80 text-[16px] leading-none transition focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink active:translate-y-px disabled:opacity-40"
         >
           <span aria-hidden="true">{emoji}</span>
         </button>

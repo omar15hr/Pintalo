@@ -1,3 +1,5 @@
+import { getTimeColor } from '../lib/timeColor';
+
 interface CountdownRingProps {
   secondsLeft: number;
   totalSeconds: number;
@@ -9,7 +11,7 @@ export function CountdownRing({
   totalSeconds,
   size = 62,
 }: CountdownRingProps) {
-  const strokeWidth = 4;
+  const strokeWidth = Math.max(4, Math.round(size * 0.11));
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const progress = totalSeconds > 0 ? Math.max(0, Math.min(1, secondsLeft / totalSeconds)) : 0;
@@ -28,8 +30,7 @@ export function CountdownRing({
           cx={size / 2}
           cy={size / 2}
           r={radius}
-          fill="#FFFFFF"
-          stroke="#7DF9FF"
+          className="fill-paper stroke-ink/15"
           strokeWidth={strokeWidth}
         />
         <circle
@@ -37,12 +38,12 @@ export function CountdownRing({
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke="#F0003C"
+          stroke={getTimeColor(progress)}
           strokeWidth={strokeWidth}
           strokeLinecap="round"
           strokeDasharray={circumference}
           strokeDashoffset={dashOffset}
-          className="transition-[stroke-dashoffset] duration-300"
+          className="transition-[stroke-dashoffset,stroke] duration-300"
         />
       </svg>
       <span

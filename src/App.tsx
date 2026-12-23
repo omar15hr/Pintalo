@@ -153,6 +153,7 @@ function PreviewRouter({ screen }: { screen: string }) {
     return (
       <GuesserScreen
         drawerName="Martina"
+        drawerColorIndex={1}
         round={2}
         totalRounds={3}
         secretWord="jirafa"

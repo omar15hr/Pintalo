@@ -49,13 +49,13 @@ const SECTIONS: HelpSection[] = [
     shots: [
       {
         src: compartirImg,
-        height: 194,
+        height: 191,
         alt: 'Sala de espera con el código KPLM y los botones Copiar y Compartir enlace',
         caption: 'Comparte el código o el enlace',
       },
       {
         src: empezarImg,
-        height: 210,
+        height: 215,
         alt: 'Selector de tiempo por turno y botón Empezar partida',
         caption: 'Elige el tiempo y empieza',
       },
@@ -71,7 +71,7 @@ const SECTIONS: HelpSection[] = [
     shots: [
       {
         src: unirseImg,
-        height: 390,
+        height: 394,
         alt: 'Formulario para unirse con el nombre, el código de 4 letras y el botón Entrar a la sala',
         caption: 'Pon tu nombre y el código',
       },
@@ -89,20 +89,20 @@ const SECTIONS: HelpSection[] = [
     shots: [
       {
         src: palabraImg,
-        height: 330,
-        alt: 'Campo para escribir la palabra secreta y vista previa de las rayas que verán los demás',
+        height: 420,
+        alt: 'Campo para escribir la palabra secreta, tres sugerencias y vista previa de las rayas que verán los demás',
         caption: 'Si te toca dibujar, escribe tu palabra',
       },
       {
         src: dibujarImg,
-        height: 650,
+        height: 664,
         alt: 'Lienzo con una jirafa dibujada, los colores, los grosores y la goma',
         caption: 'Dibújala antes de que acabe el tiempo',
         half: true,
       },
       {
         src: adivinarImg,
-        height: 650,
+        height: 664,
         alt: 'Dibujo de otro jugador con una letra de pista y el campo para escribir la respuesta',
         caption: 'Si no dibujas, escribe tu respuesta',
         half: true,
@@ -120,7 +120,7 @@ const SECTIONS: HelpSection[] = [
     shots: [
       {
         src: puntosImg,
-        height: 412,
+        height: 423,
         alt: 'Podio final con los puntos de cada jugador',
         caption: 'El podio al final de la partida',
       },
@@ -170,9 +170,9 @@ export function HowToPlaySheet({ open, onClose }: HowToPlaySheetProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby={TITLE_ID}
-        className="relative flex max-h-[85dvh] w-full max-w-97.5 flex-col rounded-t-3xl border-2 border-b-0 border-ink bg-white"
+        className="relative flex max-h-[85dvh] w-full max-w-97.5 flex-col rounded-t-3xl border-2 border-b-0 border-ink bg-paper"
       >
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b-[1.5px] border-track px-5 pt-5 pb-3">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b-2 border-ink/15 px-5 pt-5 pb-3">
           <h2
             id={TITLE_ID}
             className="font-display text-[24px] font-bold leading-tight text-ink"
@@ -184,7 +184,7 @@ export function HowToPlaySheet({ open, onClose }: HowToPlaySheetProps) {
             type="button"
             onClick={onClose}
             aria-label="Cerrar ayuda"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-white text-[16px] font-bold text-ink transition hover:bg-cream focus:outline-none focus-visible:ring-2 focus-visible:ring-coral focus-visible:ring-offset-2"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-paper text-[16px] font-bold text-ink transition hover:bg-sun focus:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2"
           >
             ✕
           </button>

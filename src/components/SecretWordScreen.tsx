@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useScreenPaint } from '../hooks/useScreenPaint';
+import { drawWordSuggestions } from '../lib/wordSuggestions';
+import { TimeBar } from './TimeBar';
 
 interface SecretWordScreenProps {
   round: number;
@@ -29,7 +32,10 @@ export function SecretWordScreen({
   onSubmitWord,
   onTimeout,
 }: SecretWordScreenProps) {
+  useScreenPaint('pink');
+
   const [word, setWord] = useState(initialWord);
+  const [suggestions] = useState(() => drawWordSuggestions());
   const [showWord, setShowWord] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(initialSeconds);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -58,11 +64,6 @@ export function SecretWordScreen({
     words.length <= 2 &&
     VALID_WORD_REGEX.test(normalized);
 
-  const progressPercent = Math.max(
-    0,
-    Math.min(100, (secondsLeft / Math.max(1, totalChooseSeconds)) * 100),
-  );
-
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!isValid) {
@@ -80,7 +81,7 @@ export function SecretWordScreen({
     <main className="mx-auto flex min-h-dvh w-full max-w-97.5 flex-col px-5 py-5">
       <header>
         <div className="flex items-center justify-between gap-3">
-          <span className="text-[14.5px] font-bold text-muted">
+          <span className="text-[14.5px] font-bold text-ink">
             Ronda {round} de {totalRounds}
           </span>
 
@@ -94,17 +95,14 @@ export function SecretWordScreen({
           </div>
         </div>
 
-        <div className="mt-3.5 h-1.75 w-full overflow-hidden rounded-full bg-track">
-          <div
-            className="h-full rounded-full bg-ink transition-[width] duration-300"
-            style={{ width: `${progressPercent}%` }}
-          />
+        <div className="mt-3.5">
+          <TimeBar progress={secondsLeft / Math.max(1, totalChooseSeconds)} />
         </div>
       </header>
 
       <section className="mt-7 text-center">
         <div
-          className="mx-auto flex h-19 w-19 items-center justify-center rounded-full bg-sun"
+          className="mx-auto flex h-19 w-19 items-center justify-center rounded-full border-2 border-ink bg-sun shadow-[3px_4px_0_var(--color-ink)]"
           aria-hidden="true"
         >
           <svg width="42" height="42" viewBox="0 0 42 42" fill="none">
@@ -116,24 +114,24 @@ export function SecretWordScreen({
                 height="11"
                 rx="2"
                 fill="white"
-                stroke="#14007A"
+                stroke="currentColor"
                 strokeWidth="2.6"
               />
               <path
                 d="M7 15.5L1.5 21L7 26.5V15.5Z"
                 fill="white"
-                stroke="#14007A"
+                stroke="currentColor"
                 strokeWidth="2.6"
                 strokeLinejoin="round"
               />
-              <path d="M3.5 19L1.5 21L3.5 23V19Z" fill="#14007A" />
+              <path d="M3.5 19L1.5 21L3.5 23V19Z" fill="currentColor" />
               <rect
                 x="27"
                 y="15.5"
                 width="5"
                 height="11"
-                fill="#F0003C"
-                stroke="#14007A"
+                className="fill-tomato"
+                stroke="currentColor"
                 strokeWidth="2.4"
               />
               <rect
@@ -143,22 +141,22 @@ export function SecretWordScreen({
                 height="11"
                 rx="1.5"
                 fill="white"
-                stroke="#14007A"
+                stroke="currentColor"
                 strokeWidth="2.4"
               />
             </g>
           </svg>
         </div>
 
-        <h1 className="mt-4 font-display text-[32px] leading-tight font-bold text-ink">
+        <h1 className="text-sticker mt-4 font-display text-[36px] leading-tight font-bold tracking-[0.01em]">
           ¡Te toca dibujar!
         </h1>
-        <p className="mx-auto mt-2 max-w-72.5 text-[15px] leading-[1.45] text-muted">
+        <p className="mx-auto mt-2.5 max-w-72.5 text-[15px] leading-[1.45] font-medium text-ink">
           Escribe en secreto la palabra que vas a dibujar. Nadie más la verá.
         </p>
       </section>
 
-      <form id="secret-word-form" onSubmit={handleSubmit} className="card-ink mt-6 p-5">
+      <form id="secret-word-form" onSubmit={handleSubmit} className="card-ink mt-6 mb-4 p-5">
         <label
           htmlFor="secret-word-input"
           className="mb-2 block text-[14px] font-bold text-ink"
@@ -180,7 +178,7 @@ export function SecretWordScreen({
               setWord(e.target.value);
               if (validationError) setValidationError(null);
             }}
-            className="h-13.5 w-full rounded-2xl border-2 border-ink bg-white px-4 pr-12 text-[17px] font-bold tracking-wider text-ink placeholder:font-normal placeholder:tracking-normal placeholder:text-border-dashed focus:outline-none"
+            className="h-13.5 w-full rounded-2xl border-2 border-ink bg-paper px-4 pr-12 text-[17px] font-bold tracking-wider text-ink placeholder:font-normal placeholder:tracking-normal placeholder:text-muted/85 focus:bg-paint-soft focus:outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-paint"
           />
 
           <button
@@ -193,7 +191,7 @@ export function SecretWordScreen({
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path
                   d="M3 3L21 21M10.6 10.6A2.5 2.5 0 0 0 13.4 13.4M9.9 5.2A10.4 10.4 0 0 1 12 5C17 5 20.5 8.5 21.8 12A11.7 11.7 0 0 1 18.2 16.6M6.3 7.1A11.6 11.6 0 0 0 2.2 12C3.5 15.5 7 19 12 19A10 10 0 0 0 15.3 18.4"
-                  stroke="#14007A"
+                  stroke="currentColor"
                   strokeWidth="2"
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -203,21 +201,48 @@ export function SecretWordScreen({
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path
                   d="M2.2 12C3.5 8.5 7 5 12 5C17 5 20.5 8.5 21.8 12C20.5 15.5 17 19 12 19C7 19 3.5 15.5 2.2 12Z"
-                  stroke="#14007A"
+                  stroke="currentColor"
                   strokeWidth="2"
                   strokeLinejoin="round"
                 />
-                <circle cx="12" cy="12" r="3" stroke="#14007A" strokeWidth="2" />
+                <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="2" />
               </svg>
             )}
           </button>
         </div>
 
         {validationError && (
-          <p className="mt-2 text-[12.5px] font-semibold text-coral">{validationError}</p>
+          <p className="mt-2 text-[12.5px] font-semibold text-tomato">{validationError}</p>
         )}
 
-        <div className="mt-4 rounded-2xl bg-cream px-4 py-3.5">
+        <div className="mt-4" role="group" aria-labelledby="word-suggestions-label">
+          <p id="word-suggestions-label" className="text-[13px] font-bold text-muted">
+            ¿Sin ideas? Elige una
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {suggestions.map((suggestion) => {
+              const selected = suggestion === normalized;
+              return (
+                <button
+                  key={suggestion}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => {
+                    setWord(suggestion);
+                    setValidationError(null);
+                  }}
+                  className={`min-h-11 rounded-full border-2 border-ink px-3.5 text-[14px] font-bold text-ink transition active:translate-y-px ${
+                    selected ? 'bg-sun' : 'bg-paper hover:bg-sun-soft'
+                  }`}
+                >
+                  {suggestion}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="mt-4 rounded-2xl bg-grape-soft px-4 py-3.5">
           <p className="text-[13px] font-bold text-muted">Los demás verán</p>
 
           <div className="mt-5 flex flex-wrap items-center gap-x-2.5 gap-y-2.5">
@@ -252,17 +277,17 @@ export function SecretWordScreen({
         </ul>
       </form>
 
-      <footer className="mt-auto pt-6">
+      <footer className="sticky bottom-0 -mx-5 -mb-5 mt-auto bg-linear-to-t from-paint from-85% to-transparent px-5 pt-5 pb-4">
         <button
           type="submit"
           form="secret-word-form"
           disabled={!isValid}
-          className="h-14 w-full rounded-2xl bg-coral px-4 font-display text-[18px] font-bold text-white transition hover:bg-coral-hover active:translate-y-px disabled:cursor-not-allowed disabled:opacity-55"
+          className="btn-ink h-14 w-full rounded-2xl bg-sun px-4 font-display text-[18px] font-bold text-ink hover:bg-sun-hover"
         >
           Listo, ¡a dibujar!
         </button>
 
-        <p className="mt-2.5 text-center text-[13px] text-muted">
+        <p className="mt-3 text-center text-[13px] font-medium text-ink">
           Si se acaba el tiempo, pierdes el turno.
         </p>
       </footer>

@@ -1,3 +1,5 @@
+import { useScreenPaint } from '../hooks/useScreenPaint';
+
 interface RejoiningScreenProps {
   round: number;
   totalRounds: number;
@@ -5,6 +7,8 @@ interface RejoiningScreenProps {
 
 /** Shown to a player coming back to a game until the next turn (or the host's state) arrives. */
 export function RejoiningScreen({ round, totalRounds }: RejoiningScreenProps) {
+  useScreenPaint('sky');
+
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-97.5 flex-col justify-center px-5 py-7">
       <section className="card-ink p-6 text-center" role="status" aria-live="polite">
@@ -18,9 +22,9 @@ export function RejoiningScreen({ round, totalRounds }: RejoiningScreenProps) {
           Te ponemos al día en un momento.
         </p>
         <div className="mt-5 flex items-center justify-center gap-1.5" aria-hidden="true">
-          <span className="h-2 w-2 animate-bounce rounded-full bg-coral [animation-delay:-0.25s]" />
-          <span className="h-2 w-2 animate-bounce rounded-full bg-coral [animation-delay:-0.125s]" />
-          <span className="h-2 w-2 animate-bounce rounded-full bg-coral" />
+          <span className="h-3 w-3 animate-bounce border-2 border-ink rounded-full bg-pink [animation-delay:-0.25s]" />
+          <span className="h-3 w-3 animate-bounce border-2 border-ink rounded-full bg-sun [animation-delay:-0.125s]" />
+          <span className="h-3 w-3 animate-bounce border-2 border-ink rounded-full bg-mint" />
         </div>
       </section>
     </main>

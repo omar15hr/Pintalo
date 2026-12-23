@@ -1,24 +1,72 @@
 @import "tailwindcss";
 
-@theme {
+/* Paleta «caja de témperas». Cada color tiene un solo trabajo:
+   - Pintura de fondo (sky, pink, grape, mint, sun): el momento del juego. La pone
+     cada pantalla con useScreenPaint. Encima, siempre texto en tinta.
+   - paper: el papel (tarjetas y lienzo). La goma pinta en blanco: no cambiarlo.
+   - sun en botones: lo que se puede tocar o está elegido.
+   - tomato: solo errores y últimos segundos (y el trazo del logo).
+   - mint: acierto. tangerine: «¡casi!» y mitad del tiempo. */
+@theme static {
   --font-display: "Fredoka", ui-rounded, system-ui, sans-serif;
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
 
-  --color-cream: #7DF9FF;
-  --color-ink: #14007A;
-  --color-coral: #F0003C;
-  --color-coral-hover: #C70032;
-  --color-sun: #FFE600;
-  --color-sun-hover: #F5D400;
-  --color-muted: #5A4B9A;
-  --color-border-soft: #00D4FF;
-  --color-border-dashed: #7A55F5;
-  --color-track: #7DF9FF;
-  --color-emerald-accent: #00C853;
-  --color-emerald-tint: #8CFFBE;
-  --color-emerald-ink: #005C2E;
-  --color-rose-tint: #FFC2D1;
-  --color-rose-ink: #A80029;
+  --color-ink: #1B0B5C;
+  --color-muted: #574890;
+  --color-paper: #FFFFFF;
+  --color-disabled: #E4E0F2;
+  --color-disabled-ink: #645A96;
+
+  --color-sky: #48CAFD;
+  --color-sky-soft: #D6F3FF;
+  --color-pink: #FD8DC5;
+  --color-pink-soft: #FFE2F1;
+  --color-grape: #B08AFD;
+  --color-grape-soft: #EBE1FF;
+  --color-mint: #2BE3A2;
+  --color-mint-soft: #CFF8E7;
+  --color-mint-ink: #00563A;
+  --color-sun: #FED838;
+  --color-sun-hover: #FFE578;
+  --color-sun-soft: #FFF3BF;
+  --color-tangerine: #FD9E46;
+  --color-tangerine-soft: #FFD9B0;
+  --color-tangerine-ink: #7A3000;
+  --color-tomato: #E3173C;
+  --color-tomato-soft: #FFDCE1;
+  --color-tomato-ink: #A30B2E;
+}
+
+/* Pintura de la pantalla actual: `bg-paint` y `bg-paint-soft` cambian con ella. */
+@theme inline {
+  --color-paint: var(--paint);
+  --color-paint-soft: var(--paint-soft);
+}
+
+:root,
+[data-paint="sky"] {
+  --paint: var(--color-sky);
+  --paint-soft: var(--color-sky-soft);
+}
+
+[data-paint="pink"] {
+  --paint: var(--color-pink);
+  --paint-soft: var(--color-pink-soft);
+}
+
+[data-paint="grape"] {
+  --paint: var(--color-grape);
+  --paint-soft: var(--color-grape-soft);
+}
+
+[data-paint="mint"] {
+  --paint: var(--color-mint);
+  --paint-soft: var(--color-mint-soft);
+}
+
+[data-paint="sun"] {
+  --paint: var(--color-sun);
+  --paint-soft: var(--color-sun-soft);
 }
 
 @layer base {
@@ -26,18 +74,84 @@
   body,
   #root {
     min-height: 100dvh;
-    background-color: #FFFFFF;
-    color: #14007A;
+  }
+
+  body {
+    background-color: var(--paint);
+    /* Punteado de cuaderno, en el tono de la pintura */
+    background-image: radial-gradient(rgb(255 255 255 / 0.38) 1.5px, transparent 1.5px);
+    background-size: 22px 22px;
+    color: var(--color-ink);
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
+    transition: background-color 350ms ease-out;
+  }
+
+  /* El azul del navegador se pierde sobre las pinturas */
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body {
+    transition: none;
   }
 }
 
 .card-ink {
-  background-color: #FFFFFF;
-  border: 2px solid #14007A;
+  background-color: var(--color-paper);
+  border: 2px solid var(--color-ink);
   border-radius: 24px;
-  box-shadow: 4px 5px 0 #14007A;
+  box-shadow: 4px 5px 0 var(--color-ink);
+}
+
+/* Botón de pegatina: se hunde al tocarlo y se apaga si no se puede usar. */
+.btn-ink {
+  border: 2px solid var(--color-ink);
+  box-shadow: 3px 4px 0 var(--color-ink);
+  transition:
+    background-color 150ms ease-out,
+    transform 80ms ease-out,
+    box-shadow 80ms ease-out;
+}
+
+.btn-ink:active:not(:disabled) {
+  transform: translate(2px, 3px);
+  box-shadow: 1px 1px 0 var(--color-ink);
+}
+
+.btn-ink:disabled {
+  background-color: var(--color-disabled);
+  border-color: var(--color-disabled-ink);
+  color: var(--color-disabled-ink);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* Título recortado en papel, con borde y sombra de tinta. */
+.text-sticker {
+  color: var(--color-paper);
+  text-shadow:
+    3px 0 var(--color-ink),
+    2.8px 1.1px var(--color-ink),
+    2.1px 2.1px var(--color-ink),
+    1.1px 2.8px var(--color-ink),
+    0 3px var(--color-ink),
+    -1.1px 2.8px var(--color-ink),
+    -2.1px 2.1px var(--color-ink),
+    -2.8px 1.1px var(--color-ink),
+    -3px 0 var(--color-ink),
+    -2.8px -1.1px var(--color-ink),
+    -2.1px -2.1px var(--color-ink),
+    -1.1px -2.8px var(--color-ink),
+    0 -3px var(--color-ink),
+    1.1px -2.8px var(--color-ink),
+    2.1px -2.1px var(--color-ink),
+    2.8px -1.1px var(--color-ink),
+    4px 5px var(--color-ink),
+    5px 7px var(--color-ink);
 }
 
 /* Reacciones sobre el lienzo (SPEC 10). El envoltorio ocupa todo el alto para

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from 'react';
+import { useScreenPaint } from '../hooks/useScreenPaint';
 import {
   NICKNAME_MAX_LENGTH,
   NICKNAME_STORAGE_KEY,
+  ROOM_CODE_COLORS,
   ROOM_CODE_LENGTH,
 } from '../lib/constants';
 import { isValidRoomCode, normalizeRoomCode } from '../lib/roomCode';
@@ -21,6 +23,8 @@ interface HomeScreenProps {
   defaultNickname?: string;
   defaultHelpOpen?: boolean; // solo para ?preview=7
 }
+
+const BRUSH_STROKE = 'M9 37C14 27 21 26 29 29C37 32 42 29 48 18C54 7 61 6 68 12L78 29';
 
 function loadSavedNickname(fallback?: string): string {
   if (fallback !== undefined) return fallback;
@@ -51,6 +55,8 @@ export function HomeScreen({
   defaultNickname,
   defaultHelpOpen,
 }: HomeScreenProps) {
+  useScreenPaint('sky');
+
   const [nickname, setNickname] = useState<string>(() => loadSavedNickname(defaultNickname));
   const [roomCode, setRoomCode] = useState<string>(() => normalizeRoomCode(initialRoomCode));
   const [nicknameError, setNicknameError] = useState<string | null>(null);
@@ -170,7 +176,7 @@ export function HomeScreen({
         aria-label="Cómo se juega"
         aria-haspopup="dialog"
         aria-expanded={isHelpOpen}
-        className="absolute top-4 right-4 flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-white font-display text-[19px] font-bold text-ink transition hover:bg-cream active:translate-y-px focus:outline-none focus-visible:ring-2 focus-visible:ring-coral focus-visible:ring-offset-2"
+        className="absolute top-4 right-4 flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-paper font-display text-[19px] font-bold text-ink transition hover:bg-sun active:translate-y-px focus:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2"
       >
         ?
       </button>
@@ -178,21 +184,18 @@ export function HomeScreen({
       <header className="mb-7 text-center">
         <div className="mx-auto mb-3 flex justify-center" aria-hidden="true">
           <svg width="88" height="44" viewBox="0 0 88 44" fill="none">
-            <path
-              d="M9 37C14 27 21 26 29 29C37 32 42 29 48 18C54 7 61 6 68 12L78 29"
-              stroke="#F0003C"
-              strokeWidth="8.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <circle cx="67" cy="11.5" r="8.5" fill="#FFE600" />
+            <g strokeLinecap="round" strokeLinejoin="round">
+              <path d={BRUSH_STROKE} className="stroke-ink" strokeWidth="13.5" />
+              <path d={BRUSH_STROKE} className="stroke-tomato" strokeWidth="8.5" />
+            </g>
+            <circle cx="67" cy="11.5" r="8.5" className="fill-sun stroke-ink" strokeWidth="2.6" />
           </svg>
         </div>
 
-        <h1 className="font-display text-[44px] leading-none font-bold tracking-[-0.02em] text-ink">
+        <h1 className="text-sticker font-display text-[52px] leading-none font-bold tracking-[0.01em]">
           Píntalo
         </h1>
-        <p className="mx-auto mt-3 max-w-72.5 text-[15px] leading-[1.45] text-muted">
+        <p className="mx-auto mt-4 max-w-72.5 text-[15px] leading-[1.45] font-medium text-ink">
           Dibuja, adivina y ríe con tu grupo. Sin cuentas, sin registro.
         </p>
       </header>
@@ -201,7 +204,7 @@ export function HomeScreen({
         <div
           role="status"
           aria-live="polite"
-          className="mb-4 flex items-center justify-center gap-2.5 rounded-2xl border-2 border-ink bg-cream px-4 py-3 font-display text-[16px] font-bold text-ink"
+          className="mb-4 flex items-center justify-center gap-2.5 rounded-2xl border-2 border-ink bg-paper px-4 py-3 font-display text-[16px] font-bold text-ink"
         >
           <span
             aria-hidden="true"
@@ -214,7 +217,7 @@ export function HomeScreen({
       {errorMessage && (
         <div
           role="alert"
-          className="mb-4 rounded-2xl border-2 border-coral bg-rose-tint px-4 py-3 text-[13.5px] font-medium text-rose-ink"
+          className="mb-4 rounded-2xl border-2 border-tomato bg-tomato-soft px-4 py-3 text-[13.5px] font-medium text-tomato-ink"
         >
           <div className="flex items-start justify-between gap-3">
             <p className="leading-snug">{errorMessage}</p>
@@ -222,7 +225,7 @@ export function HomeScreen({
               <button
                 type="button"
                 onClick={onClearError}
-                className="shrink-0 rounded-lg px-1.5 py-0.5 text-xs font-bold text-rose-ink hover:bg-coral/10"
+                className="shrink-0 rounded-lg px-1.5 py-0.5 text-xs font-bold text-tomato-ink hover:bg-tomato/10"
                 aria-label="Cerrar aviso"
               >
                 ✕
@@ -257,10 +260,10 @@ export function HomeScreen({
                 setNickname(e.target.value);
                 if (nicknameError) setNicknameError(null);
               }}
-              className="w-full rounded-[14px] border-[1.5px] border-[#00B8FF] bg-white px-4 py-3 text-[15.5px] font-medium text-ink placeholder:text-border-dashed focus:border-ink focus:outline-none disabled:opacity-50"
+              className="w-full rounded-[14px] border-2 border-ink bg-paper px-4 py-3 text-[15.5px] font-medium text-ink placeholder:text-muted/85 focus:bg-paint-soft focus:outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-paint disabled:opacity-50"
             />
             {nicknameError && (
-              <p className="mt-1.5 text-[12.5px] font-semibold text-coral">{nicknameError}</p>
+              <p className="mt-1.5 text-[12.5px] font-semibold text-tomato">{nicknameError}</p>
             )}
           </div>
 
@@ -293,11 +296,12 @@ export function HomeScreen({
                     onChange={(e) => handleCodeCharChange(index, e.target.value)}
                     onKeyDown={(e) => handleCodeKeyDown(index, e)}
                     onPaste={handleCodePaste}
-                    className={`h-15 w-full rounded-2xl text-center font-display text-[26px] font-bold uppercase text-ink transition focus:border-2 focus:border-solid focus:border-ink focus:bg-cream focus:outline-none disabled:opacity-50 ${
+                    className={`h-15 w-full rounded-2xl text-center font-display text-[26px] font-bold uppercase text-ink transition focus:border-solid focus:border-ink focus:outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-paint disabled:opacity-50 ${
                       filled
-                        ? 'border-2 border-solid border-ink bg-cream'
-                        : 'border-2 border-dashed border-border-dashed bg-white'
+                        ? 'border-2 border-solid border-ink'
+                        : 'border-2 border-dashed border-muted bg-paper focus:bg-paint-soft'
                     }`}
+                    style={filled ? { backgroundColor: ROOM_CODE_COLORS[index] } : undefined}
                   />
                 );
               })}
@@ -311,7 +315,7 @@ export function HomeScreen({
           <button
             type="submit"
             disabled={isJoining || isMissingEnv || !canJoinWithCode}
-            className="mt-4 h-13.5 w-full rounded-2xl bg-coral px-4 font-display text-[18px] font-bold text-white transition hover:bg-coral-hover active:translate-y-px disabled:cursor-not-allowed disabled:opacity-55"
+            className="btn-ink mt-4 h-13.5 w-full rounded-2xl bg-sun px-4 font-display text-[18px] font-bold text-ink hover:bg-sun-hover"
           >
             {isRejoining ? 'Volviendo a la partida…' : isJoining ? 'Entrando...' : 'Entrar a la sala'}
           </button>
@@ -319,21 +323,21 @@ export function HomeScreen({
       </section>
 
       <div className="my-5 flex items-center gap-3">
-        <div className="h-[1.5px] flex-1 bg-track" />
-        <span className="text-[13px] font-bold text-muted">o</span>
-        <div className="h-[1.5px] flex-1 bg-track" />
+        <div className="h-0.5 flex-1 rounded-full bg-ink/35" />
+        <span className="text-[13px] font-bold text-ink">o</span>
+        <div className="h-0.5 flex-1 rounded-full bg-ink/35" />
       </div>
 
       <button
         type="button"
         onClick={handleCreate}
         disabled={isJoining || isMissingEnv}
-        className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl border-2 border-ink bg-sun px-4 font-display text-[18px] font-bold text-ink transition hover:bg-sun-hover active:translate-y-px disabled:cursor-not-allowed disabled:opacity-55"
+        className="btn-ink flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-pink px-4 font-display text-[18px] font-bold text-ink hover:bg-pink-soft"
       >
         <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
           <path
             d="M9 3.5V14.5M3.5 9H14.5"
-            stroke="#14007A"
+            stroke="currentColor"
             strokeWidth="2.4"
             strokeLinecap="round"
           />
@@ -341,7 +345,7 @@ export function HomeScreen({
         <span>{isJoining ? 'Creando...' : 'Crear sala nueva'}</span>
       </button>
 
-      <p className="mt-7 text-center text-[13px] text-muted">
+      <p className="mt-7 text-center text-[13px] font-medium text-ink">
         De 3 a 12 jugadores · turnos de 60 a 90 s
       </p>
 

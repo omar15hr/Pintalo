@@ -35,14 +35,14 @@ export function ChatFeed({ items, emptyText, className = '', compact = false }: 
       className={`flex flex-col gap-1.5 overflow-y-auto overscroll-contain ${className}`}
     >
       {items.length === 0 ? (
-        <p className={`m-auto px-2 text-center ${textSize} font-medium text-border-dashed`}>{emptyText}</p>
+        <p className={`m-auto px-2 text-center ${textSize} font-medium text-muted`}>{emptyText}</p>
       ) : (
         items.map((item) => {
           if (item.status === 'correct') {
             return (
               <div
                 key={item.id}
-                className={`flex shrink-0 items-center justify-between gap-2 rounded-xl border-[1.5px] border-emerald-accent bg-emerald-tint px-3 py-2 ${textSize} font-bold text-emerald-ink`}
+                className={`flex shrink-0 items-center justify-between gap-2 rounded-xl border-2 border-ink bg-mint px-3 py-2 ${textSize} font-bold text-ink`}
               >
                 <span className="min-w-0 truncate">
                   {item.isOwn
@@ -58,7 +58,7 @@ export function ChatFeed({ items, emptyText, className = '', compact = false }: 
             return (
               <div
                 key={item.id}
-                className={`shrink-0 rounded-xl border-[1.5px] border-[#FF9500] bg-[#FFF27A] px-3 py-2 ${textSize} font-bold break-words text-ink`}
+                className={`shrink-0 rounded-xl border-2 border-ink bg-sun px-3 py-2 ${textSize} font-bold break-words text-ink`}
               >
                 Se acabó el tiempo · era {item.text.toUpperCase()}
               </div>
@@ -69,7 +69,7 @@ export function ChatFeed({ items, emptyText, className = '', compact = false }: 
             return (
               <div
                 key={item.id}
-                className={`shrink-0 rounded-xl bg-rose-tint px-3 py-2 ${textSize} break-words text-rose-ink`}
+                className={`shrink-0 rounded-xl border-2 border-tangerine bg-tangerine-soft px-3 py-1.5 ${textSize} break-words text-tangerine-ink`}
               >
                 <strong className="font-bold">{item.playerName}:</strong> {item.text} ·{' '}
                 <strong className="font-bold">¡casi!</strong>

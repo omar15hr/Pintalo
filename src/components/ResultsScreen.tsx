@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useScreenPaint } from '../hooks/useScreenPaint';
 import { getAvatarColor } from '../lib/constants';
 
 export interface PlayerScore {
@@ -34,6 +35,8 @@ export function ResultsScreen({
   onPlayAgain,
   onLeaveRoom,
 }: ResultsScreenProps) {
+  useScreenPaint('sky');
+
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // A second tap would send another `game:start` and restart the new game
@@ -56,10 +59,10 @@ export function ResultsScreen({
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-97.5 flex-col px-5 py-6">
       <header className="text-center">
-        <p className="text-[14px] font-bold text-muted">
+        <p className="text-[14px] font-bold text-ink">
           Fin de la partida · {totalRounds} rondas
         </p>
-        <h1 className="mt-1 font-display text-[38px] leading-tight font-bold text-ink">
+        <h1 className="text-sticker mt-1.5 font-display text-[40px] leading-tight font-bold tracking-[0.01em] [overflow-wrap:anywhere]">
           {first ? `¡Ganó ${first.nickname}!` : '¡Fin de la partida!'}
         </h1>
       </header>
@@ -79,11 +82,11 @@ export function ResultsScreen({
                 <p className="mt-1.5 max-w-full truncate text-[14px] font-bold text-ink">
                   {second.nickname}
                 </p>
-                <div className="mt-2 flex h-28 w-full flex-col items-center justify-center rounded-t-[18px] border-2 border-b-0 border-ink bg-white px-2">
+                <div className="mt-2 flex h-28 w-full flex-col items-center justify-center rounded-t-[18px] border-2 border-b-0 border-ink bg-grape-soft px-2">
                   <span className="font-display text-[30px] leading-none font-bold text-ink">
                     2
                   </span>
-                  <span className="mt-1.5 text-[13px] font-bold text-muted">
+                  <span className="mt-1.5 text-[13px] font-bold text-ink">
                     {formatPoints(second.score)}
                   </span>
                 </div>
@@ -105,8 +108,8 @@ export function ResultsScreen({
                 >
                   <path
                     d="M3 20L5.5 6L12 13L17 4L22 13L28.5 6L31 20H3Z"
-                    fill="#FFE600"
-                    stroke="#14007A"
+                    className="fill-sun"
+                    stroke="currentColor"
                     strokeWidth="2.4"
                     strokeLinejoin="round"
                   />
@@ -120,9 +123,9 @@ export function ResultsScreen({
                 <p className="mt-1.5 max-w-full truncate text-[15px] font-bold text-ink">
                   {first.nickname}
                 </p>
-                <div className="mt-2 flex h-38 w-full flex-col items-center justify-center rounded-t-[18px] border-2 border-b-0 border-ink bg-coral px-2 text-white">
+                <div className="mt-2 flex h-38 w-full flex-col items-center justify-center rounded-t-[18px] border-2 border-b-0 border-ink bg-sun px-2">
                   <span className="font-display text-[36px] leading-none font-bold">1</span>
-                  <span className="mt-1.5 text-[13.5px] font-bold text-white/95">
+                  <span className="mt-1.5 text-[13.5px] font-bold text-ink">
                     {formatPoints(first.score)}
                   </span>
                 </div>
@@ -143,11 +146,11 @@ export function ResultsScreen({
                 <p className="mt-1.5 max-w-full truncate text-[14px] font-bold text-ink">
                   {third.nickname}
                 </p>
-                <div className="mt-2 flex h-22.5 w-full flex-col items-center justify-center rounded-t-[18px] border-2 border-b-0 border-ink bg-white px-2">
+                <div className="mt-2 flex h-22.5 w-full flex-col items-center justify-center rounded-t-[18px] border-2 border-b-0 border-ink bg-tangerine px-2">
                   <span className="font-display text-[28px] leading-none font-bold text-ink">
                     3
                   </span>
-                  <span className="mt-1.5 text-[13px] font-bold text-muted">
+                  <span className="mt-1.5 text-[13px] font-bold text-ink">
                     {formatPoints(third.score)}
                   </span>
                 </div>
@@ -157,7 +160,7 @@ export function ResultsScreen({
         </div>
 
         {rest.length > 0 ? (
-          <ul className="divide-y divide-[#00D4FF] overflow-hidden rounded-b-[20px] border-2 border-ink bg-white">
+          <ul className="divide-y-2 divide-ink/10 overflow-hidden rounded-b-[20px] border-2 border-ink bg-paper">
             {rest.map((player, idx) => (
               <li
                 key={player.id}
@@ -168,7 +171,7 @@ export function ResultsScreen({
                     {idx + 4}
                   </span>
                   <span
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-display text-[14px] font-bold text-ink uppercase"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-ink font-display text-[14px] font-bold text-ink uppercase"
                     style={{ backgroundColor: getAvatarColor(player.colorIndex) }}
                   >
                     {player.nickname.charAt(0)}
@@ -189,7 +192,7 @@ export function ResultsScreen({
       </section>
 
       <section className="mt-4 grid grid-cols-2 gap-3" aria-label="Destacados de la partida">
-        <div className="rounded-[18px] border-[1.5px] border-border-soft bg-white px-3.5 py-3">
+        <div className="rounded-[18px] border-2 border-ink bg-grape-soft px-3.5 py-3">
           <p className="text-[11px] font-bold tracking-[0.06em] text-muted uppercase">
             Adivinó más rápido
           </p>
@@ -198,7 +201,7 @@ export function ResultsScreen({
           </p>
         </div>
 
-        <div className="rounded-[18px] border-[1.5px] border-border-soft bg-white px-3.5 py-3">
+        <div className="rounded-[18px] border-2 border-ink bg-pink-soft px-3.5 py-3">
           <p className="text-[11px] font-bold tracking-[0.06em] text-muted uppercase">
             Dibujo más rápido
           </p>
@@ -210,7 +213,7 @@ export function ResultsScreen({
 
       <footer className="mt-auto space-y-3 pt-6">
         {playAgainMode === 'waiting' ? (
-          <p className="flex h-14 w-full items-center justify-center px-4 text-center font-display text-[17.5px] font-bold text-muted">
+          <p className="flex h-14 w-full items-center justify-center px-4 text-center font-display text-[17.5px] font-bold text-ink">
             Esperando al anfitrión…
           </p>
         ) : (
@@ -218,7 +221,7 @@ export function ResultsScreen({
             type="button"
             disabled={isSubmitting}
             onClick={() => void handlePlayAgain()}
-            className="h-14 w-full rounded-2xl bg-coral px-4 font-display text-[17.5px] font-bold text-white transition hover:bg-coral-hover active:translate-y-px disabled:cursor-not-allowed disabled:opacity-55"
+            className="btn-ink h-14 w-full rounded-2xl bg-sun px-4 font-display text-[17.5px] font-bold text-ink hover:bg-sun-hover"
           >
             {playAgainMode === 'restart' ? 'Jugar otra vez' : 'Volver al lobby'}
           </button>
@@ -227,7 +230,7 @@ export function ResultsScreen({
         <button
           type="button"
           onClick={() => void onLeaveRoom()}
-          className="h-14 w-full rounded-2xl border-2 border-ink bg-white px-4 font-display text-[17.5px] font-bold text-ink transition hover:bg-cream active:translate-y-px"
+          className="btn-ink h-14 w-full rounded-2xl bg-paper px-4 font-display text-[17.5px] font-bold text-ink hover:bg-paint-soft"
         >
           Salir de la sala
         </button>

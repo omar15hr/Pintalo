@@ -1153,6 +1153,7 @@ export function GameFlow({
       <GuesserScreen
         key={`guess-${turnIndex}`}
         drawerName={drawerMeta.nickname}
+        drawerColorIndex={drawerMeta.colorIndex}
         round={round}
         totalRounds={totalRounds}
         secretWord={secretWord}
