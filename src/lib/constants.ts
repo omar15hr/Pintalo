@@ -28,11 +28,6 @@ export const NEAR_MISS_POINTS = 10;
 export const MAX_HINTS = 2;
 export const HINT_THRESHOLDS = [0.5, 0.75] as const;
 
-/** Reacciones con emoji (SPEC 10). */
-export const REACTION_DURATION_MS = 1800;
-export const REACTION_COOLDOWN_MS = 1000;
-export const MAX_VISIBLE_REACTIONS = 12;
-
 /**
  * Teclado del móvil (SPEC 13): se da por abierto si, con el campo enfocado, la
  * altura visible baja al menos esto respecto a la de referencia.

@@ -154,44 +154,6 @@
     5px 7px var(--color-ink);
 }
 
-/* Reacciones sobre el lienzo (SPEC 10). El envoltorio ocupa todo el alto para
-   que el recorrido sea relativo al lienzo y se anime solo con transform. */
-.reaction-float {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 2.5rem;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  animation: reaction-rise ease-out forwards;
-}
-
-.reaction-emoji {
-  font-size: 2rem;
-  line-height: 1.25;
-}
-
-@keyframes reaction-rise {
-  0% { transform: translateY(0); opacity: 0; }
-  10% { opacity: 1; }
-  70% { opacity: 1; }
-  100% { transform: translateY(-75%); opacity: 0; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .reaction-float {
-    animation-name: reaction-fade;
-  }
-}
-
-@keyframes reaction-fade {
-  0% { opacity: 0; }
-  10% { opacity: 1; }
-  70% { opacity: 1; }
-  100% { opacity: 0; }
-}
-
 /* Tarjeta al terminar el turno (SPEC 12). Tamaños en cqw: relativos al lienzo. */
 .announcement-backdrop {
   animation: announcement-fade 200ms ease-out both;

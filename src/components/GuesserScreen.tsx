@@ -4,11 +4,9 @@ import { useScreenPaint } from '../hooks/useScreenPaint';
 import { CLOSE_HINT_MS, getAvatarColor } from '../lib/constants';
 import { createId } from '../lib/id';
 import { isCloseGuess, isCorrectGuess } from '../lib/text';
-import type { DrawStroke, ReactionEmoji } from '../types/room';
+import type { DrawStroke } from '../types/room';
 import { ChatFeed } from './ChatFeed';
 import { CountdownRing } from './CountdownRing';
-import { ReactionBar } from './ReactionBar';
-import { ReactionLayer, type FloatingReaction } from './ReactionLayer';
 import { TurnAnnouncement, type Announcement } from './TurnAnnouncement';
 
 export interface GuessItem {
@@ -43,10 +41,8 @@ interface GuesserScreenProps {
   previewIllustration?: boolean;
   /** Posiciones de wordChars que se muestran como letra en lugar de raya. */
   revealedPositions?: number[];
-  reactions?: FloatingReaction[];
   /** Tarjeta sobre el lienzo al terminar el turno (solo durante `reveal`). */
   announcement?: Announcement | null;
-  onReact?: (emoji: ReactionEmoji) => void;
   /** Solo vista previa: fuerza el estado de teclado abierto y la etiqueta `¡casi!`. */
   previewKeyboardOpen?: boolean;
 }
@@ -74,9 +70,7 @@ export function GuesserScreen({
   onFinishGame,
   previewIllustration = false,
   revealedPositions = [],
-  reactions = [],
   announcement = null,
-  onReact,
   previewKeyboardOpen = false,
 }: GuesserScreenProps) {
   useScreenPaint('grape');
@@ -410,13 +404,6 @@ export function GuesserScreen({
           )}
 
           {announcement && <TurnAnnouncement announcement={announcement} />}
-          <ReactionLayer reactions={reactions} />
-          {/* Sigue activa con `locked`: en la pausa tras el turno aún se puede reaccionar */}
-          {onReact && (
-            <div className="absolute right-1.5 bottom-1.5">
-              <ReactionBar disabled={false} onReact={onReact} />
-            </div>
-          )}
         </section>
       </div>
 
@@ -501,7 +488,9 @@ export function GuesserScreen({
           <button
             type="submit"
             disabled={locked || !guessInput.trim()}
-            className="btn-ink h-12 shrink-0 rounded-full bg-sun px-4.5 text-[16px] font-bold text-ink hover:bg-sun-hover"
+            // Evita robar el foco al campo: el teclado no se cierra ni desplaza el botón antes del click.
+            onMouseDown={(e) => e.preventDefault()}
+            className="btn-ink h-12 shrink-0 touch-manipulation rounded-full bg-sun px-4.5 text-[16px] font-bold text-ink hover:bg-sun-hover"
           >
             Enviar
           </button>

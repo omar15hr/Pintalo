@@ -184,7 +184,6 @@ function PreviewRouter({ screen }: { screen: string }) {
         locked={announcement !== null}
         winnerName={announcement?.kind === 'guessed' ? announcement.winnerName : null}
         announcement={announcement}
-        onReact={() => {}}
         previewKeyboardOpen={keyboardOpen}
         onFinishGame={() => setStep('6')}
       />

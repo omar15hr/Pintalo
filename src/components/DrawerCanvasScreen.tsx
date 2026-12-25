@@ -6,7 +6,6 @@ import type { DrawStroke, NormalizedPoint } from '../types/room';
 import { ChatFeed } from './ChatFeed';
 import { CountdownRing } from './CountdownRing';
 import type { GuessItem } from './GuesserScreen';
-import { ReactionLayer, type FloatingReaction } from './ReactionLayer';
 import { TimeBar } from './TimeBar';
 import { TurnAnnouncement, type Announcement } from './TurnAnnouncement';
 
@@ -35,7 +34,6 @@ interface DrawerCanvasScreenProps {
   previewIllustration?: boolean;
   /** Turn already won: drawing, undo, clear and tool changes are disabled. */
   locked?: boolean;
-  reactions?: FloatingReaction[];
   /** Tarjeta sobre el lienzo al terminar el turno (solo durante `reveal`). */
   announcement?: Announcement | null;
 }
@@ -60,7 +58,6 @@ export function DrawerCanvasScreen({
   onClear,
   previewIllustration = false,
   locked = false,
-  reactions = [],
   announcement = null,
 }: DrawerCanvasScreenProps) {
   useScreenPaint('pink');
@@ -334,7 +331,6 @@ export function DrawerCanvasScreen({
         />
 
         {announcement && <TurnAnnouncement announcement={announcement} />}
-        <ReactionLayer reactions={reactions} />
       </div>
 
       <section
