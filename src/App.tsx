@@ -34,6 +34,7 @@ const PREVIEW_PLAYERS: Player[] = [
 ];
 
 const PREVIEW_GUESSES: GuessItem[] = [
+  { id: '0', playerName: 'Camila', text: 'perro', status: 'normal' },
   { id: '1', playerName: 'Diego', text: 'caballo', status: 'normal' },
   { id: '2', playerName: 'Tomás', text: 'llama', status: 'normal' },
   { id: '3', playerName: 'Camila', text: 'dinosaurio', status: 'normal' },
@@ -68,6 +69,11 @@ function getPreviewAnnouncementFromUrl(): Announcement | null {
   return null;
 }
 
+/** `&teclado=1`: vista previa 5 como si el teclado del móvil estuviera abierto (SPEC 13). */
+function getPreviewKeyboardOpenFromUrl(): boolean {
+  return new URLSearchParams(window.location.search).get('teclado') === '1';
+}
+
 function updateRoomQueryParam(code: string | null): void {
   const url = new URL(window.location.href);
   if (code) {
@@ -82,6 +88,7 @@ function PreviewRouter({ screen }: { screen: string }) {
   const [step, setStep] = useState(screen);
   const [turnDuration, setTurnDuration] = useState<TurnDuration>(75);
   const [announcement] = useState<Announcement | null>(() => getPreviewAnnouncementFromUrl());
+  const [keyboardOpen] = useState(() => getPreviewKeyboardOpenFromUrl());
 
   if (step === '1' || step === '7') {
     return (
@@ -169,6 +176,7 @@ function PreviewRouter({ screen }: { screen: string }) {
         winnerName={announcement?.kind === 'guessed' ? announcement.winnerName : null}
         announcement={announcement}
         onReact={() => {}}
+        previewKeyboardOpen={keyboardOpen}
         onFinishGame={() => setStep('6')}
       />
     );

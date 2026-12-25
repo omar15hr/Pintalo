@@ -33,6 +33,14 @@ export const REACTION_DURATION_MS = 1800;
 export const REACTION_COOLDOWN_MS = 1000;
 export const MAX_VISIBLE_REACTIONS = 12;
 
+/**
+ * Teclado del móvil (SPEC 13): se da por abierto si, con el campo enfocado, la
+ * altura visible baja al menos esto respecto a la de referencia.
+ */
+export const KEYBOARD_MIN_DROP_PX = 120;
+/** Duración de la etiqueta `¡casi!` junto al campo con el teclado abierto. */
+export const CLOSE_HINT_MS = 3000;
+
 /** Fracción del tiempo restante a partir de la cual el reloj pasa a naranja y a rojo. */
 export const TIME_WARNING_RATIO = 0.5;
 export const TIME_URGENT_RATIO = 0.25;

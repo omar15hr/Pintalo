@@ -1,6 +1,6 @@
 # SPEC 13 — Adivinar con el teclado abierto: dibujo siempre visible y chat de 4 mensajes
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 07, SPEC 09, SPEC 10, SPEC 12
 > **Fecha:** 2026-12-25
 > **Objetivo:** Que quien adivina vea en el móvil el dibujo y el campo de respuesta a la vez con el teclado abierto, y el dibujo más los 4 últimos mensajes del chat con el teclado cerrado.

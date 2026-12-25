@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useKeyboardOpen } from '../hooks/useKeyboardOpen';
 import { useScreenPaint } from '../hooks/useScreenPaint';
-import { getAvatarColor } from '../lib/constants';
+import { CLOSE_HINT_MS, getAvatarColor } from '../lib/constants';
 import { createId } from '../lib/id';
 import { isCloseGuess, isCorrectGuess } from '../lib/text';
 import type { DrawStroke, ReactionEmoji } from '../types/room';
@@ -46,9 +47,13 @@ interface GuesserScreenProps {
   /** Tarjeta sobre el lienzo al terminar el turno (solo durante `reveal`). */
   announcement?: Announcement | null;
   onReact?: (emoji: ReactionEmoji) => void;
+  /** Solo vista previa: fuerza el estado de teclado abierto y la etiqueta `¡casi!`. */
+  previewKeyboardOpen?: boolean;
 }
 
 const GUESS_MAX_LENGTH = 40;
+/** Mensajes del chat plegado: su altura fija evita que el dibujo cambie de tamaño. */
+const VISIBLE_GUESSES = 4;
 
 export function GuesserScreen({
   drawerName,
@@ -72,6 +77,7 @@ export function GuesserScreen({
   reactions = [],
   announcement = null,
   onReact,
+  previewKeyboardOpen = false,
 }: GuesserScreenProps) {
   useScreenPaint('grape');
 
@@ -80,8 +86,68 @@ export function GuesserScreen({
   const [guessInput, setGuessInput] = useState('');
   const [internalGuesses, setInternalGuesses] = useState<GuessItem[]>(initialGuesses);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [inputFocused, setInputFocused] = useState(false);
+  const [closeHintVisible, setCloseHintVisible] = useState(false);
 
   const guesses = controlledGuesses ?? internalGuesses;
+
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const { keyboardOpen, visibleHeight, offsetTop } = useKeyboardOpen(inputFocused);
+  // Con `locked` (fase `reveal`) el teclado se da por cerrado y vuelve el chat con el aviso.
+  const keyboardUi = !locked && (previewKeyboardOpen || keyboardOpen);
+
+  // El campo usa autoFocus: puede tener el foco antes de que se oiga `onFocus`.
+  useEffect(() => {
+    if (document.activeElement === inputRef.current) setInputFocused(true);
+  }, []);
+
+  // Al bloquearse el turno se suelta el foco para que el teclado se cierre de verdad.
+  useEffect(() => {
+    if (locked) inputRef.current?.blur();
+  }, [locked]);
+
+  // Al abrir el teclado se cierra el historial; al cerrarlo vuelven los últimos mensajes.
+  useEffect(() => {
+    if (keyboardUi) setHistoryOpen(false);
+  }, [keyboardUi]);
+
+  // Etiqueta `¡casi!` junto al campo: solo para mensajes propios cercanos nuevos.
+  const seenGuessCountRef = useRef(guesses.length);
+  const closeHintTimerRef = useRef<number | null>(null);
+
+  const hideCloseHint = useCallback(() => {
+    if (closeHintTimerRef.current !== null) {
+      window.clearTimeout(closeHintTimerRef.current);
+      closeHintTimerRef.current = null;
+    }
+    setCloseHintVisible(false);
+  }, []);
+
+  useEffect(() => {
+    const previousCount = seenGuessCountRef.current;
+    seenGuessCountRef.current = guesses.length;
+    if (guesses.length <= previousCount) return;
+    const hasOwnClose = guesses
+      .slice(previousCount)
+      .some((guess) => guess.isOwn && guess.status === 'close');
+    if (!hasOwnClose) return;
+
+    if (closeHintTimerRef.current !== null) window.clearTimeout(closeHintTimerRef.current);
+    setCloseHintVisible(true);
+    closeHintTimerRef.current = window.setTimeout(() => {
+      closeHintTimerRef.current = null;
+      setCloseHintVisible(false);
+    }, CLOSE_HINT_MS);
+  }, [guesses]);
+
+  useEffect(
+    () => () => {
+      if (closeHintTimerRef.current !== null) window.clearTimeout(closeHintTimerRef.current);
+    },
+    [],
+  );
+
+  const showCloseHint = keyboardUi && (closeHintVisible || previewKeyboardOpen);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -177,12 +243,16 @@ export function GuesserScreen({
   const trimmedWord = secretWord.trim();
   const wordChars = trimmedWord.split('');
   const letterCount = trimmedWord.replace(/\s+/g, '').length;
-  const visibleGuesses = historyOpen ? guesses : guesses.slice(-2);
+  const hasHistory = guesses.length > VISIBLE_GUESSES;
+  const showHistory = historyOpen && hasHistory && !keyboardUi;
+  const visibleGuesses = showHistory ? guesses : guesses.slice(-VISIBLE_GUESSES);
 
   const handleGuessSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const text = guessInput.replace(/\s+/g, ' ').trim().slice(0, GUESS_MAX_LENGTH);
     if (!text || locked) return;
+    // Un intento nuevo sustituye al aviso anterior.
+    hideCloseHint();
 
     if (onSubmitGuess) {
       onSubmitGuess(text);
@@ -223,7 +293,14 @@ export function GuesserScreen({
     'flex items-center gap-2 rounded-full border-2 border-ink bg-paper shadow-[3px_4px_0_var(--color-ink)]';
 
   return (
-    <main className="relative mx-auto flex h-dvh min-h-150 w-full max-w-107.5 flex-col">
+    // Con el teclado abierto la pantalla ocupa justo la zona visible sobre el teclado
+    // (fija y compensando `offsetTop`, para que iOS no la desplace) y no hay scroll de página.
+    <main
+      className={`mx-auto flex w-full max-w-107.5 flex-col ${
+        keyboardUi ? 'fixed inset-x-0' : 'relative h-dvh min-h-150'
+      }`}
+      style={keyboardUi ? { top: offsetTop, height: visibleHeight } : undefined}
+    >
       <header className="z-10 flex items-center gap-2 px-3.5 pt-3.5">
         <div className={`${hudPill} p-1`}>
           <CountdownRing secondsLeft={secondsLeft} totalSeconds={totalSeconds} size={38} />
@@ -279,7 +356,7 @@ export function GuesserScreen({
 
       {/* The board keeps the drawer's 1.06:1 ratio (strokes are normalized to it)
           and takes the largest size that fits the free space. */}
-      <div className="flex min-h-0 flex-1 items-center justify-center px-2 pt-3 pb-4 [container-type:size]">
+      <div className="flex min-h-0 flex-1 items-center justify-center px-2 pt-3 pb-2 [container-type:size]">
         <section
           ref={containerRef}
           aria-label={`Dibujo de ${drawerName} en vivo`}
@@ -345,57 +422,82 @@ export function GuesserScreen({
 
       <section
         aria-label="Intentos"
-        className="card-ink z-10 mx-2.5 mb-2.5 shrink-0 px-3 pt-2 pb-3"
+        className="card-ink z-10 mx-1.5 mb-1.5 shrink-0 px-3 pt-2 pb-3"
       >
-        <button
-          type="button"
-          aria-expanded={historyOpen}
-          aria-controls="guess-history"
-          onClick={() => setHistoryOpen((open) => !open)}
-          className="block w-full rounded-xl pt-1 pb-2 text-[12px] font-semibold text-muted focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink"
+        {/* Con el teclado abierto solo queda el campo: el chat vuelve al cerrarlo,
+            montado de nuevo y con scroll en el último mensaje. */}
+        {!keyboardUi && (
+          <>
+            <div className="mb-1.5 flex h-4 items-center justify-between gap-2">
+              <span className="text-[12px] font-semibold text-muted">
+                {guesses.length} {guesses.length === 1 ? 'intento' : 'intentos'}
+              </span>
+              {hasHistory && (
+                <button
+                  type="button"
+                  aria-expanded={showHistory}
+                  aria-controls="guess-history"
+                  onClick={() => setHistoryOpen((open) => !open)}
+                  className="rounded-md text-[12px] leading-4 font-bold text-ink underline underline-offset-2 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                >
+                  {showHistory ? 'Ocultar' : 'Ver todos'}
+                </button>
+              )}
+            </div>
+
+            <div id="guess-history">
+              <ChatFeed
+                items={visibleGuesses}
+                emptyText="Aún nadie ha escrito. ¡Sé el primero en adivinar!"
+                className={showHistory ? 'max-h-[min(45dvh,360px)] pb-1' : 'h-26.5'}
+              />
+            </div>
+          </>
+        )}
+
+        <form
+          onSubmit={handleGuessSubmit}
+          className={`flex items-center gap-2 ${keyboardUi ? '' : 'mt-2.5'}`}
         >
-          <span aria-hidden="true" className="mx-auto mb-1.5 block h-1.25 w-10 rounded-full bg-ink/20" />
-          {historyOpen
-            ? 'Ocultar intentos'
-            : guesses.length > 2
-              ? `Ver los ${guesses.length} intentos`
-              : `${guesses.length} ${guesses.length === 1 ? 'intento' : 'intentos'}`}
-        </button>
-
-        <div id="guess-history">
-          <ChatFeed
-            items={visibleGuesses}
-            emptyText="Aún nadie ha escrito. ¡Sé el primero en adivinar!"
-            className={historyOpen ? 'max-h-[min(45dvh,360px)] pb-1' : 'max-h-23 pb-1'}
-          />
-        </div>
-
-        <form onSubmit={handleGuessSubmit} className="mt-2.5 flex items-center gap-2">
           <label htmlFor="guess-input" className="sr-only">
             Tu respuesta (no importan tildes ni mayúsculas)
           </label>
-          <input
-            id="guess-input"
-            type="text"
-            value={guessInput}
-            disabled={locked}
-            maxLength={GUESS_MAX_LENGTH}
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            enterKeyHint="send"
-            autoFocus
-            placeholder={
-              locked
-                ? winnerName
-                  ? `¡${winnerName} adivinó!`
-                  : '¡Se acabó el tiempo!'
-                : 'Escribe tu respuesta…'
-            }
-            onChange={(e) => setGuessInput(e.target.value)}
-            className="h-12 min-w-0 flex-1 rounded-full border-2 border-ink bg-paint-soft px-4 text-[16px] font-medium text-ink placeholder:text-muted focus:outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-paint disabled:border-disabled-ink disabled:bg-disabled disabled:placeholder:text-disabled-ink"
-          />
+          <div className="relative min-w-0 flex-1">
+            <input
+              ref={inputRef}
+              id="guess-input"
+              type="text"
+              value={guessInput}
+              disabled={locked}
+              maxLength={GUESS_MAX_LENGTH}
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              enterKeyHint="send"
+              autoFocus
+              placeholder={
+                locked
+                  ? winnerName
+                    ? `¡${winnerName} adivinó!`
+                    : '¡Se acabó el tiempo!'
+                  : 'Escribe tu respuesta…'
+              }
+              onChange={(e) => setGuessInput(e.target.value)}
+              onFocus={() => setInputFocused(true)}
+              onBlur={() => setInputFocused(false)}
+              className="h-12 w-full rounded-full border-2 border-ink bg-paint-soft px-4 text-[16px] font-medium text-ink placeholder:text-muted focus:outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-paint disabled:border-disabled-ink disabled:bg-disabled disabled:placeholder:text-disabled-ink"
+            />
+            {/* Pegada al borde del campo, sin ocupar una fila. */}
+            {showCloseHint && (
+              <span
+                role="status"
+                className="pointer-events-none absolute -top-2 right-4 rounded-full border-2 border-tangerine bg-tangerine-soft px-2 py-0.5 text-[11px] leading-none font-bold text-tangerine-ink"
+              >
+                ¡casi!
+              </span>
+            )}
+          </div>
           <button
             type="submit"
             disabled={locked || !guessInput.trim()}
@@ -405,7 +507,7 @@ export function GuesserScreen({
           </button>
         </form>
 
-        {onFinishGame && (
+        {onFinishGame && !keyboardUi && (
           <div className="mt-2 text-center">
             <button
               type="button"
