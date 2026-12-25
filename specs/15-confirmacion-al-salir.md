@@ -1,6 +1,6 @@
 # SPEC 15 — Confirmación antes de salir al pulsar «Atrás»
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01, SPEC 05, SPEC 13
 > **Fecha:** 2026-12-25
 > **Objetivo:** Mostrar un diálogo propio de confirmación cuando el jugador pulsa el botón «Atrás» del navegador o del móvil en cualquier pantalla, de modo que varios toques seguidos no lo saquen de Píntalo ni cierren la pestaña sin confirmación explícita.
