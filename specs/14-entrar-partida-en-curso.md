@@ -1,6 +1,6 @@
 # SPEC 14 — Entrar a una partida ya empezada con el código
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01, SPEC 04, SPEC 05
 > **Fecha:** 2026-12-25
 > **Objetivo:** Permitir que cualquier jugador entre con el código a una partida ya empezada (hasta el límite de 12 conectados), recibiendo los mismos dibujos pendientes que la mayoría del grupo.

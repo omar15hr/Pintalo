@@ -17,6 +17,7 @@ import type {
   NormalizedPoint,
   Player,
   ReactionEmoji,
+  RejoinMode,
   ScoreBoard,
   TurnDuration,
   TurnEndReason,
@@ -26,6 +27,7 @@ import { getHintCount, getHintPositions, getVisibleHintCount } from '../lib/hint
 import { createId } from '../lib/id';
 import {
   applyTurnDrawCount,
+  computeLateJoinDrawCount,
   createInitialDrawCounts,
   getPlayerDrawCount,
   normalizeDrawsPerPlayer,
@@ -53,8 +55,9 @@ interface GameFlowProps {
   isHost: boolean;
   turnDuration: TurnDuration;
   gameStartConfig: GameStartConfig | null;
-  /** Coming back to this game: ask the host for `game:state`. */
+  /** Entering or coming back to this game: ask the host for `game:state`. */
   isRejoining: boolean;
+  rejoinMode: RejoinMode;
   onRejoinHandled: () => void;
   sendGameEvent: (event: GameBroadcastEvent) => void;
   subscribeGameEvents: (listener: (event: GameBroadcastEvent) => void) => () => void;
@@ -114,6 +117,7 @@ export function GameFlow({
   turnDuration,
   gameStartConfig,
   isRejoining,
+  rejoinMode,
   onRejoinHandled,
   sendGameEvent,
   subscribeGameEvents,
@@ -274,8 +278,48 @@ export function GameFlow({
   const liveStrokeIdsRef = useRef<string[]>([]);
   const lastSyncRequestRef = useRef<number>(0);
   /** Coming back to the game: whether the host's `game:state` already arrived. */
-  const gameStateReceivedRef = useRef(false);
+  const gameStateReceivedRef = useRef(!isRejoining);
   const [stateRequestNonce, setStateRequestNonce] = useState(0);
+
+  /**
+   * Host only: initializes `drawCounts` (via mode of connected players) and `scores` (0)
+   * for any player that does not yet have an entry in `drawCountsRef`.
+   */
+  const ensureLateJoinersInitialized = useCallback(
+    (candidateIds: readonly string[]) => {
+      if (!isHostRef.current || stateRef.current.phase === 'rejoining') return;
+
+      const currentDrawCounts = drawCountsRef.current;
+      const missingIds: string[] = [];
+      for (const id of candidateIds) {
+        if (!id || Object.prototype.hasOwnProperty.call(currentDrawCounts, id)) continue;
+        if (!missingIds.includes(id)) missingIds.push(id);
+      }
+      if (missingIds.length === 0) return;
+
+      const activeIds = playersRef.current.map((p) => p.id);
+      const nextDrawCounts: DrawCounts = { ...currentDrawCounts };
+      const nextScores: ScoreBoard = { ...scoresRef.current };
+
+      for (const id of missingIds) {
+        nextDrawCounts[id] = computeLateJoinDrawCount(
+          currentDrawCounts,
+          activeIds,
+          id,
+          totalRounds,
+        );
+        if (!Object.prototype.hasOwnProperty.call(nextScores, id)) {
+          nextScores[id] = 0;
+        }
+      }
+
+      drawCountsRef.current = nextDrawCounts;
+      scoresRef.current = nextScores;
+      setDrawCounts(nextDrawCounts);
+      setScores(nextScores);
+    },
+    [totalRounds],
+  );
 
   const requestSync = useCallback(
     (forTurnIndex: number, force = false) => {
@@ -601,6 +645,7 @@ export function GameFlow({
         // Only the host answers, with its own view of the game
         if (!isHostRef.current || event.requesterId === currentPlayerId) return;
         if (current.phase === 'rejoining') return;
+        ensureLateJoinersInitialized([event.requesterId]);
         sendGameEvent({
           type: 'game:state',
           targetId: event.requesterId,
@@ -618,7 +663,60 @@ export function GameFlow({
       }
 
       if (event.type === 'game:state') {
-        if (event.targetId !== currentPlayerId || current.phase !== 'rejoining') return;
+        if (event.targetId !== currentPlayerId) {
+          // Other clients adopt late joiners introduced in `game:state` so UI counts,
+          // next-drawer previews, and any future host takeover stay consistent.
+          if (current.phase === 'rejoining' || event.turnIndex < current.turnIndex) return;
+          const currentDrawCounts = drawCountsRef.current;
+          let nextDrawCounts: DrawCounts | null = null;
+          let nextScores: ScoreBoard | null = null;
+
+          for (const [id, count] of Object.entries(event.drawCounts)) {
+            if (Object.prototype.hasOwnProperty.call(currentDrawCounts, id)) continue;
+            if (!nextDrawCounts) nextDrawCounts = { ...currentDrawCounts };
+            nextDrawCounts[id] = count;
+            if (!Object.prototype.hasOwnProperty.call(scoresRef.current, id)) {
+              if (!nextScores) nextScores = { ...scoresRef.current };
+              nextScores[id] = event.scores[id] ?? 0;
+            }
+          }
+
+          if (nextDrawCounts) {
+            drawCountsRef.current = nextDrawCounts;
+            setDrawCounts(nextDrawCounts);
+          }
+          if (nextScores) {
+            scoresRef.current = nextScores;
+            setScores(nextScores);
+          }
+          return;
+        }
+
+        if (current.phase !== 'rejoining') {
+          // `turn:sync` may have already moved us into `drawing` before `game:state` arrived:
+          // adopt scores, drawCounts and awards once without resetting the phase.
+          if (gameStateReceivedRef.current || event.turnIndex < current.turnIndex) return;
+          gameStateReceivedRef.current = true;
+
+          if (turnEndAppliedRef.current < event.turnIndex && current.phase !== 'results') {
+            scoresRef.current = event.scores;
+            drawCountsRef.current = event.drawCounts;
+            setScores(event.scores);
+            setDrawCounts(event.drawCounts);
+          }
+          if (event.fastestGuess) {
+            setFastestGuess((prev) =>
+              !prev || event.fastestGuess!.seconds < prev.seconds ? event.fastestGuess : prev,
+            );
+          }
+          if (event.fastestDrawing) {
+            setFastestDrawing((prev) =>
+              !prev || event.fastestDrawing!.seconds < prev.seconds ? event.fastestDrawing : prev,
+            );
+          }
+          return;
+        }
+
         // Older than what a `turn:sync` already gave us
         if (event.turnIndex < current.turnIndex) return;
         gameStateReceivedRef.current = true;
@@ -826,9 +924,16 @@ export function GameFlow({
     requestSync,
     sendSync,
     emitTurnEnd,
+    ensureLateJoinersInitialized,
     sendGameEvent,
     addReaction,
   ]);
+
+  // Host: initialize any newly connected players as soon as they appear in Presence
+  useEffect(() => {
+    if (!isHost || phase === 'rejoining') return;
+    ensureLateJoinersInitialized(players.map((p) => p.id));
+  }, [isHost, phase, players, ensureLateJoinersInitialized]);
 
   // Coming back to the game (reload or socket drop): wait for the host's state
   useEffect(() => {
@@ -937,6 +1042,8 @@ export function GameFlow({
       if (turnAdvancedSentRef.current >= turnIndex) return;
       turnAdvancedSentRef.current = turnIndex;
 
+      ensureLateJoinersInitialized(playersRef.current.map((p) => p.id));
+
       const next = selectNextTurn({
         turnOrder: initialOrder,
         activePlayerIds: playersRef.current.map((p) => p.id),
@@ -967,7 +1074,16 @@ export function GameFlow({
     }, TURN_SUMMARY_SECONDS * 1000);
 
     return () => window.clearTimeout(timer);
-  }, [isHost, phase, turnIndex, initialOrder, roundSeed, totalRounds, sendGameEvent]);
+  }, [
+    isHost,
+    phase,
+    turnIndex,
+    initialOrder,
+    roundSeed,
+    totalRounds,
+    ensureLateJoinersInitialized,
+    sendGameEvent,
+  ]);
 
   const isDrawer = currentPlayerId === drawerId;
   const drawerMeta = getPlayerMeta(drawerId);
@@ -1138,7 +1254,9 @@ export function GameFlow({
   );
 
   const standings = useMemo<PlayerScore[]>(() => {
-    const ids = Array.from(new Set([...initialOrder, ...players.map((p) => p.id)]));
+    const ids = Array.from(
+      new Set([...initialOrder, ...players.map((p) => p.id), ...Object.keys(scores)]),
+    );
     return ids.map((id) => {
       const meta = getPlayerMeta(id);
       return {
@@ -1166,7 +1284,7 @@ export function GameFlow({
   );
 
   if (phase === 'rejoining') {
-    return <RejoiningScreen round={round} totalRounds={totalRounds} />;
+    return <RejoiningScreen round={round} totalRounds={totalRounds} mode={rejoinMode} />;
   }
 
   if (phase === 'choosing') {

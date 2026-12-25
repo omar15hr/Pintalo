@@ -54,6 +54,9 @@ export interface GameStartConfig {
   startedAt: number;
 }
 
+/** Origen de la sincronización al entrar a una partida en curso. */
+export type RejoinMode = 'rejoin' | 'join';
+
 /** Únicos emojis válidos en la red (SPEC 10). */
 export const REACTION_EMOJIS = ['😂', '🔥', '👏', '😮', '🤔', '💀'] as const;
 export type ReactionEmoji = (typeof REACTION_EMOJIS)[number];
@@ -69,7 +72,7 @@ export type RoomBroadcastEvent =
     }
   | { type: 'game:return_to_lobby'; triggeredBy: string }
   | { type: 'room:settings'; turnDuration: TurnDuration; updatedBy: string }
-  /** A player who was in the current game asks the host to let them back in. */
+  /** A player asks the host to enter a game in progress (rejoining or late join). */
   | { type: 'room:rejoin_request'; playerId: string }
   | {
       type: 'room:rejoin_accept';
@@ -77,7 +80,11 @@ export type RoomBroadcastEvent =
       turnDuration: TurnDuration;
       gameStartConfig: GameStartConfig;
     }
-  | { type: 'room:rejoin_reject'; targetId: string };
+  | {
+      type: 'room:rejoin_reject';
+      targetId: string;
+      reason?: 'ROOM_FULL' | 'GAME_ALREADY_STARTED';
+    };
 
 /** Phases of a game as the host reports them in `game:state`. */
 export type GameStatePhase = 'choosing' | 'drawing' | 'reveal' | 'turn-end' | 'results';
@@ -201,6 +208,10 @@ export interface RoomState {
   isJoining: boolean;
   error: RoomErrorCode | null;
   gameStartConfig: GameStartConfig | null;
-  /** True after coming back to a game in progress: GameFlow asks the host for `game:state`. */
+  /** True after coming back to or joining a game in progress: GameFlow asks the host for `game:state`. */
   isRejoining: boolean;
+  /** Solo true mientras corre la reconexión automática al recargar (`rejoinRoom`). */
+  isAutoRejoining: boolean;
+  /** Distingue "Volviendo a la partida…" ('rejoin') de "Entrando a la partida…" ('join'). */
+  rejoinMode: RejoinMode;
 }

@@ -25,6 +25,7 @@ import type {
   GameBroadcastEvent,
   Player,
   PresencePayload,
+  RejoinMode,
   RoomBroadcastEvent,
   RoomErrorCode,
   RoomState,
@@ -97,6 +98,8 @@ function initialRoomState(playerId: string): RoomState {
     error: isSupabaseConfigured ? null : 'MISSING_ENV',
     gameStartConfig: null,
     isRejoining: false,
+    isAutoRejoining: false,
+    rejoinMode: 'rejoin',
   };
 }
 
@@ -216,8 +219,10 @@ export function useRoom(): UseRoomReturn {
   const myPresenceRef = useRef<PresencePayload | null>(null);
   const statusRef = useRef<RoomStatus>('lobby');
   const gameListenersRef = useRef<Set<(event: GameBroadcastEvent) => void>>(new Set());
-  /** Pending `rejoinRoom` waiting for the host's `room:rejoin_accept` / `_reject`. */
+  /** Pending mid-game entry waiting for the host's `room:rejoin_accept` / `_reject`. */
   const rejoinWaiterRef = useRef<((event: RoomBroadcastEvent) => void) | null>(null);
+  /** Host only: players accepted via `room:rejoin_accept` who have not tracked Presence yet. */
+  const pendingRejoinAcceptsRef = useRef<Map<string, number>>(new Map());
   const rejoinInFlightRef = useRef(false);
   const rejoinRoomRef = useRef<() => Promise<boolean>>(async () => false);
 
@@ -230,6 +235,7 @@ export function useRoom(): UseRoomReturn {
     channelRef.current = null;
     myPresenceRef.current = null;
     statusRef.current = 'lobby';
+    pendingRejoinAcceptsRef.current.clear();
 
     if (active && supabase) {
       try {
@@ -245,6 +251,9 @@ export function useRoom(): UseRoomReturn {
     if (channelRef.current !== channel) return;
 
     const entries = extractPresenceEntries(channel);
+    for (const entry of entries) {
+      pendingRejoinAcceptsRef.current.delete(entry.id);
+    }
     const players = toPlayers(entries);
     const nextHostId = entries.length > 0 ? entries[0].id : null;
 
@@ -285,25 +294,77 @@ export function useRoom(): UseRoomReturn {
     });
   }, []);
 
-  /** Host only: let a player of the current game back in, or turn them away. */
+  /** Sends `room:rejoin_request` with retries until the host answers or `REJOIN_TIMEOUT_MS`. */
+  const requestRoomRejoin = useCallback(
+    (channel: RealtimeChannel, playerId: string): Promise<RoomBroadcastEvent | null> => {
+      return new Promise<RoomBroadcastEvent | null>((resolve) => {
+        const request = () =>
+          void sendRoomEvent(channel, {
+            type: 'room:rejoin_request',
+            playerId,
+          });
+        const retry = setInterval(request, REJOIN_REQUEST_RETRY_MS);
+        const timer = setTimeout(() => {
+          clearInterval(retry);
+          rejoinWaiterRef.current = null;
+          resolve(null);
+        }, REJOIN_TIMEOUT_MS);
+        rejoinWaiterRef.current = (event) => {
+          clearInterval(retry);
+          clearTimeout(timer);
+          rejoinWaiterRef.current = null;
+          resolve(event);
+        };
+        request();
+      });
+    },
+    [sendRoomEvent],
+  );
+
+  /** Host only: accept any player into a game in progress while under MAX_PLAYERS. */
   const handleRejoinRequest = useCallback(
     (playerId: string) => {
       const channel = channelRef.current;
       const current = stateRef.current;
       if (!channel || playerId === playerIdRef.current) return;
       if (current.hostId !== playerIdRef.current) return;
-      // In the lobby there is no game to go back to: the requester times out
+      // In the lobby there is no game to join: the requester times out
       if (statusRef.current !== 'playing' || !current.gameStartConfig) return;
 
-      const event: RoomBroadcastEvent = current.gameStartConfig.turnOrder.includes(playerId)
-        ? {
-            type: 'room:rejoin_accept',
-            targetId: playerId,
-            turnDuration: current.turnDuration,
-            gameStartConfig: current.gameStartConfig,
-          }
-        : { type: 'room:rejoin_reject', targetId: playerId };
-      void sendRoomEvent(channel, event);
+      const now = Date.now();
+      const pending = pendingRejoinAcceptsRef.current;
+      for (const [id, acceptedAt] of pending.entries()) {
+        if (now - acceptedAt >= REJOIN_TIMEOUT_MS) {
+          pending.delete(id);
+        }
+      }
+
+      const presentEntries = extractPresenceEntries(channel);
+      const occupiedIds = new Set<string>(presentEntries.map((entry) => entry.id));
+      for (const id of pending.keys()) {
+        occupiedIds.add(id);
+      }
+      occupiedIds.delete(playerId);
+
+      if (occupiedIds.size >= MAX_PLAYERS) {
+        void sendRoomEvent(channel, {
+          type: 'room:rejoin_reject',
+          targetId: playerId,
+          reason: 'ROOM_FULL',
+        });
+        return;
+      }
+
+      if (!presentEntries.some((entry) => entry.id === playerId)) {
+        pending.set(playerId, now);
+      }
+
+      void sendRoomEvent(channel, {
+        type: 'room:rejoin_accept',
+        targetId: playerId,
+        turnDuration: current.turnDuration,
+        gameStartConfig: current.gameStartConfig,
+      });
     },
     [sendRoomEvent],
   );
@@ -317,12 +378,16 @@ export function useRoom(): UseRoomReturn {
       if (event.targetId === playerIdRef.current) rejoinWaiterRef.current?.(event);
       return;
     }
+    if (!channelRef.current) return;
     if (event.type === 'game:start') {
       statusRef.current = 'playing';
+      pendingRejoinAcceptsRef.current.clear();
       setState((prev) => ({
         ...prev,
         status: 'playing',
         turnDuration: event.turnDuration ?? prev.turnDuration,
+        isRejoining: false,
+        rejoinMode: 'rejoin',
         gameStartConfig: {
           turnOrder: normalizeTurnOrder(
             event.turnOrder,
@@ -334,7 +399,14 @@ export function useRoom(): UseRoomReturn {
       }));
     } else if (event.type === 'game:return_to_lobby') {
       statusRef.current = 'lobby';
-      setState((prev) => ({ ...prev, status: 'lobby', gameStartConfig: null, isRejoining: false }));
+      pendingRejoinAcceptsRef.current.clear();
+      setState((prev) => ({
+        ...prev,
+        status: 'lobby',
+        gameStartConfig: null,
+        isRejoining: false,
+        rejoinMode: 'rejoin',
+      }));
       // A player who came back mid-game tracked `roomStatus: 'playing'`: reset it so
       // the lobby accepts new players again.
       const channel = channelRef.current;
@@ -362,7 +434,7 @@ export function useRoom(): UseRoomReturn {
     myPresenceRef.current = updated;
     void channel.track(updated);
     if (statusRef.current === 'playing') {
-      setState((prev) => ({ ...prev, isRejoining: true }));
+      setState((prev) => ({ ...prev, isRejoining: true, rejoinMode: 'rejoin' }));
     }
   }, []);
 
@@ -392,7 +464,7 @@ export function useRoom(): UseRoomReturn {
       if (!nickname) return false;
 
       await cleanupChannel();
-      setState((prev) => ({ ...prev, isJoining: true, error: null }));
+      setState((prev) => ({ ...prev, isJoining: true, isAutoRejoining: false, error: null }));
 
       for (let attempt = 0; attempt < MAX_CREATE_RETRIES; attempt++) {
         const code = generateRoomCode();
@@ -445,6 +517,8 @@ export function useRoom(): UseRoomReturn {
             error: null,
             gameStartConfig: null,
             isRejoining: false,
+            isAutoRejoining: false,
+            rejoinMode: 'rejoin',
           });
           saveSession({ code, playerId: playerIdRef.current, nickname });
 
@@ -480,7 +554,7 @@ export function useRoom(): UseRoomReturn {
       }
 
       await cleanupChannel();
-      setState((prev) => ({ ...prev, isJoining: true, error: null }));
+      setState((prev) => ({ ...prev, isJoining: true, isAutoRejoining: false, error: null }));
 
       try {
         const { channel, initialEntries } = await subscribeAndWaitForSync(
@@ -495,13 +569,34 @@ export function useRoom(): UseRoomReturn {
 
         if (initialEntries.length === 0) {
           await supabase.removeChannel(channel);
-          setState((prev) => ({ ...prev, isJoining: false, error: 'ROOM_NOT_FOUND' }));
+          setState({ ...initialRoomState(playerIdRef.current), error: 'ROOM_NOT_FOUND' });
           return false;
         }
 
-        if (initialEntries.length >= MAX_PLAYERS) {
+        // Same tab with saved session for this room: check whether another tab owns this id
+        if (
+          loadSession()?.code === code &&
+          initialEntries.some((entry) => entry.id === playerIdRef.current)
+        ) {
+          const usedByAnotherTab = await isPlayerIdUsedByAnotherTab(
+            playerIdRef.current,
+            TAB_PROBE_TIMEOUT_MS,
+          );
+          if (usedByAnotherTab) {
+            await supabase.removeChannel(channel);
+            clearSession();
+            playerIdRef.current = createId();
+            setState((prev) => ({ ...prev, currentPlayerId: playerIdRef.current }));
+            return await joinRoom(code, nickname);
+          }
+        }
+
+        const otherPlayersCount = initialEntries.filter(
+          (entry) => entry.id !== playerIdRef.current,
+        ).length;
+        if (otherPlayersCount >= MAX_PLAYERS) {
           await supabase.removeChannel(channel);
-          setState((prev) => ({ ...prev, isJoining: false, error: 'ROOM_FULL' }));
+          setState({ ...initialRoomState(playerIdRef.current), error: 'ROOM_FULL' });
           return false;
         }
 
@@ -510,9 +605,63 @@ export function useRoom(): UseRoomReturn {
           initialEntries.some((entry) => entry.roomStatus === 'playing');
 
         if (isPlaying) {
-          await supabase.removeChannel(channel);
-          setState((prev) => ({ ...prev, isJoining: false, error: 'GAME_ALREADY_STARTED' }));
-          return false;
+          const response = await requestRoomRejoin(channel, playerIdRef.current);
+
+          if (!response || response.type !== 'room:rejoin_accept') {
+            await supabase.removeChannel(channel);
+            const errorCode: RoomErrorCode =
+              response?.type === 'room:rejoin_reject'
+                ? (response.reason ?? 'GAME_ALREADY_STARTED')
+                : 'REJOIN_FAILED';
+            setState({ ...initialRoomState(playerIdRef.current), error: errorCode });
+            return false;
+          }
+
+          const presence: PresencePayload = {
+            id: playerIdRef.current,
+            nickname,
+            joinedAt: Date.now(),
+            roomStatus: 'playing',
+          };
+
+          channelRef.current = channel;
+          myPresenceRef.current = presence;
+          statusRef.current = 'playing';
+
+          await channel.track(presence);
+
+          const tracked = extractPresenceEntries(channel);
+          const players = tracked.some((entry) => entry.id === presence.id)
+            ? toPlayers(tracked)
+            : [
+                ...toPlayers(tracked),
+                { id: presence.id, nickname: presence.nickname, joinedAt: presence.joinedAt },
+              ];
+
+          const rejoinMode: RejoinMode = response.gameStartConfig.turnOrder.includes(
+            playerIdRef.current,
+          )
+            ? 'rejoin'
+            : 'join';
+
+          setState({
+            code,
+            status: 'playing',
+            turnDuration: response.turnDuration,
+            players,
+            currentPlayerId: playerIdRef.current,
+            hostId: players[0]?.id ?? null,
+            isConnected: true,
+            isJoining: false,
+            error: null,
+            gameStartConfig: response.gameStartConfig,
+            isRejoining: true,
+            isAutoRejoining: false,
+            rejoinMode,
+          });
+          saveSession({ code, playerId: playerIdRef.current, nickname });
+
+          return true;
         }
 
         const presence: PresencePayload = {
@@ -549,6 +698,8 @@ export function useRoom(): UseRoomReturn {
           error: null,
           gameStartConfig: null,
           isRejoining: false,
+          isAutoRejoining: false,
+          rejoinMode: 'rejoin',
         });
         saveSession({ code, playerId: playerIdRef.current, nickname });
 
@@ -556,11 +707,18 @@ export function useRoom(): UseRoomReturn {
       } catch (err) {
         const errorCode: RoomErrorCode =
           typeof err === 'string' ? (err as RoomErrorCode) : 'CONNECTION_ERROR';
-        setState((prev) => ({ ...prev, isJoining: false, error: errorCode }));
+        setState({ ...initialRoomState(playerIdRef.current), error: errorCode });
         return false;
       }
     },
-    [cleanupChannel, handleBroadcast, handleGameBroadcast, handlePresenceSync, handleLaterStatus],
+    [
+      cleanupChannel,
+      requestRoomRejoin,
+      handleBroadcast,
+      handleGameBroadcast,
+      handlePresenceSync,
+      handleLaterStatus,
+    ],
   );
 
   const rejoinRoom = useCallback(async (): Promise<boolean> => {
@@ -582,7 +740,7 @@ export function useRoom(): UseRoomReturn {
     try {
       playerIdRef.current = session.playerId;
       await cleanupChannel();
-      setState((prev) => ({ ...prev, isJoining: true, error: null }));
+      setState((prev) => ({ ...prev, isJoining: true, isAutoRejoining: true, error: null }));
 
       let subscribed: SubscribeResult;
       try {
@@ -630,33 +788,18 @@ export function useRoom(): UseRoomReturn {
         return await joinRoom(session.code, session.nickname);
       }
 
-      // Game in progress: only the host can let us back in
+      // Game in progress: ask the host to let us in.
       // The request is re-sent within the window: if the host itself just reloaded,
       // the next host only answers once it has seen the old one leave.
-      const response = await new Promise<RoomBroadcastEvent | null>((resolve) => {
-        const request = () =>
-          void sendRoomEvent(channel, {
-            type: 'room:rejoin_request',
-            playerId: playerIdRef.current,
-          });
-        const retry = setInterval(request, REJOIN_REQUEST_RETRY_MS);
-        const timer = setTimeout(() => {
-          clearInterval(retry);
-          rejoinWaiterRef.current = null;
-          resolve(null);
-        }, REJOIN_TIMEOUT_MS);
-        rejoinWaiterRef.current = (event) => {
-          clearInterval(retry);
-          clearTimeout(timer);
-          rejoinWaiterRef.current = null;
-          resolve(event);
-        };
-        request();
-      });
+      const response = await requestRoomRejoin(channel, playerIdRef.current);
 
       if (!response || response.type !== 'room:rejoin_accept') {
         await client.removeChannel(channel);
-        return fail(response ? 'GAME_ALREADY_STARTED' : 'REJOIN_FAILED', true);
+        const errorCode: RoomErrorCode =
+          response?.type === 'room:rejoin_reject'
+            ? (response.reason ?? 'GAME_ALREADY_STARTED')
+            : 'REJOIN_FAILED';
+        return fail(errorCode, true);
       }
 
       const presence: PresencePayload = {
@@ -692,6 +835,8 @@ export function useRoom(): UseRoomReturn {
         error: null,
         gameStartConfig: response.gameStartConfig,
         isRejoining: true,
+        isAutoRejoining: false,
+        rejoinMode: 'rejoin',
       });
       saveSession(session);
 
@@ -702,7 +847,7 @@ export function useRoom(): UseRoomReturn {
   }, [
     cleanupChannel,
     joinRoom,
-    sendRoomEvent,
+    requestRoomRejoin,
     handleBroadcast,
     handleGameBroadcast,
     handlePresenceSync,
@@ -712,6 +857,7 @@ export function useRoom(): UseRoomReturn {
 
   const leaveRoom = useCallback(async () => {
     clearSession();
+    playerIdRef.current = createId();
     await cleanupChannel();
     setState(initialRoomState(playerIdRef.current));
   }, [cleanupChannel]);

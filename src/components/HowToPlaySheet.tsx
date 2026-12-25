@@ -65,8 +65,8 @@ const SECTIONS: HelpSection[] = [
     title: 'Si te unes (invitado)',
     paragraphs: [
       'Escribe tu nombre y el código de 4 letras, o abre el enlace que te pasaron.',
-      'Espera en el lobby a que el anfitrión inicie la partida.',
-      'No se puede entrar si la sala está llena (12 jugadores) o si la partida ya empezó, salvo que ya estuvieras jugando en ella.',
+      'Si la sala está en el lobby, espera a que el anfitrión inicie la partida. También puedes entrar con el código a una partida ya empezada.',
+      'Solo se bloquea la entrada si la sala está llena (12 jugadores).',
     ],
     shots: [
       {

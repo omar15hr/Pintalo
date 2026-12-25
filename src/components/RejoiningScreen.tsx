@@ -1,13 +1,17 @@
 import { useScreenPaint } from '../hooks/useScreenPaint';
+import type { RejoinMode } from '../types/room';
 
 interface RejoiningScreenProps {
   round: number;
   totalRounds: number;
+  mode?: RejoinMode;
 }
 
-/** Shown to a player coming back to a game until the next turn (or the host's state) arrives. */
-export function RejoiningScreen({ round, totalRounds }: RejoiningScreenProps) {
+/** Shown to a player entering or coming back to a game until the host's state or next turn arrives. */
+export function RejoiningScreen({ round, totalRounds, mode = 'rejoin' }: RejoiningScreenProps) {
   useScreenPaint('sky');
+
+  const heading = mode === 'join' ? 'Entrando a la partida…' : 'Volviendo a la partida…';
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-97.5 flex-col justify-center px-5 py-7">
@@ -16,7 +20,7 @@ export function RejoiningScreen({ round, totalRounds }: RejoiningScreenProps) {
           Ronda {round} de {totalRounds}
         </span>
         <h1 className="mt-3 font-display text-[28px] leading-tight font-bold text-ink">
-          Volviendo a la partida…
+          {heading}
         </h1>
         <p className="mx-auto mt-2 max-w-70 text-[15px] leading-[1.45] text-muted">
           Te ponemos al día en un momento.

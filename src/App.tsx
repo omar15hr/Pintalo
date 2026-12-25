@@ -22,7 +22,7 @@ const ERROR_MESSAGES: Record<RoomErrorCode, string> = {
     'Falta configurar Supabase. Crea un archivo .env.local con VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY (ver .env.example).',
   CONNECTION_ERROR:
     'No se pudo conectar con Supabase Realtime. Revisa tu conexión y las credenciales en .env.local.',
-  REJOIN_FAILED: 'No se pudo volver a la partida. Puede que ya haya terminado.',
+  REJOIN_FAILED: 'No se pudo entrar a la partida. Puede que ya haya terminado.',
 };
 
 const PREVIEW_PLAYERS: Player[] = [
@@ -235,7 +235,7 @@ export default function App() {
       <HomeScreen
         initialRoomCode={initialRoomCode}
         isJoining={room.isJoining}
-        isRejoining={room.isJoining && loadSession() !== null}
+        isRejoining={room.isAutoRejoining}
         error={room.error}
         errorMessage={room.error ? ERROR_MESSAGES[room.error] : null}
         onCreateRoom={room.createRoom}
@@ -255,6 +255,7 @@ export default function App() {
         turnDuration={room.turnDuration}
         gameStartConfig={room.gameStartConfig}
         isRejoining={room.isRejoining}
+        rejoinMode={room.rejoinMode}
         onRejoinHandled={room.clearRejoining}
         sendGameEvent={room.sendGameEvent}
         subscribeGameEvents={room.subscribeGameEvents}

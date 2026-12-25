@@ -59,6 +59,45 @@ export function getPlayerDrawCount(drawCounts: DrawCounts, playerId: string): nu
 }
 
 /**
+ * Calcula los dibujos ya completados con los que arranca un jugador que entra a
+ * mitad de partida: moda de los jugadores conectados ya registrados en `drawCounts`.
+ * En empate elige el mayor; respeta `drawsPerPlayer` sin topar por debajo.
+ */
+export function computeLateJoinDrawCount(
+  drawCounts: DrawCounts,
+  activePlayerIds: readonly string[],
+  excludePlayerId?: string,
+  drawsPerPlayer?: number,
+): number {
+  const target = normalizeDrawsPerPlayer(drawsPerPlayer);
+  const frequencies = new Map<number, number>();
+  const seen = new Set<string>();
+
+  for (const id of activePlayerIds) {
+    if (id === excludePlayerId || seen.has(id)) continue;
+    seen.add(id);
+    if (!Object.prototype.hasOwnProperty.call(drawCounts, id)) continue;
+    const raw = drawCounts[id];
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) continue;
+
+    const count = Math.min(target, getPlayerDrawCount(drawCounts, id));
+    frequencies.set(count, (frequencies.get(count) ?? 0) + 1);
+  }
+
+  if (frequencies.size === 0) return 0;
+
+  let bestCount = 0;
+  let bestFrequency = 0;
+  for (const [count, frequency] of frequencies.entries()) {
+    if (frequency > bestFrequency || (frequency === bestFrequency && count > bestCount)) {
+      bestCount = count;
+      bestFrequency = frequency;
+    }
+  }
+  return bestCount;
+}
+
+/**
  * Whether ending a turn with `reason` consumes one of the drawer's 3 draws:
  * - `word_guessed` / `time_up`: the player drew their turn -> counts.
  * - `word_timeout`: the player was connected and let the word timer expire -> counts
