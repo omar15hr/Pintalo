@@ -36,6 +36,9 @@ export type TurnEndReason =
 /** Marcador completo: playerId → puntos. Incluye a jugadores que ya salieron. */
 export type ScoreBoard = Record<string, number>;
 
+/** Turnos de dibujo completados por cada jugador (0..DRAWS_PER_PLAYER). */
+export type DrawCounts = Record<string, number>;
+
 export interface TurnWinner {
   playerId: string;
   playerName: string;
@@ -81,6 +84,8 @@ export type GameStatePhase = 'choosing' | 'drawing' | 'reveal' | 'turn-end' | 'r
 
 export type GameBroadcastEvent =
   | { type: 'turn:word_selected'; turnIndex: number; drawerId: string; word: string }
+  /** Sent by the drawer when its choose-word timer expires; only the host ends the turn. */
+  | { type: 'turn:word_timeout'; turnIndex: number; drawerId: string }
   | {
       type: 'turn:guess';
       turnIndex: number;
@@ -101,11 +106,20 @@ export type GameBroadcastEvent =
       winner?: TurnWinner;
       /** Host's full scoreboard after applying this turn. */
       scores: ScoreBoard;
+      /** Host's authoritative draw counts after applying this turn. */
+      drawCounts: DrawCounts;
       /** Who came close without winning; only with `word_guessed` or `time_up`. */
       nearMissIds?: string[];
     }
-  | { type: 'turn:next'; turnIndex: number; round: number; drawerId: string; scores: ScoreBoard }
-  | { type: 'game:finish'; turnIndex: number; scores: ScoreBoard }
+  | {
+      type: 'turn:next';
+      turnIndex: number;
+      round: number;
+      drawerId: string;
+      scores: ScoreBoard;
+      drawCounts: DrawCounts;
+    }
+  | { type: 'game:finish'; turnIndex: number; scores: ScoreBoard; drawCounts: DrawCounts }
   | {
       /**
        * Periodic heartbeat sent by the drawer during the drawing phase so that
@@ -144,6 +158,7 @@ export type GameBroadcastEvent =
       phase: GameStatePhase;
       secretWord: string;
       scores: ScoreBoard;
+      drawCounts: DrawCounts;
       fastestGuess: { playerName: string; seconds: number } | null;
       fastestDrawing: { drawerName: string; word: string; seconds: number } | null;
     }

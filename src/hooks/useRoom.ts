@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import {
-  DEFAULT_TOTAL_ROUNDS,
   DEFAULT_TURN_DURATION,
+  DRAWS_PER_PLAYER,
   MAX_CREATE_RETRIES,
   MAX_PLAYERS,
   MIN_PLAYERS,
@@ -10,6 +10,7 @@ import {
   PRESENCE_SYNC_TIMEOUT_MS,
   REJOIN_TIMEOUT_MS,
 } from '../lib/constants';
+import { normalizeDrawsPerPlayer, normalizeTurnOrder } from '../lib/rounds';
 import { createId } from '../lib/id';
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode } from '../lib/roomCode';
 import {
@@ -323,11 +324,11 @@ export function useRoom(): UseRoomReturn {
         status: 'playing',
         turnDuration: event.turnDuration ?? prev.turnDuration,
         gameStartConfig: {
-          turnOrder:
-            event.turnOrder && event.turnOrder.length > 0
-              ? event.turnOrder
-              : prev.players.map((p) => p.id),
-          totalRounds: event.totalRounds ?? DEFAULT_TOTAL_ROUNDS,
+          turnOrder: normalizeTurnOrder(
+            event.turnOrder,
+            prev.players.map((p) => p.id),
+          ),
+          totalRounds: normalizeDrawsPerPlayer(event.totalRounds),
           startedAt: event.startedAt,
         },
       }));
@@ -770,15 +771,18 @@ export function useRoom(): UseRoomReturn {
 
     await channel.track(updatedPresence);
 
-    const turnOrder = shuffleIds(state.players.map((p) => p.id));
+    const latestPlayers = stateRef.current.players;
+    const uniquePlayerIds = Array.from(new Set(latestPlayers.map((p) => p.id)));
+    const turnOrder = shuffleIds(uniquePlayerIds);
+    const previousStartedAt = stateRef.current.gameStartConfig?.startedAt ?? 0;
 
     const event: RoomBroadcastEvent = {
       type: 'game:start',
       startedBy: playerIdRef.current,
-      startedAt: Date.now(),
-      turnDuration: state.turnDuration,
+      startedAt: Math.max(Date.now(), previousStartedAt + 1),
+      turnDuration: stateRef.current.turnDuration,
       turnOrder,
-      totalRounds: DEFAULT_TOTAL_ROUNDS,
+      totalRounds: DRAWS_PER_PLAYER,
     };
 
     await channel.send({

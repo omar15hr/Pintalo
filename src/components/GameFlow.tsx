@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CHOOSE_WORD_SECONDS,
-  DEFAULT_TOTAL_ROUNDS,
   GUESS_REVEAL_MS,
   MAX_VISIBLE_REACTIONS,
   MIN_PLAYERS,
@@ -11,6 +10,7 @@ import {
 } from '../lib/constants';
 import { REACTION_EMOJIS } from '../types/room';
 import type {
+  DrawCounts,
   DrawStroke,
   GameBroadcastEvent,
   GameStartConfig,
@@ -24,6 +24,15 @@ import type {
 } from '../types/room';
 import { getHintCount, getHintPositions, getVisibleHintCount } from '../lib/hints';
 import { createId } from '../lib/id';
+import {
+  applyTurnDrawCount,
+  createInitialDrawCounts,
+  getPlayerDrawCount,
+  normalizeDrawsPerPlayer,
+  normalizeTurnOrder,
+  projectDrawCountsAfterCurrentTurn,
+  selectNextTurn,
+} from '../lib/rounds';
 import { isCloseGuess, isCorrectGuess } from '../lib/text';
 import { DrawerCanvasScreen } from './DrawerCanvasScreen';
 import { GuesserScreen, type GuessItem } from './GuesserScreen';
@@ -37,11 +46,6 @@ import { WaitingForWordScreen, type WaitingPlayerRow } from './WaitingForWordScr
 
 /** `rejoining`: local wait after coming back to the game, until the host's state arrives. */
 type GamePhase = 'rejoining' | 'choosing' | 'drawing' | 'reveal' | 'turn-end' | 'results';
-
-interface ScheduledTurn {
-  round: number;
-  drawerId: string;
-}
 
 interface GameFlowProps {
   players: Player[];
@@ -117,12 +121,14 @@ export function GameFlow({
   onReturnToLobby,
   onLeaveRoom,
 }: GameFlowProps) {
-  const totalRounds = gameStartConfig?.totalRounds ?? DEFAULT_TOTAL_ROUNDS;
+  const totalRounds = normalizeDrawsPerPlayer(gameStartConfig?.totalRounds);
+  const roundSeed = gameStartConfig?.startedAt ?? 1;
 
   const [initialOrder] = useState<string[]>(() =>
-    gameStartConfig && gameStartConfig.turnOrder.length > 0
-      ? gameStartConfig.turnOrder
-      : players.map((p) => p.id),
+    normalizeTurnOrder(
+      gameStartConfig?.turnOrder,
+      players.map((p) => p.id),
+    ),
   );
 
   // Preserve stable avatar colors and names even if someone leaves mid-game
@@ -151,21 +157,11 @@ export function GameFlow({
     [players],
   );
 
-  const schedule = useMemo<ScheduledTurn[]>(() => {
-    const turns: ScheduledTurn[] = [];
-    for (let r = 1; r <= totalRounds; r++) {
-      for (const drawerId of initialOrder) {
-        turns.push({ round: r, drawerId });
-      }
-    }
-    return turns;
-  }, [initialOrder, totalRounds]);
-
   const [phase, setPhase] = useState<GamePhase>(isRejoining ? 'rejoining' : 'choosing');
   const [turnIndex, setTurnIndex] = useState<number>(0);
-  const [round, setRound] = useState<number>(schedule[0]?.round ?? 1);
+  const [round, setRound] = useState<number>(1);
   const [drawerId, setDrawerId] = useState<string>(
-    schedule[0]?.drawerId ?? players[0]?.id ?? currentPlayerId,
+    initialOrder[0] ?? players[0]?.id ?? currentPlayerId,
   );
   const [secretWord, setSecretWord] = useState<string>('');
   const [drawingSecondsLeft, setDrawingSecondsLeft] = useState<number>(turnDuration);
@@ -189,6 +185,16 @@ export function GameFlow({
   // Synchronous copy of the scoreboard so the host can read it when emitting events
   const scoresRef = useRef<ScoreBoard>(scores);
   scoresRef.current = scores;
+
+  // Authoritative count of completed draw turns per player (0..totalRounds)
+  const [drawCounts, setDrawCounts] = useState<DrawCounts>(() =>
+    createInitialDrawCounts(initialOrder),
+  );
+  const drawCountsRef = useRef<DrawCounts>(drawCounts);
+  drawCountsRef.current = drawCounts;
+
+  const playersRef = useRef<Player[]>(players);
+  playersRef.current = players;
 
   const [fastestGuess, setFastestGuess] = useState<{ playerName: string; seconds: number } | null>(
     null,
@@ -306,20 +312,6 @@ export function GameFlow({
     [sendGameEvent, currentPlayerId],
   );
 
-  const findNextValidTurn = useCallback(
-    (fromTurnIndex: number): { index: number; turn: ScheduledTurn } | null => {
-      if (players.length < 2) return null;
-      const activeIds = new Set(players.map((p) => p.id));
-      for (let i = fromTurnIndex + 1; i < schedule.length; i++) {
-        if (activeIds.has(schedule[i].drawerId)) {
-          return { index: i, turn: schedule[i] };
-        }
-      }
-      return null;
-    },
-    [players, schedule],
-  );
-
   const emitTurnEnd = useCallback(
     (forTurnIndex: number, reason: TurnEndReason, word: string | null, winner?: TurnWinner) => {
       if (turnEndedSentRef.current >= forTurnIndex) return;
@@ -331,17 +323,25 @@ export function GameFlow({
               (id) => id !== winner?.playerId && id !== turnDrawerId,
             )
           : [];
+      const nextScores = applyTurnPoints(scoresRef.current, winner, turnDrawerId, nearMissIds);
+      const nextDrawCounts = applyTurnDrawCount(
+        drawCountsRef.current,
+        turnDrawerId,
+        reason,
+        totalRounds,
+      );
       sendGameEvent({
         type: 'turn:end',
         turnIndex: forTurnIndex,
         reason,
         secretWord: word,
         ...(winner ? { winner } : {}),
-        scores: applyTurnPoints(scoresRef.current, winner, turnDrawerId, nearMissIds),
+        scores: nextScores,
+        drawCounts: nextDrawCounts,
         ...(nearMissIds.length > 0 ? { nearMissIds } : {}),
       });
     },
-    [sendGameEvent],
+    [sendGameEvent, totalRounds],
   );
 
   // Subscribe to all game & drawing broadcast events
@@ -350,7 +350,13 @@ export function GameFlow({
       const current = stateRef.current;
 
       if (event.type === 'turn:word_selected') {
-        if (event.turnIndex !== current.turnIndex || current.phase !== 'choosing') return;
+        if (
+          event.turnIndex !== current.turnIndex ||
+          current.phase !== 'choosing' ||
+          event.drawerId !== current.drawerId
+        ) {
+          return;
+        }
         drawerStrokesRef.current = [];
         liveStrokeIdsRef.current = [];
         nearMissIdsRef.current.clear();
@@ -361,6 +367,25 @@ export function GameFlow({
         setTurnEarnedPoints([]);
         setDrawingSecondsLeft(turnDuration);
         setPhase('drawing');
+        stateRef.current = {
+          ...current,
+          phase: 'drawing',
+          secretWord: event.word,
+          drawingSecondsLeft: turnDuration,
+        };
+        return;
+      }
+
+      if (event.type === 'turn:word_timeout') {
+        if (
+          !isHostRef.current ||
+          event.turnIndex !== current.turnIndex ||
+          current.phase !== 'choosing' ||
+          event.drawerId !== current.drawerId
+        ) {
+          return;
+        }
+        emitTurnEnd(current.turnIndex, 'word_timeout', null);
         return;
       }
 
@@ -418,8 +443,11 @@ export function GameFlow({
 
         setTurnEndReason(event.reason);
         setRevealedWord(event.secretWord);
-        // The host's scoreboard is authoritative: replace, never add
+        // The host's scoreboard and draw counts are authoritative: replace, never add
+        scoresRef.current = event.scores;
         setScores(event.scores);
+        drawCountsRef.current = event.drawCounts;
+        setDrawCounts(event.drawCounts);
 
         const nearMissItems: TurnEarnedItem[] = (event.nearMissIds ?? []).map((id) => {
           const meta = getPlayerMeta(id);
@@ -526,15 +554,18 @@ export function GameFlow({
       }
 
       if (event.type === 'turn:next') {
-        if (event.turnIndex <= current.turnIndex && current.phase !== 'turn-end') return;
+        if (event.turnIndex <= current.turnIndex) return;
         seenGuessIdsRef.current.clear();
         nearMissIdsRef.current.clear();
         drawerStrokesRef.current = [];
         liveStrokeIdsRef.current = [];
+        scoresRef.current = event.scores;
+        drawCountsRef.current = event.drawCounts;
         setTurnIndex(event.turnIndex);
         setRound(event.round);
         setDrawerId(event.drawerId);
         setScores(event.scores);
+        setDrawCounts(event.drawCounts);
         setSecretWord('');
         setRevealedWord(null);
         setWinnerName(null);
@@ -545,12 +576,24 @@ export function GameFlow({
         setTurnEarnedPoints([]);
         setDrawingSecondsLeft(turnDuration);
         setPhase('choosing');
+        stateRef.current = {
+          phase: 'choosing',
+          turnIndex: event.turnIndex,
+          round: event.round,
+          drawerId: event.drawerId,
+          secretWord: '',
+          drawingSecondsLeft: turnDuration,
+        };
         return;
       }
 
       if (event.type === 'game:finish') {
+        scoresRef.current = event.scores;
+        drawCountsRef.current = event.drawCounts;
         setScores(event.scores);
+        setDrawCounts(event.drawCounts);
         setPhase('results');
+        stateRef.current = { ...current, phase: 'results' };
         return;
       }
 
@@ -567,6 +610,7 @@ export function GameFlow({
           phase: current.phase,
           secretWord: current.secretWord,
           scores: scoresRef.current,
+          drawCounts: drawCountsRef.current,
           fastestGuess: fastestGuessRef.current,
           fastestDrawing: fastestDrawingRef.current,
         });
@@ -579,7 +623,10 @@ export function GameFlow({
         if (event.turnIndex < current.turnIndex) return;
         gameStateReceivedRef.current = true;
 
+        scoresRef.current = event.scores;
+        drawCountsRef.current = event.drawCounts;
         setScores(event.scores);
+        setDrawCounts(event.drawCounts);
         setFastestGuess(event.fastestGuess);
         setFastestDrawing(event.fastestDrawing);
 
@@ -841,12 +888,11 @@ export function GameFlow({
   // Countdown timer during drawing phase
   useEffect(() => {
     if (phase !== 'drawing') return;
-    if (drawingSecondsLeft <= 0) return;
     const timer = window.setInterval(() => {
-      setDrawingSecondsLeft((prev) => Math.max(0, prev - 1));
+      setDrawingSecondsLeft((prev) => (prev <= 0 ? 0 : prev - 1));
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [phase, drawingSecondsLeft]);
+  }, [phase, turnIndex]);
 
   // Host: end turn when drawing timer reaches 0
   useEffect(() => {
@@ -891,34 +937,57 @@ export function GameFlow({
       if (turnAdvancedSentRef.current >= turnIndex) return;
       turnAdvancedSentRef.current = turnIndex;
 
-      const next = findNextValidTurn(turnIndex);
+      const next = selectNextTurn({
+        turnOrder: initialOrder,
+        activePlayerIds: playersRef.current.map((p) => p.id),
+        drawCounts: drawCountsRef.current,
+        lastDrawerId: stateRef.current.drawerId,
+        currentRound: stateRef.current.round,
+        seed: roundSeed,
+        drawsPerPlayer: totalRounds,
+      });
+
       if (next) {
         sendGameEvent({
           type: 'turn:next',
-          turnIndex: next.index,
-          round: next.turn.round,
-          drawerId: next.turn.drawerId,
+          turnIndex: turnIndex + 1,
+          round: next.round,
+          drawerId: next.drawerId,
           scores: scoresRef.current,
+          drawCounts: drawCountsRef.current,
         });
       } else {
         sendGameEvent({
           type: 'game:finish',
           turnIndex,
           scores: scoresRef.current,
+          drawCounts: drawCountsRef.current,
         });
       }
     }, TURN_SUMMARY_SECONDS * 1000);
 
     return () => window.clearTimeout(timer);
-  }, [isHost, phase, turnIndex, findNextValidTurn, sendGameEvent]);
+  }, [isHost, phase, turnIndex, initialOrder, roundSeed, totalRounds, sendGameEvent]);
 
   const isDrawer = currentPlayerId === drawerId;
   const drawerMeta = getPlayerMeta(drawerId);
-  const nextTurnCandidate = useMemo(
-    () => findNextValidTurn(turnIndex),
-    [findNextValidTurn, turnIndex],
-  );
-  const nextDrawerMeta = nextTurnCandidate ? getPlayerMeta(nextTurnCandidate.turn.drawerId) : null;
+  const currentDrawerDrawNumber = Math.min(totalRounds, getPlayerDrawCount(drawCounts, drawerId) + 1);
+  const nextTurnCandidate = useMemo(() => {
+    const effectiveDrawCounts =
+      phase === 'turn-end' || phase === 'reveal'
+        ? drawCounts
+        : projectDrawCountsAfterCurrentTurn(drawCounts, drawerId, totalRounds);
+    return selectNextTurn({
+      turnOrder: initialOrder,
+      activePlayerIds: players.map((p) => p.id),
+      drawCounts: effectiveDrawCounts,
+      lastDrawerId: drawerId,
+      currentRound: round,
+      seed: roundSeed,
+      drawsPerPlayer: totalRounds,
+    });
+  }, [phase, drawCounts, drawerId, totalRounds, initialOrder, players, round, roundSeed]);
+  const nextDrawerMeta = nextTurnCandidate ? getPlayerMeta(nextTurnCandidate.drawerId) : null;
 
   // Callbacks for drawer
   const handleSubmitWord = useCallback(
@@ -934,8 +1003,12 @@ export function GameFlow({
   );
 
   const handleChooseWordTimeout = useCallback(() => {
-    emitTurnEnd(turnIndex, 'word_timeout', null);
-  }, [emitTurnEnd, turnIndex]);
+    sendGameEvent({
+      type: 'turn:word_timeout',
+      turnIndex,
+      drawerId: currentPlayerId,
+    });
+  }, [sendGameEvent, turnIndex, currentPlayerId]);
 
   const handleStrokeStart = useCallback(
     (strokeId: string, color: string, sizeRatio: number, point: NormalizedPoint) => {
@@ -1056,11 +1129,12 @@ export function GameFlow({
           player,
           colorIndex: meta.colorIndex,
           score: scores[player.id] ?? 0,
+          drawsCompleted: getPlayerDrawCount(drawCounts, player.id),
           isDrawer: player.id === drawerId,
-          isNextUp: nextTurnCandidate?.turn.drawerId === player.id && player.id !== drawerId,
+          isNextUp: nextTurnCandidate?.drawerId === player.id && player.id !== drawerId,
         };
       }),
-    [players, getPlayerMeta, scores, drawerId, nextTurnCandidate],
+    [players, getPlayerMeta, scores, drawCounts, drawerId, nextTurnCandidate],
   );
 
   const standings = useMemo<PlayerScore[]>(() => {
@@ -1102,6 +1176,7 @@ export function GameFlow({
           key={`choose-${turnIndex}`}
           round={round}
           totalRounds={totalRounds}
+          drawNumber={currentDrawerDrawNumber}
           initialSeconds={CHOOSE_WORD_SECONDS}
           totalChooseSeconds={CHOOSE_WORD_SECONDS}
           onSubmitWord={handleSubmitWord}
@@ -1133,6 +1208,8 @@ export function GameFlow({
         <DrawerCanvasScreen
           key={`draw-${turnIndex}`}
           secretWord={secretWord}
+          round={round}
+          totalRounds={totalRounds}
           totalSeconds={turnDuration}
           secondsLeft={drawingSecondsLeft}
           recentAttempts={recentWrongAttempts}

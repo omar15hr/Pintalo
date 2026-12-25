@@ -84,7 +84,7 @@ const SECTIONS: HelpSection[] = [
       'Los demás escriben sus intentos. El primero que adivina cierra el turno.',
       'Con el paso del tiempo se revelan algunas letras como pista.',
       'Si nadie acierta, el turno termina al acabarse el tiempo.',
-      'Todos dibujan una vez por ronda y la partida tiene varias rondas.',
+      'Cada jugador dibuja 3 veces (una por ronda). Cuando todos terminan sus 3 turnos, se acaba la partida.',
     ],
     shots: [
       {

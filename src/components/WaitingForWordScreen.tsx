@@ -8,6 +8,7 @@ export interface WaitingPlayerRow {
   player: Player;
   colorIndex: number;
   score: number;
+  drawsCompleted: number;
   isDrawer: boolean;
   isNextUp: boolean;
 }
@@ -158,7 +159,7 @@ export function WaitingForWordScreen({
                         {isCurrent ? ' (tú)' : ''}
                       </p>
                       <p className="text-[12px] font-semibold text-muted">
-                        {row.score.toLocaleString('es-ES')} pts
+                        {row.score.toLocaleString('es-ES')} pts · {row.drawsCompleted}/{totalRounds} dibujos
                       </p>
                     </div>
                   </div>
@@ -170,6 +171,10 @@ export function WaitingForWordScreen({
                   ) : row.isNextUp ? (
                     <span className="shrink-0 rounded-full bg-paint-soft px-2.5 py-0.5 text-[11.5px] font-bold text-ink">
                       Siguiente
+                    </span>
+                  ) : row.drawsCompleted >= totalRounds ? (
+                    <span className="shrink-0 rounded-full bg-mint-soft px-2.5 py-0.5 text-[11.5px] font-bold text-ink">
+                      Listo
                     </span>
                   ) : null}
                 </li>

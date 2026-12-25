@@ -9,6 +9,7 @@ import { SecretWordScreen } from './components/SecretWordScreen';
 import type { Announcement } from './components/TurnAnnouncement';
 import { useRoom } from './hooks/useRoom';
 import { useWakeLock } from './hooks/useWakeLock';
+import { CHOOSE_WORD_SECONDS } from './lib/constants';
 import { normalizeRoomCode } from './lib/roomCode';
 import { loadSession } from './lib/session';
 import type { Player, RoomErrorCode, TurnDuration } from './types/room';
@@ -126,8 +127,8 @@ function PreviewRouter({ screen }: { screen: string }) {
       <SecretWordScreen
         round={2}
         totalRounds={3}
-        initialSeconds={12}
-        totalChooseSeconds={20}
+        initialSeconds={CHOOSE_WORD_SECONDS}
+        totalChooseSeconds={CHOOSE_WORD_SECONDS}
         initialWord="jirafa"
         onSubmitWord={() => setStep('4')}
       />
@@ -138,6 +139,8 @@ function PreviewRouter({ screen }: { screen: string }) {
     return (
       <DrawerCanvasScreen
         secretWord="JIRAFA"
+        round={2}
+        totalRounds={3}
         totalSeconds={75}
         initialSeconds={47}
         recentAttempts={['caballo', 'llama', 'dinosaurio']}

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useScreenPaint } from '../hooks/useScreenPaint';
 import {
-  DEFAULT_TOTAL_ROUNDS,
+  DRAWS_PER_PLAYER,
   MAX_PLAYERS,
   MIN_PLAYERS,
   ROOM_CODE_COLORS,
@@ -255,8 +255,8 @@ export function LobbyScreen({
       <footer className="mt-auto pt-6">
         <p className="mb-3 text-center text-[13px] font-medium text-ink">
           {missingPlayers > 0
-            ? `Se necesitan al menos ${MIN_PLAYERS} jugadores (faltan ${missingPlayers}) · ${DEFAULT_TOTAL_ROUNDS} rondas`
-            : `Cada jugador dibuja una vez por ronda · ${DEFAULT_TOTAL_ROUNDS} rondas`}
+            ? `Se necesitan al menos ${MIN_PLAYERS} jugadores (faltan ${missingPlayers}) · cada jugador dibuja ${DRAWS_PER_PLAYER} veces`
+            : `Cada jugador dibuja ${DRAWS_PER_PLAYER} veces · ${DRAWS_PER_PLAYER} rondas`}
         </p>
 
         {isHost ? (

@@ -14,8 +14,10 @@ export const REJOIN_TIMEOUT_MS = 4000;
 
 export const TURN_DURATION_OPTIONS = [60, 75, 90] as const;
 export const DEFAULT_TURN_DURATION = 75;
-export const DEFAULT_TOTAL_ROUNDS = 3;
-export const CHOOSE_WORD_SECONDS = 20;
+/** Veces que dibuja cada jugador antes de terminar la partida. */
+export const DRAWS_PER_PLAYER = 3;
+export const DEFAULT_TOTAL_ROUNDS = DRAWS_PER_PLAYER;
+export const CHOOSE_WORD_SECONDS = 30;
 export const TURN_SUMMARY_SECONDS = 4;
 /** Pausa con el lienzo congelado tras un acierto o al acabarse el tiempo. */
 export const GUESS_REVEAL_MS = 2500;

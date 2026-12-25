@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useScreenPaint } from '../hooks/useScreenPaint';
+import { CHOOSE_WORD_SECONDS } from '../lib/constants';
 import { drawWordSuggestions } from '../lib/wordSuggestions';
 import { TimeBar } from './TimeBar';
 
 interface SecretWordScreenProps {
   round: number;
   totalRounds: number;
+  /** Which draw this is for the current drawer (1..totalRounds). */
+  drawNumber?: number;
   initialSeconds?: number;
   totalChooseSeconds?: number;
   initialWord?: string;
@@ -26,8 +29,9 @@ function countLetters(word: string): number {
 export function SecretWordScreen({
   round,
   totalRounds,
-  initialSeconds = 12,
-  totalChooseSeconds = 20,
+  drawNumber,
+  initialSeconds = CHOOSE_WORD_SECONDS,
+  totalChooseSeconds = CHOOSE_WORD_SECONDS,
   initialWord = '',
   onSubmitWord,
   onTimeout,
@@ -36,10 +40,17 @@ export function SecretWordScreen({
 
   const [word, setWord] = useState(initialWord);
   const [suggestions] = useState(() => drawWordSuggestions());
-  const [showWord, setShowWord] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(initialSeconds);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [pendingWord, setPendingWord] = useState<string | null>(null);
+  const [isConfirming, setIsConfirming] = useState(false);
+
   const timedOutRef = useRef(false);
+  const submittedRef = useRef(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
+  const confirmButtonRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (secondsLeft <= 0) {
@@ -55,6 +66,50 @@ export function SecretWordScreen({
     return () => window.clearInterval(timer);
   }, [secondsLeft, onTimeout]);
 
+  useEffect(() => {
+    if (pendingWord === null) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    dialogRef.current?.focus();
+
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (submittedRef.current) return;
+
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setPendingWord(null);
+        inputRef.current?.focus();
+        return;
+      }
+
+      if (event.key === 'Tab') {
+        const cancelBtn = cancelButtonRef.current;
+        const confirmBtn = confirmButtonRef.current;
+        if (!cancelBtn || !confirmBtn) return;
+
+        if (event.shiftKey) {
+          if (
+            document.activeElement === cancelBtn ||
+            document.activeElement === dialogRef.current
+          ) {
+            event.preventDefault();
+            confirmBtn.focus();
+          }
+        } else if (document.activeElement === confirmBtn) {
+          event.preventDefault();
+          cancelBtn.focus();
+        }
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [pendingWord]);
+
   const normalized = normalizeSecretWord(word);
   const letterCount = countLetters(normalized);
   const words = normalized ? normalized.split(' ') : [];
@@ -66,12 +121,28 @@ export function SecretWordScreen({
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (pendingWord !== null || submittedRef.current) return;
     if (!isValid) {
       setValidationError('Escribe de 3 a 20 letras (máximo dos palabras, sin números ni símbolos).');
       return;
     }
     setValidationError(null);
-    onSubmitWord(normalized);
+    inputRef.current?.blur();
+    setPendingWord(normalized);
+  };
+
+  const handleCancelConfirm = () => {
+    if (submittedRef.current) return;
+    setPendingWord(null);
+    inputRef.current?.focus();
+  };
+
+  const handleConfirmWord = () => {
+    if (!pendingWord || submittedRef.current) return;
+    if (timedOutRef.current && onTimeout) return;
+    submittedRef.current = true;
+    setIsConfirming(true);
+    onSubmitWord(pendingWord);
   };
 
   const previewChars = normalized ? normalized.split('') : Array.from({ length: 6 }, () => '_');
@@ -82,7 +153,9 @@ export function SecretWordScreen({
       <header>
         <div className="flex items-center justify-between gap-3">
           <span className="text-[14.5px] font-bold text-ink">
-            Ronda {round} de {totalRounds}
+            {drawNumber !== undefined && drawNumber !== round
+              ? `Ronda ${round} de ${totalRounds} · Dibujo ${drawNumber}/${totalRounds}`
+              : `Ronda ${round} de ${totalRounds}`}
           </span>
 
           <div className="flex items-center gap-1.5 rounded-full bg-ink px-3.5 py-1.5 text-[13.5px] font-bold text-white">
@@ -164,52 +237,22 @@ export function SecretWordScreen({
           Tu palabra secreta
         </label>
 
-        <div className="relative">
-          <input
-            id="secret-word-input"
-            type={showWord ? 'text' : 'password'}
-            value={word}
-            maxLength={21}
-            autoComplete="off"
-            autoCorrect="off"
-            spellCheck={false}
-            placeholder="Ej. Jirafa"
-            onChange={(e) => {
-              setWord(e.target.value);
-              if (validationError) setValidationError(null);
-            }}
-            className="h-13.5 w-full rounded-2xl border-2 border-ink bg-paper px-4 pr-12 text-[17px] font-bold tracking-wider text-ink placeholder:font-normal placeholder:tracking-normal placeholder:text-muted/85 focus:bg-paint-soft focus:outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-paint"
-          />
-
-          <button
-            type="button"
-            onClick={() => setShowWord((prev) => !prev)}
-            aria-label={showWord ? 'Ocultar palabra' : 'Mostrar palabra'}
-            className="absolute top-1/2 right-3 -translate-y-1/2 rounded-lg p-1.5 text-ink hover:bg-ink/5"
-          >
-            {showWord ? (
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path
-                  d="M3 3L21 21M10.6 10.6A2.5 2.5 0 0 0 13.4 13.4M9.9 5.2A10.4 10.4 0 0 1 12 5C17 5 20.5 8.5 21.8 12A11.7 11.7 0 0 1 18.2 16.6M6.3 7.1A11.6 11.6 0 0 0 2.2 12C3.5 15.5 7 19 12 19A10 10 0 0 0 15.3 18.4"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            ) : (
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path
-                  d="M2.2 12C3.5 8.5 7 5 12 5C17 5 20.5 8.5 21.8 12C20.5 15.5 17 19 12 19C7 19 3.5 15.5 2.2 12Z"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinejoin="round"
-                />
-                <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="2" />
-              </svg>
-            )}
-          </button>
-        </div>
+        <input
+          ref={inputRef}
+          id="secret-word-input"
+          type="text"
+          value={word}
+          maxLength={21}
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          placeholder="Ej. Jirafa"
+          onChange={(e) => {
+            setWord(e.target.value);
+            if (validationError) setValidationError(null);
+          }}
+          className="h-13.5 w-full rounded-2xl border-2 border-ink bg-paper px-4 text-[17px] font-bold text-ink placeholder:font-normal placeholder:text-muted/85 focus:bg-paint-soft focus:outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-paint"
+        />
 
         {validationError && (
           <p className="mt-2 text-[12.5px] font-semibold text-tomato">{validationError}</p>
@@ -291,6 +334,57 @@ export function SecretWordScreen({
           Si se acaba el tiempo, pierdes el turno.
         </p>
       </footer>
+
+      {pendingWord !== null && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/55 p-5">
+          <div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirm-word-title"
+            aria-describedby="confirm-word-value"
+            tabIndex={-1}
+            className="card-ink w-full max-w-87.5 p-6 text-center focus:outline-none"
+          >
+            <h2
+              id="confirm-word-title"
+              className="font-display text-[22px] leading-snug font-bold text-ink"
+            >
+              ¿Está correcta la palabra que vas a dibujar?
+            </h2>
+
+            <div
+              id="confirm-word-value"
+              className="mt-4 rounded-2xl border-2 border-ink bg-paint-soft px-4 py-3.5"
+            >
+              <p className="font-display text-[26px] leading-tight font-bold text-ink [overflow-wrap:anywhere]">
+                {pendingWord}
+              </p>
+            </div>
+
+            <div className="mt-5 grid grid-cols-2 gap-3">
+              <button
+                ref={cancelButtonRef}
+                type="button"
+                disabled={isConfirming}
+                onClick={handleCancelConfirm}
+                className="btn-ink h-13 rounded-2xl bg-paper px-4 font-display text-[18px] font-bold text-ink hover:bg-paint-soft"
+              >
+                No
+              </button>
+              <button
+                ref={confirmButtonRef}
+                type="button"
+                disabled={isConfirming}
+                onClick={handleConfirmWord}
+                className="btn-ink h-13 rounded-2xl bg-sun px-4 font-display text-[18px] font-bold text-ink hover:bg-sun-hover"
+              >
+                Sí
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

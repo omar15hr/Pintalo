@@ -12,6 +12,8 @@ import { TurnAnnouncement, type Announcement } from './TurnAnnouncement';
 
 interface DrawerCanvasScreenProps {
   secretWord: string;
+  round?: number;
+  totalRounds?: number;
   totalSeconds: number;
   initialSeconds?: number;
   secondsLeft?: number;
@@ -42,6 +44,8 @@ const STREAM_FLUSH_MS = 40;
 
 export function DrawerCanvasScreen({
   secretWord,
+  round,
+  totalRounds,
   totalSeconds,
   initialSeconds,
   secondsLeft: controlledSecondsLeft,
@@ -264,7 +268,9 @@ export function DrawerCanvasScreen({
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[12px] font-bold tracking-[0.06em] text-ink uppercase">
-              Estás dibujando
+              {round !== undefined && totalRounds !== undefined
+                ? `Estás dibujando · Ronda ${round}/${totalRounds}`
+                : 'Estás dibujando'}
             </p>
             <h1 className="truncate font-display text-[26px] leading-tight font-bold text-ink uppercase">
               {secretWord}
