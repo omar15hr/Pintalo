@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { DrawerCanvasScreen } from './components/DrawerCanvasScreen';
+import { ExitConfirmDialog, type ExitDialogContext } from './components/ExitConfirmDialog';
 import { GameFlow } from './components/GameFlow';
 import { GuesserScreen, type GuessItem } from './components/GuesserScreen';
 import { HomeScreen } from './components/HomeScreen';
@@ -7,6 +8,7 @@ import { LobbyScreen } from './components/LobbyScreen';
 import { ResultsScreen, type PlayerScore } from './components/ResultsScreen';
 import { SecretWordScreen } from './components/SecretWordScreen';
 import type { Announcement } from './components/TurnAnnouncement';
+import { useExitGuard, type ExitGuardStatus } from './hooks/useExitGuard';
 import { useRoom } from './hooks/useRoom';
 import { useWakeLock } from './hooks/useWakeLock';
 import { CHOOSE_WORD_SECONDS } from './lib/constants';
@@ -74,14 +76,21 @@ function getPreviewKeyboardOpenFromUrl(): boolean {
   return new URLSearchParams(window.location.search).get('teclado') === '1';
 }
 
-function updateRoomQueryParam(code: string | null): void {
+/** `&salir=1`: diálogo de confirmación al salir abierto sobre la vista previa (SPEC 15). */
+function getPreviewExitDialogFromUrl(): boolean {
+  return new URLSearchParams(window.location.search).get('salir') === '1';
+}
+
+function updateRoomQueryParam(code: string | null): string {
   const url = new URL(window.location.href);
   if (code) {
     url.searchParams.set('room', code);
   } else {
     url.searchParams.delete('room');
   }
-  window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+  const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+  window.history.replaceState(window.history.state, '', nextUrl);
+  return nextUrl;
 }
 
 function PreviewRouter({ screen }: { screen: string }) {
@@ -89,9 +98,17 @@ function PreviewRouter({ screen }: { screen: string }) {
   const [turnDuration, setTurnDuration] = useState<TurnDuration>(75);
   const [announcement] = useState<Announcement | null>(() => getPreviewAnnouncementFromUrl());
   const [keyboardOpen] = useState(() => getPreviewKeyboardOpenFromUrl());
+  const [exitDialogStatus, setExitDialogStatus] = useState<ExitGuardStatus>(() =>
+    getPreviewExitDialogFromUrl() ? 'confirm' : 'closed',
+  );
+
+  const exitContext: ExitDialogContext =
+    step === '1' || step === '7' ? 'home' : step === '2' ? 'lobby' : 'game';
+
+  let content: ReactNode;
 
   if (step === '1' || step === '7') {
-    return (
+    content = (
       <HomeScreen
         defaultHelpOpen={step === '7'}
         initialRoomCode="KPL"
@@ -110,10 +127,8 @@ function PreviewRouter({ screen }: { screen: string }) {
         onClearError={() => {}}
       />
     );
-  }
-
-  if (step === '2') {
-    return (
+  } else if (step === '2') {
+    content = (
       <LobbyScreen
         code="KPLM"
         players={PREVIEW_PLAYERS}
@@ -127,10 +142,8 @@ function PreviewRouter({ screen }: { screen: string }) {
         onLeaveRoom={async () => setStep('1')}
       />
     );
-  }
-
-  if (step === '3') {
-    return (
+  } else if (step === '3') {
+    content = (
       <SecretWordScreen
         round={2}
         totalRounds={3}
@@ -140,10 +153,8 @@ function PreviewRouter({ screen }: { screen: string }) {
         onSubmitWord={() => setStep('4')}
       />
     );
-  }
-
-  if (step === '4') {
-    return (
+  } else if (step === '4') {
+    content = (
       <DrawerCanvasScreen
         secretWord="JIRAFA"
         round={2}
@@ -157,10 +168,8 @@ function PreviewRouter({ screen }: { screen: string }) {
         onViewAsGuesser={() => setStep('5')}
       />
     );
-  }
-
-  if (step === '5') {
-    return (
+  } else if (step === '5') {
+    content = (
       <GuesserScreen
         drawerName="Martina"
         drawerColorIndex={1}
@@ -180,18 +189,30 @@ function PreviewRouter({ screen }: { screen: string }) {
         onFinishGame={() => setStep('6')}
       />
     );
+  } else {
+    content = (
+      <ResultsScreen
+        totalRounds={3}
+        standings={PREVIEW_STANDINGS}
+        fastestGuesserLabel="Sofía · 4 s"
+        fastestDrawingLabel="Martina · jirafa · 8 s"
+        playAgainMode="restart"
+        onPlayAgain={() => setStep('2')}
+        onLeaveRoom={() => setStep('1')}
+      />
+    );
   }
 
   return (
-    <ResultsScreen
-      totalRounds={3}
-      standings={PREVIEW_STANDINGS}
-      fastestGuesserLabel="Sofía · 4 s"
-      fastestDrawingLabel="Martina · jirafa · 8 s"
-      playAgainMode="restart"
-      onPlayAgain={() => setStep('2')}
-      onLeaveRoom={() => setStep('1')}
-    />
+    <>
+      {content}
+      <ExitConfirmDialog
+        status={exitDialogStatus}
+        context={exitContext}
+        onStay={() => setExitDialogStatus('closed')}
+        onConfirmExit={() => setExitDialogStatus('cannot-close')}
+      />
+    </>
   );
 }
 
@@ -214,10 +235,21 @@ export default function App() {
     }
   }, [previewScreen, initialRoomCode, rejoinRoom]);
 
+  const expectedUrlRef = useRef<string>(
+    `${window.location.pathname}${window.location.search}${window.location.hash}`,
+  );
+  const getExpectedUrl = useCallback(() => expectedUrlRef.current, []);
+
+  // Global Back-button confirmation guard (disabled in ?preview=... mode, SPEC 15)
+  const exitGuard = useExitGuard({
+    enabled: !previewScreen,
+    getExpectedUrl,
+  });
+
   useEffect(() => {
     if (previewScreen) return;
     if (room.isConnected && room.code) {
-      updateRoomQueryParam(room.code);
+      expectedUrlRef.current = updateRoomQueryParam(room.code);
     }
   }, [previewScreen, room.isConnected, room.code]);
 
@@ -227,11 +259,20 @@ export default function App() {
 
   const handleLeaveRoom = async () => {
     await room.leaveRoom();
-    updateRoomQueryParam(null);
+    expectedUrlRef.current = updateRoomQueryParam(null);
   };
 
+  const exitContext: ExitDialogContext =
+    !room.isConnected || !room.code
+      ? 'home'
+      : room.status === 'playing'
+        ? 'game'
+        : 'lobby';
+
+  let content: ReactNode;
+
   if (!room.isConnected || !room.code) {
-    return (
+    content = (
       <HomeScreen
         initialRoomCode={initialRoomCode}
         isJoining={room.isJoining}
@@ -243,10 +284,8 @@ export default function App() {
         onClearError={room.clearError}
       />
     );
-  }
-
-  if (room.status === 'playing') {
-    return (
+  } else if (room.status === 'playing') {
+    content = (
       <GameFlow
         key={room.gameStartConfig?.startedAt ?? 'active-game'}
         players={room.players}
@@ -264,20 +303,32 @@ export default function App() {
         onLeaveRoom={handleLeaveRoom}
       />
     );
+  } else {
+    content = (
+      <LobbyScreen
+        code={room.code}
+        players={room.players}
+        currentPlayerId={room.currentPlayerId}
+        hostId={room.hostId}
+        isHost={room.isHost}
+        canStartGame={room.canStartGame}
+        turnDuration={room.turnDuration}
+        onChangeTurnDuration={room.setTurnDuration}
+        onStartGame={room.startGame}
+        onLeaveRoom={handleLeaveRoom}
+      />
+    );
   }
 
   return (
-    <LobbyScreen
-      code={room.code}
-      players={room.players}
-      currentPlayerId={room.currentPlayerId}
-      hostId={room.hostId}
-      isHost={room.isHost}
-      canStartGame={room.canStartGame}
-      turnDuration={room.turnDuration}
-      onChangeTurnDuration={room.setTurnDuration}
-      onStartGame={room.startGame}
-      onLeaveRoom={handleLeaveRoom}
-    />
+    <>
+      {content}
+      <ExitConfirmDialog
+        status={exitGuard.status}
+        context={exitContext}
+        onStay={exitGuard.stay}
+        onConfirmExit={exitGuard.confirmExit}
+      />
+    </>
   );
 }

@@ -41,6 +41,11 @@ export const KEYBOARD_MIN_DROP_PX = 120;
 /** Duración de la etiqueta `¡casi!` junto al campo con el teclado abierto. */
 export const CLOSE_HINT_MS = 3000;
 
+/** Máximo de entradas centinela con gesto real para absorber «Atrás» seguidos (SPEC 15). */
+export const BACK_GUARD_MAX_DEPTH = 3;
+/** Margen para detectar que history.back() no pudo cerrar una pestaña sin historial previo. */
+export const EXIT_FALLBACK_DELAY_MS = 300;
+
 /** Fracción del tiempo restante a partir de la cual el reloj pasa a naranja y a rojo. */
 export const TIME_WARNING_RATIO = 0.5;
 export const TIME_URGENT_RATIO = 0.25;
