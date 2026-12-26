@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { ConnectionBanner } from './components/ConnectionBanner';
 import { DrawerCanvasScreen } from './components/DrawerCanvasScreen';
 import { ExitConfirmDialog, type ExitDialogContext } from './components/ExitConfirmDialog';
 import { GameFlow } from './components/GameFlow';
 import { GuesserScreen, type GuessItem } from './components/GuesserScreen';
 import { HomeScreen } from './components/HomeScreen';
 import { LobbyScreen } from './components/LobbyScreen';
+import { RejoiningScreen } from './components/RejoiningScreen';
 import { ResultsScreen, type PlayerScore } from './components/ResultsScreen';
 import { SecretWordScreen } from './components/SecretWordScreen';
 import type { Announcement } from './components/TurnAnnouncement';
@@ -81,6 +83,16 @@ function getPreviewExitDialogFromUrl(): boolean {
   return new URLSearchParams(window.location.search).get('salir') === '1';
 }
 
+/** `&red=1`: aviso de conexión perdida sobre cualquier pantalla de vista previa (SPEC 17). */
+function getPreviewConnectionLostFromUrl(): boolean {
+  return new URLSearchParams(window.location.search).get('red') === '1';
+}
+
+/** `&estado=error`: estado de fallo en la vista previa 8 (`RejoiningScreen`, SPEC 17). */
+function getPreviewRejoinFailedFromUrl(): boolean {
+  return new URLSearchParams(window.location.search).get('estado') === 'error';
+}
+
 function updateRoomQueryParam(code: string | null): string {
   const url = new URL(window.location.href);
   if (code) {
@@ -98,6 +110,8 @@ function PreviewRouter({ screen }: { screen: string }) {
   const [turnDuration, setTurnDuration] = useState<TurnDuration>(75);
   const [announcement] = useState<Announcement | null>(() => getPreviewAnnouncementFromUrl());
   const [keyboardOpen] = useState(() => getPreviewKeyboardOpenFromUrl());
+  const [connectionLost] = useState(() => getPreviewConnectionLostFromUrl());
+  const [rejoinFailed, setRejoinFailed] = useState(() => getPreviewRejoinFailedFromUrl());
   const [exitDialogStatus, setExitDialogStatus] = useState<ExitGuardStatus>(() =>
     getPreviewExitDialogFromUrl() ? 'confirm' : 'closed',
   );
@@ -188,6 +202,17 @@ function PreviewRouter({ screen }: { screen: string }) {
         onFinishGame={() => setStep('6')}
       />
     );
+  } else if (step === '8') {
+    content = (
+      <RejoiningScreen
+        round={2}
+        totalRounds={3}
+        mode="rejoin"
+        failed={rejoinFailed}
+        onRetry={() => setRejoinFailed(false)}
+        onLeaveRoom={() => setStep('1')}
+      />
+    );
   } else {
     content = (
       <ResultsScreen
@@ -205,6 +230,7 @@ function PreviewRouter({ screen }: { screen: string }) {
   return (
     <>
       {content}
+      <ConnectionBanner visible={connectionLost} />
       <ExitConfirmDialog
         status={exitDialogStatus}
         context={exitContext}
@@ -252,7 +278,7 @@ export default function App() {
     }
   }, [previewScreen, room.isConnected, room.code]);
 
-  if (previewScreen && ['1', '2', '3', '4', '5', '6', '7'].includes(previewScreen)) {
+  if (previewScreen && ['1', '2', '3', '4', '5', '6', '7', '8'].includes(previewScreen)) {
     return <PreviewRouter screen={previewScreen} />;
   }
 
@@ -295,6 +321,7 @@ export default function App() {
         isRejoining={room.isRejoining}
         rejoinMode={room.rejoinMode}
         onRejoinHandled={room.clearRejoining}
+        onRetryRejoin={room.retryConnection}
         sendGameEvent={room.sendGameEvent}
         subscribeGameEvents={room.subscribeGameEvents}
         onRestartGame={room.startGame}
@@ -322,6 +349,7 @@ export default function App() {
   return (
     <>
       {content}
+      <ConnectionBanner visible={room.isConnected && room.isConnectionLost} />
       <ExitConfirmDialog
         status={exitGuard.status}
         context={exitContext}

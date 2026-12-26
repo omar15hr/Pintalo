@@ -36,6 +36,8 @@ interface DrawerCanvasScreenProps {
   locked?: boolean;
   /** Tarjeta sobre el lienzo al terminar el turno (solo durante `reveal`). */
   announcement?: Announcement | null;
+  /** Trazos locales preservados si el dibujante retomó el turno tras un microcorte. */
+  initialStrokes?: DrawStroke[];
 }
 
 const STREAM_FLUSH_MS = 40;
@@ -59,6 +61,7 @@ export function DrawerCanvasScreen({
   previewIllustration = false,
   locked = false,
   announcement = null,
+  initialStrokes,
 }: DrawerCanvasScreenProps) {
   useScreenPaint('pink');
 
@@ -67,7 +70,7 @@ export function DrawerCanvasScreen({
   const [selectedColor, setSelectedColor] = useState<string>(DRAWING_COLORS[0].hex);
   const [brushIndex, setBrushIndex] = useState<number>(1);
   const [isEraser, setIsEraser] = useState(false);
-  const [strokes, setStrokes] = useState<DrawStroke[]>([]);
+  const [strokes, setStrokes] = useState<DrawStroke[]>(() => initialStrokes ?? []);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);

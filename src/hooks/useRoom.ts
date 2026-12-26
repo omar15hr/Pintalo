@@ -100,6 +100,7 @@ function initialRoomState(playerId: string): RoomState {
     isRejoining: false,
     isAutoRejoining: false,
     rejoinMode: 'rejoin',
+    isConnectionLost: false,
   };
 }
 
@@ -209,6 +210,8 @@ export interface UseRoomReturn extends RoomState {
   clearError: () => void;
   /** Called by GameFlow once it has started asking for `game:state`. */
   clearRejoining: () => void;
+  /** Reintenta restaurar presencia o canal desde RejoiningScreen cuando falla la sincronización. */
+  retryConnection: () => Promise<void>;
 }
 
 export function useRoom(): UseRoomReturn {
@@ -225,16 +228,29 @@ export function useRoom(): UseRoomReturn {
   const pendingRejoinAcceptsRef = useRef<Map<string, number>>(new Map());
   const rejoinInFlightRef = useRef(false);
   const rejoinRoomRef = useRef<() => Promise<boolean>>(async () => false);
+  const channelErrorRef = useRef(false);
+  const isOfflineRef = useRef(
+    typeof navigator !== 'undefined' && navigator.onLine === false,
+  );
 
   const [state, setState] = useState<RoomState>(() => initialRoomState(initialPlayerId));
   const stateRef = useRef<RoomState>(state);
   stateRef.current = state;
+
+  const syncConnectionLost = useCallback(() => {
+    const lost = channelRef.current !== null && (isOfflineRef.current || channelErrorRef.current);
+    setState((prev) =>
+      prev.isConnectionLost === lost ? prev : { ...prev, isConnectionLost: lost },
+    );
+  }, []);
 
   const cleanupChannel = useCallback(async () => {
     const active = channelRef.current;
     channelRef.current = null;
     myPresenceRef.current = null;
     statusRef.current = 'lobby';
+    channelErrorRef.current = false;
+    isOfflineRef.current = false;
     pendingRejoinAcceptsRef.current.clear();
 
     if (active && supabase) {
@@ -442,15 +458,22 @@ export function useRoom(): UseRoomReturn {
     (channel: RealtimeChannel, status: ChannelStatus) => {
       if (channelRef.current !== channel) return;
       if (status === 'SUBSCRIBED') {
+        channelErrorRef.current = false;
+        syncConnectionLost();
         // Automatic rejoin after a socket drop: the server forgot our presence
         retrackSelf(channel);
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        // supabase-js keeps retrying and will report SUBSCRIBED once reconnected
+        channelErrorRef.current = true;
+        syncConnectionLost();
       } else if (status === 'CLOSED') {
+        channelErrorRef.current = true;
+        syncConnectionLost();
         // Closed without us asking for it: start over with the same id
         void rejoinRoomRef.current();
       }
-      // CHANNEL_ERROR / TIMED_OUT: supabase-js keeps retrying and reports SUBSCRIBED
     },
-    [retrackSelf],
+    [retrackSelf, syncConnectionLost],
   );
 
   const createRoom = useCallback(
@@ -496,6 +519,8 @@ export function useRoom(): UseRoomReturn {
           channelRef.current = channel;
           myPresenceRef.current = presence;
           statusRef.current = 'lobby';
+          channelErrorRef.current = false;
+          isOfflineRef.current = false;
 
           await channel.track(presence);
 
@@ -519,6 +544,7 @@ export function useRoom(): UseRoomReturn {
             isRejoining: false,
             isAutoRejoining: false,
             rejoinMode: 'rejoin',
+            isConnectionLost: false,
           });
           saveSession({ code, playerId: playerIdRef.current, nickname });
 
@@ -627,6 +653,8 @@ export function useRoom(): UseRoomReturn {
           channelRef.current = channel;
           myPresenceRef.current = presence;
           statusRef.current = 'playing';
+          channelErrorRef.current = false;
+          isOfflineRef.current = false;
 
           await channel.track(presence);
 
@@ -658,6 +686,7 @@ export function useRoom(): UseRoomReturn {
             isRejoining: true,
             isAutoRejoining: false,
             rejoinMode,
+            isConnectionLost: false,
           });
           saveSession({ code, playerId: playerIdRef.current, nickname });
 
@@ -674,6 +703,8 @@ export function useRoom(): UseRoomReturn {
         channelRef.current = channel;
         myPresenceRef.current = presence;
         statusRef.current = 'lobby';
+        channelErrorRef.current = false;
+        isOfflineRef.current = false;
 
         await channel.track(presence);
 
@@ -700,6 +731,7 @@ export function useRoom(): UseRoomReturn {
           isRejoining: false,
           isAutoRejoining: false,
           rejoinMode: 'rejoin',
+          isConnectionLost: false,
         });
         saveSession({ code, playerId: playerIdRef.current, nickname });
 
@@ -812,6 +844,8 @@ export function useRoom(): UseRoomReturn {
       channelRef.current = channel;
       myPresenceRef.current = presence;
       statusRef.current = 'playing';
+      channelErrorRef.current = false;
+      isOfflineRef.current = false;
 
       await channel.track(presence);
 
@@ -837,6 +871,7 @@ export function useRoom(): UseRoomReturn {
         isRejoining: true,
         isAutoRejoining: false,
         rejoinMode: 'rejoin',
+        isConnectionLost: false,
       });
       saveSession(session);
 
@@ -995,6 +1030,22 @@ export function useRoom(): UseRoomReturn {
     setState((prev) => (prev.isRejoining ? { ...prev, isRejoining: false } : prev));
   }, []);
 
+  const retryConnection = useCallback(async (): Promise<void> => {
+    const channel = channelRef.current;
+    if (!channel || channel.state === 'closed') {
+      await rejoinRoomRef.current();
+      return;
+    }
+    if (channel.state === 'joined') {
+      const present = extractPresenceEntries(channel).some(
+        (entry) => entry.id === playerIdRef.current,
+      );
+      if (!present) {
+        retrackSelf(channel);
+      }
+    }
+  }, [retrackSelf]);
+
   // Tell a duplicated tab that this id is taken
   useEffect(
     () =>
@@ -1015,7 +1066,7 @@ export function useRoom(): UseRoomReturn {
     return () => window.removeEventListener('pagehide', onPageHide);
   }, []);
 
-  // Back to the foreground or back online: make sure we are still in the room.
+  // Back to the foreground or network changes: track connection loss and ensure presence.
   useEffect(() => {
     const check = () => {
       if (document.visibilityState !== 'visible') return;
@@ -1032,13 +1083,24 @@ export function useRoom(): UseRoomReturn {
       );
       if (!present) retrackSelf(channel);
     };
+    const onOffline = () => {
+      isOfflineRef.current = true;
+      syncConnectionLost();
+    };
+    const onOnline = () => {
+      isOfflineRef.current = false;
+      syncConnectionLost();
+      check();
+    };
     document.addEventListener('visibilitychange', check);
-    window.addEventListener('online', check);
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
     return () => {
       document.removeEventListener('visibilitychange', check);
-      window.removeEventListener('online', check);
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
     };
-  }, [retrackSelf]);
+  }, [retrackSelf, syncConnectionLost]);
 
   useEffect(() => {
     return () => {
@@ -1064,5 +1126,6 @@ export function useRoom(): UseRoomReturn {
     subscribeGameEvents,
     clearError,
     clearRejoining,
+    retryConnection,
   };
 }

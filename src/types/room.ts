@@ -153,6 +153,8 @@ export type GameBroadcastEvent =
       drawerId: string;
       phase: GameStatePhase;
       secretWord: string;
+      /** Segundos restantes del reloj de dibujo en el anfitrión (presente en `drawing`). */
+      secondsLeft?: number;
       scores: ScoreBoard;
       drawCounts: DrawCounts;
       fastestGuess: { playerName: string; seconds: number } | null;
@@ -203,4 +205,6 @@ export interface RoomState {
   isAutoRejoining: boolean;
   /** Distingue "Volviendo a la partida…" ('rejoin') de "Entrando a la partida…" ('join'). */
   rejoinMode: RejoinMode;
+  /** True mientras estamos conectados a una sala pero sin red o con el canal caído/reconectando. */
+  isConnectionLost: boolean;
 }

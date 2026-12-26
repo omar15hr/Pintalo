@@ -1,6 +1,6 @@
 # SPEC 17 — Reconexión resiliente y aviso de estado de conexión
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 05, SPEC 14
 > **Fecha:** 2026-12-26
 > **Objetivo:** Evitar bloqueos durante la reconexión del dibujante o al fallar la sincronización en `RejoiningScreen`, y mostrar un aviso discreto en pantalla cuando se pierde la conexión del canal.

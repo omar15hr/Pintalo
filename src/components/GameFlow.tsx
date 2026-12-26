@@ -4,6 +4,9 @@ import {
   GUESS_REVEAL_MS,
   MIN_PLAYERS,
   NEAR_MISS_POINTS,
+  REJOIN_STUCK_FALLBACK_MS,
+  STATE_REQUEST_MAX_ATTEMPTS,
+  STATE_REQUEST_RETRY_MS,
   TURN_SUMMARY_SECONDS,
 } from '../lib/constants';
 import type {
@@ -54,6 +57,7 @@ interface GameFlowProps {
   isRejoining: boolean;
   rejoinMode: RejoinMode;
   onRejoinHandled: () => void;
+  onRetryRejoin?: () => void | Promise<void>;
   sendGameEvent: (event: GameBroadcastEvent) => void;
   subscribeGameEvents: (listener: (event: GameBroadcastEvent) => void) => () => void;
   /** Starts a new game right from the podium (SPEC 11). */
@@ -67,9 +71,6 @@ const DRAWER_BONUS = 50;
 const SYNC_INTERVAL_MS = 2500;
 /** Minimum delay between two `turn:sync_request` sent by the same client. */
 const SYNC_REQUEST_THROTTLE_MS = 2000;
-/** `game:state_request` retries while coming back to a game. */
-const STATE_REQUEST_RETRY_MS = 2000;
-const STATE_REQUEST_MAX_ATTEMPTS = 3;
 
 /**
  * Scoreboard after a turn: the winner's points plus the drawer bonus, and the
@@ -114,6 +115,7 @@ export function GameFlow({
   isRejoining,
   rejoinMode,
   onRejoinHandled,
+  onRetryRejoin,
   sendGameEvent,
   subscribeGameEvents,
   onRestartGame,
@@ -166,6 +168,7 @@ export function GameFlow({
   const [drawingSecondsLeft, setDrawingSecondsLeft] = useState<number>(turnDuration);
 
   const [liveStrokes, setLiveStrokes] = useState<DrawStroke[]>([]);
+  const [restoredDrawerStrokes, setRestoredDrawerStrokes] = useState<DrawStroke[]>([]);
   const [guesses, setGuesses] = useState<GuessItem[]>([]);
   const [recentWrongAttempts, setRecentWrongAttempts] = useState<string[]>([]);
 
@@ -246,6 +249,8 @@ export function GameFlow({
   /** Coming back to the game: whether the host's `game:state` already arrived. */
   const gameStateReceivedRef = useRef(!isRejoining);
   const [stateRequestNonce, setStateRequestNonce] = useState(0);
+  const [rejoinTimedOut, setRejoinTimedOut] = useState(false);
+  const [rejoinAwaitingFollowUp, setRejoinAwaitingFollowUp] = useState(false);
 
   /**
    * Host only: initializes `drawCounts` (via mode of connected players) and `scores` (0)
@@ -372,6 +377,7 @@ export function GameFlow({
         nearMissIdsRef.current.clear();
         setSecretWord(event.word);
         setLiveStrokes([]);
+        setRestoredDrawerStrokes([]);
         setGuesses([]);
         setRecentWrongAttempts([]);
         setTurnEarnedPoints([]);
@@ -581,6 +587,7 @@ export function GameFlow({
         setWinnerName(null);
         setAnnouncement(null);
         setLiveStrokes([]);
+        setRestoredDrawerStrokes([]);
         setGuesses([]);
         setRecentWrongAttempts([]);
         setTurnEarnedPoints([]);
@@ -602,6 +609,7 @@ export function GameFlow({
         drawCountsRef.current = event.drawCounts;
         setScores(event.scores);
         setDrawCounts(event.drawCounts);
+        setRestoredDrawerStrokes([]);
         setPhase('results');
         stateRef.current = { ...current, phase: 'results' };
         return;
@@ -620,6 +628,7 @@ export function GameFlow({
           drawerId: current.drawerId,
           phase: current.phase,
           secretWord: current.secretWord,
+          ...(current.phase === 'drawing' ? { secondsLeft: current.drawingSecondsLeft } : {}),
           scores: scoresRef.current,
           drawCounts: drawCountsRef.current,
           fastestGuess: fastestGuessRef.current,
@@ -695,19 +704,28 @@ export function GameFlow({
         setFastestDrawing(event.fastestDrawing);
 
         if (event.phase === 'results') {
+          drawerStrokesRef.current = [];
+          setRestoredDrawerStrokes([]);
           setPhase('results');
           stateRef.current = { ...current, phase: 'results' };
           return;
         }
 
-        if (event.turnIndex !== current.turnIndex) {
+        const isSameTurn = event.turnIndex === current.turnIndex;
+        const isResumingOwnDrawing =
+          event.phase === 'drawing' && event.drawerId === currentPlayerId;
+
+        if (!isSameTurn) {
           seenGuessIdsRef.current.clear();
           nearMissIdsRef.current.clear();
           setGuesses([]);
           setRecentWrongAttempts([]);
           setTurnEarnedPoints([]);
         }
-        drawerStrokesRef.current = [];
+        if (!isSameTurn || !isResumingOwnDrawing) {
+          drawerStrokesRef.current = [];
+          setRestoredDrawerStrokes([]);
+        }
         liveStrokeIdsRef.current = [];
         setLiveStrokes([]);
         setTurnIndex(event.turnIndex);
@@ -731,8 +749,37 @@ export function GameFlow({
         }
 
         if (event.phase === 'drawing') {
+          if (isResumingOwnDrawing) {
+            const nextSecondsLeft =
+              typeof event.secondsLeft === 'number' && Number.isFinite(event.secondsLeft)
+                ? Math.max(0, Math.min(turnDuration, Math.round(event.secondsLeft)))
+                : isSameTurn
+                  ? current.drawingSecondsLeft
+                  : turnDuration;
+            const preservedStrokes = isSameTurn
+              ? drawerStrokesRef.current.map((s) => ({
+                  ...s,
+                  points: [...s.points],
+                }))
+              : [];
+            setRestoredDrawerStrokes(preservedStrokes);
+            setSecretWord(event.secretWord);
+            setDrawingSecondsLeft(nextSecondsLeft);
+            setPhase('drawing');
+            stateRef.current = {
+              ...nextState,
+              phase: 'drawing',
+              secretWord: event.secretWord,
+              drawingSecondsLeft: nextSecondsLeft,
+            };
+            sendSync();
+            return;
+          }
+
           // Canvas and clock come from the drawer's snapshot (`turn:sync`)
           setSecretWord(event.secretWord);
+          setRejoinTimedOut(false);
+          setRejoinAwaitingFollowUp(true);
           stateRef.current = { ...nextState, secretWord: event.secretWord };
           requestSync(event.turnIndex, true);
           return;
@@ -741,6 +788,8 @@ export function GameFlow({
         // reveal / turn-end: wait here for the next `turn:next`
         turnEndAppliedRef.current = Math.max(turnEndAppliedRef.current, event.turnIndex);
         turnEndedSentRef.current = Math.max(turnEndedSentRef.current, event.turnIndex);
+        setRejoinTimedOut(false);
+        setRejoinAwaitingFollowUp(true);
         stateRef.current = nextState;
         return;
       }
@@ -780,6 +829,7 @@ export function GameFlow({
           const strokes = isForMe && event.strokes ? event.strokes : [];
           liveStrokeIdsRef.current = strokes.map((s) => s.id);
           drawerStrokesRef.current = [];
+          setRestoredDrawerStrokes([]);
           setTurnIndex(event.turnIndex);
           setRound(event.round);
           setDrawerId(event.drawerId);
@@ -890,12 +940,22 @@ export function GameFlow({
   useEffect(() => {
     if (!isRejoining) return;
     onRejoinHandled();
+    setRejoinTimedOut(false);
+    setRejoinAwaitingFollowUp(false);
     setPhase('rejoining');
     stateRef.current = { ...stateRef.current, phase: 'rejoining' };
     setStateRequestNonce((n) => n + 1);
   }, [isRejoining, onRejoinHandled]);
 
-  // Ask the host for `game:state`, retrying a few times until it answers
+  // Reset rejoin timeout/fallback flags whenever we leave the rejoining phase
+  useEffect(() => {
+    if (phase !== 'rejoining') {
+      setRejoinTimedOut(false);
+      setRejoinAwaitingFollowUp(false);
+    }
+  }, [phase]);
+
+  // Ask the host for `game:state`, retrying a few times until it answers or times out (~6 s)
   useEffect(() => {
     if (stateRequestNonce === 0) return;
     gameStateReceivedRef.current = false;
@@ -906,14 +966,39 @@ export function GameFlow({
     };
     request();
     const timer = window.setInterval(() => {
-      if (gameStateReceivedRef.current || attempts >= STATE_REQUEST_MAX_ATTEMPTS) {
+      if (gameStateReceivedRef.current) {
         window.clearInterval(timer);
+        return;
+      }
+      if (attempts >= STATE_REQUEST_MAX_ATTEMPTS) {
+        window.clearInterval(timer);
+        if (stateRef.current.phase === 'rejoining') {
+          setRejoinTimedOut(true);
+        }
         return;
       }
       request();
     }, STATE_REQUEST_RETRY_MS);
     return () => window.clearInterval(timer);
   }, [stateRequestNonce, sendGameEvent, currentPlayerId]);
+
+  // Safety net: if `game:state` arrived but neither `turn:sync` nor `turn:next` follows within 10 s
+  useEffect(() => {
+    if (phase !== 'rejoining' || !rejoinAwaitingFollowUp || rejoinTimedOut) return;
+    const timer = window.setTimeout(() => {
+      if (stateRef.current.phase === 'rejoining') {
+        setRejoinTimedOut(true);
+      }
+    }, REJOIN_STUCK_FALLBACK_MS);
+    return () => window.clearTimeout(timer);
+  }, [phase, rejoinAwaitingFollowUp, rejoinTimedOut, stateRequestNonce]);
+
+  const handleRetryRejoin = useCallback(() => {
+    setRejoinTimedOut(false);
+    setRejoinAwaitingFollowUp(false);
+    setStateRequestNonce((n) => n + 1);
+    void onRetryRejoin?.();
+  }, [onRetryRejoin]);
 
   // Drawer: periodic heartbeat so players who missed events can catch up
   const isCurrentDrawer = currentPlayerId === drawerId;
@@ -1222,7 +1307,16 @@ export function GameFlow({
   );
 
   if (phase === 'rejoining') {
-    return <RejoiningScreen round={round} totalRounds={totalRounds} mode={rejoinMode} />;
+    return (
+      <RejoiningScreen
+        round={round}
+        totalRounds={totalRounds}
+        mode={rejoinMode}
+        failed={rejoinTimedOut}
+        onRetry={handleRetryRejoin}
+        onLeaveRoom={onLeaveRoom}
+      />
+    );
   }
 
   if (phase === 'choosing') {
@@ -1277,6 +1371,7 @@ export function GameFlow({
           onClear={handleClear}
           locked={locked}
           announcement={locked ? announcement : null}
+          initialStrokes={restoredDrawerStrokes}
         />
       );
     }

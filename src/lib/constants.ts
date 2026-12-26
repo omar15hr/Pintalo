@@ -11,6 +11,11 @@ export const PRESENCE_SYNC_TIMEOUT_MS = 3000;
 export const MAX_CREATE_RETRIES = 3;
 /** How long a returning player waits for the host to answer `room:rejoin_request`. */
 export const REJOIN_TIMEOUT_MS = 4000;
+/** Cadencia e intentos automáticos de `game:state_request` al entrar o volver a una partida. */
+export const STATE_REQUEST_RETRY_MS = 2000;
+export const STATE_REQUEST_MAX_ATTEMPTS = 3;
+/** Margen máximo esperando `turn:sync` o `turn:next` tras recibir `game:state` antes de ofrecer reintento. */
+export const REJOIN_STUCK_FALLBACK_MS = 10000;
 
 export const TURN_DURATION_OPTIONS = [60, 75, 90] as const;
 export const DEFAULT_TURN_DURATION = 75;
