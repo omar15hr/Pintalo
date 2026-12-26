@@ -348,57 +348,61 @@ export function GuesserScreen({
         </div>
       </div>
 
-      {/* The board keeps the drawer's 1.06:1 ratio (strokes are normalized to it)
-          and takes the largest size that fits the free space. */}
-      <div className="flex min-h-0 flex-1 items-center justify-center px-2 pt-3 pb-2 [container-type:size]">
+      {/* La pizarra ocupa siempre todo el ancho disponible cuando falta altura,
+          con su alto acotado a 1,06:1 en pantallas altas; el dibujo real (trazos
+          normalizados) se mantiene centrado en proporción 1,06:1 dentro. */}
+      <div className="flex min-h-0 flex-1 items-center justify-center px-1.5 pt-3 pb-2 [container-type:size]">
         <section
-          ref={containerRef}
           aria-label={`Dibujo de ${drawerName} en vivo`}
-          className="relative aspect-[1.06/1] w-[min(100cqw,calc(100cqh*1.06))] overflow-hidden rounded-[20px] bg-paper shadow-[0_0_0_2px_var(--color-ink),4px_5px_0_2px_var(--color-ink)]"
+          className="relative flex h-[min(100cqh,calc(100cqw/1.06))] w-full items-center justify-center overflow-hidden rounded-[20px] border-2 border-ink bg-paper shadow-[4px_5px_0_var(--color-ink)] [container-type:size]"
         >
-          {liveStrokes !== undefined ? (
-            <>
-              <canvas ref={canvasRef} className="h-full w-full" />
-              {liveStrokes.length === 0 && (
-                <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-[14px] font-medium text-muted">
-                  Esperando trazos de {drawerName}...
-                </div>
+          {(liveStrokes !== undefined || drawingDataUrl || previewIllustration) && (
+            <div
+              ref={containerRef}
+              className="relative aspect-[1.06/1] w-[min(100cqw,calc(100cqh*1.06))] shrink-0"
+            >
+              {liveStrokes !== undefined ? (
+                <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
+              ) : drawingDataUrl ? (
+                <img
+                  src={drawingDataUrl}
+                  alt="Dibujo en vivo"
+                  className="absolute inset-0 h-full w-full object-contain"
+                />
+              ) : (
+                <svg viewBox="0 0 340 320" className="absolute inset-0 h-full w-full" aria-hidden="true">
+                  <circle cx="72" cy="70" r="22" fill="none" stroke="#FFC400" strokeWidth="4.5" />
+                  <path d="M46 276 Q170 268 294 278" stroke="#12B552" strokeWidth="4.5" strokeLinecap="round" fill="none" />
+                  <path d="M112 204 Q94 210 92 230" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" fill="none" />
+                  <line x1="124" y1="218" x2="120" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
+                  <line x1="147" y1="220" x2="145" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
+                  <line x1="198" y1="219" x2="201" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
+                  <line x1="218" y1="216" x2="224" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
+                  <ellipse cx="168" cy="204" rx="58" ry="20" fill="white" stroke="#1D1B2E" strokeWidth="4.5" />
+                  <path
+                    d="M206 190 L242 86 Q240 78 250 74 Q274 70 284 84 Q286 100 264 99 L258 98 L224 194"
+                    fill="white"
+                    stroke="#1D1B2E"
+                    strokeWidth="4.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <line x1="246" y1="75" x2="242" y2="60" stroke="#1D1B2E" strokeWidth="4" strokeLinecap="round" />
+                  <line x1="260" y1="72" x2="262" y2="57" stroke="#1D1B2E" strokeWidth="4" strokeLinecap="round" />
+                  <circle cx="269" cy="83" r="3.2" fill="#1D1B2E" />
+                  <circle cx="145" cy="203" r="9" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
+                  <circle cx="178" cy="199" r="6.8" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
+                  <circle cx="201" cy="210" r="6.2" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
+                  <circle cx="235" cy="140" r="5.8" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
+                </svg>
               )}
-            </>
-          ) : drawingDataUrl ? (
-            <img
-              src={drawingDataUrl}
-              alt="Dibujo en vivo"
-              className="h-full w-full object-contain"
-            />
-          ) : previewIllustration ? (
-            <svg viewBox="0 0 340 320" className="h-full w-full" aria-hidden="true">
-              <circle cx="72" cy="70" r="22" fill="none" stroke="#FFC400" strokeWidth="4.5" />
-              <path d="M46 276 Q170 268 294 278" stroke="#12B552" strokeWidth="4.5" strokeLinecap="round" fill="none" />
-              <path d="M112 204 Q94 210 92 230" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" fill="none" />
-              <line x1="124" y1="218" x2="120" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
-              <line x1="147" y1="220" x2="145" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
-              <line x1="198" y1="219" x2="201" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
-              <line x1="218" y1="216" x2="224" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
-              <ellipse cx="168" cy="204" rx="58" ry="20" fill="white" stroke="#1D1B2E" strokeWidth="4.5" />
-              <path
-                d="M206 190 L242 86 Q240 78 250 74 Q274 70 284 84 Q286 100 264 99 L258 98 L224 194"
-                fill="white"
-                stroke="#1D1B2E"
-                strokeWidth="4.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <line x1="246" y1="75" x2="242" y2="60" stroke="#1D1B2E" strokeWidth="4" strokeLinecap="round" />
-              <line x1="260" y1="72" x2="262" y2="57" stroke="#1D1B2E" strokeWidth="4" strokeLinecap="round" />
-              <circle cx="269" cy="83" r="3.2" fill="#1D1B2E" />
-              <circle cx="145" cy="203" r="9" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
-              <circle cx="178" cy="199" r="6.8" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
-              <circle cx="201" cy="210" r="6.2" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
-              <circle cx="235" cy="140" r="5.8" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
-            </svg>
-          ) : (
-            <div className="flex h-full w-full items-center justify-center px-6 text-center text-[14px] font-medium text-muted">
+            </div>
+          )}
+
+          {(liveStrokes !== undefined
+            ? liveStrokes.length === 0
+            : !drawingDataUrl && !previewIllustration) && (
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-[14px] font-medium text-muted">
               Esperando trazos de {drawerName}...
             </div>
           )}

@@ -154,7 +154,7 @@
     5px 7px var(--color-ink);
 }
 
-/* Tarjeta al terminar el turno (SPEC 12). Tamaños en cqw: relativos al lienzo. */
+/* Tarjeta al terminar el turno (SPEC 12). Tamaños en cqmin: relativos a la dimensión menor del lienzo. */
 .announcement-backdrop {
   animation: announcement-fade 200ms ease-out both;
 }
@@ -167,10 +167,10 @@
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 2.2cqw;
-  height: 3.6cqw;
-  margin: -1.8cqw 0 0 -1.1cqw;
-  border-radius: 0.5cqw;
+  width: 2.2cqmin;
+  height: 3.6cqmin;
+  margin: -1.8cqmin 0 0 -1.1cqmin;
+  border-radius: 0.5cqmin;
   animation: announcement-confetti 1500ms cubic-bezier(0.15, 0.7, 0.4, 1) both;
 }
 
@@ -190,7 +190,7 @@
   0% { transform: translate(0, 0) rotate(0); opacity: 1; }
   65% { opacity: 1; }
   100% {
-    transform: translate(var(--confetti-x), calc(var(--confetti-y) + 10cqw)) rotate(var(--confetti-turn));
+    transform: translate(var(--confetti-x), calc(var(--confetti-y) + 10cqmin)) rotate(var(--confetti-turn));
     opacity: 0;
   }
 }

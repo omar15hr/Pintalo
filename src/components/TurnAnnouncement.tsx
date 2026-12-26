@@ -17,15 +17,15 @@ const CONFETTI_COLORS = [
   'var(--color-grape)',
 ];
 
-/** Papelitos repartidos en círculo. Distancias en cqw: relativas al lienzo. */
+/** Papelitos repartidos en círculo. Distancias en cqmin: relativas a la dimensión menor del lienzo. */
 const CONFETTI_STYLES = Array.from({ length: CONFETTI_COUNT }, (_, i) => {
   const angle = (i / CONFETTI_COUNT) * Math.PI * 2;
   const distance = 38 + (i % 3) * 7;
   return {
     backgroundColor: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
     animationDelay: `${(i % 4) * 40}ms`,
-    '--confetti-x': `${(Math.cos(angle) * distance).toFixed(1)}cqw`,
-    '--confetti-y': `${(Math.sin(angle) * distance).toFixed(1)}cqw`,
+    '--confetti-x': `${(Math.cos(angle) * distance).toFixed(1)}cqmin`,
+    '--confetti-y': `${(Math.sin(angle) * distance).toFixed(1)}cqmin`,
     '--confetti-turn': `${(i % 2 === 0 ? 1 : -1) * (240 + i * 20)}deg`,
   } as CSSProperties;
 });
@@ -53,13 +53,13 @@ export function TurnAnnouncement({ announcement }: TurnAnnouncementProps) {
           <span key={i} aria-hidden="true" className="announcement-confetti" style={style} />
         ))}
       <div
-        className={`announcement-card relative max-w-[84cqw] rounded-[5cqw] border-2 border-ink px-[5cqw] py-[4cqw] text-center font-display text-ink shadow-[4px_5px_0_var(--color-ink)] [overflow-wrap:anywhere] ${
+        className={`announcement-card relative max-w-[84cqw] rounded-[5cqmin] border-2 border-ink px-[5cqmin] py-[4cqmin] text-center font-display text-ink shadow-[4px_5px_0_var(--color-ink)] [overflow-wrap:anywhere] ${
           guessed ? 'bg-mint' : 'bg-sun'
         }`}
       >
-        <p className="text-[7cqw] leading-tight font-semibold">{title}</p>
+        <p className="text-[7cqmin] leading-tight font-semibold">{title}</p>
         {announcement.word && (
-          <p className="mt-[1cqw] text-[10cqw] leading-tight font-bold">
+          <p className="mt-[1cqmin] text-[10cqmin] leading-tight font-bold">
             {announcement.word.toLocaleUpperCase('es')}
           </p>
         )}
