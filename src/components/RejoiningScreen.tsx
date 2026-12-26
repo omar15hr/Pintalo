@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useScreenPaint } from '../hooks/useScreenPaint';
 import type { RejoinMode } from '../types/room';
+import { RoomMenuButton } from './RoomMenuButton';
 
 interface RejoiningScreenProps {
   round: number;
@@ -9,6 +10,8 @@ interface RejoiningScreenProps {
   failed?: boolean;
   onRetry?: () => void;
   onLeaveRoom?: () => void | Promise<void>;
+  onOpenRoomMenu?: () => void;
+  isRoomMenuOpen?: boolean;
 }
 
 /** Shown to a player entering or coming back to a game until the host's state or next turn arrives. */
@@ -19,6 +22,8 @@ export function RejoiningScreen({
   failed = false,
   onRetry,
   onLeaveRoom,
+  onOpenRoomMenu,
+  isRoomMenuOpen = false,
 }: RejoiningScreenProps) {
   useScreenPaint('sky');
 
@@ -45,7 +50,15 @@ export function RejoiningScreen({
   };
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-97.5 flex-col justify-center px-5 py-7">
+    <main className="relative mx-auto flex min-h-dvh w-full max-w-97.5 flex-col justify-center px-5 py-7">
+      {onOpenRoomMenu && (
+        <RoomMenuButton
+          onClick={onOpenRoomMenu}
+          expanded={isRoomMenuOpen}
+          className="absolute top-4 right-4"
+        />
+      )}
+
       <section className="card-ink p-6 text-center" role="status" aria-live="polite">
         <span className="text-[14.5px] font-bold text-muted">
           Ronda {round} de {totalRounds}

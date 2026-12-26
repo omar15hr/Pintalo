@@ -6,6 +6,7 @@ import type { DrawStroke, NormalizedPoint } from '../types/room';
 import { ChatFeed } from './ChatFeed';
 import { CountdownRing } from './CountdownRing';
 import type { GuessItem } from './GuesserScreen';
+import { RoomMenuButton } from './RoomMenuButton';
 import { TimeBar } from './TimeBar';
 import { TurnAnnouncement, type Announcement } from './TurnAnnouncement';
 
@@ -38,6 +39,8 @@ interface DrawerCanvasScreenProps {
   announcement?: Announcement | null;
   /** Trazos locales preservados si el dibujante retomó el turno tras un microcorte. */
   initialStrokes?: DrawStroke[];
+  onOpenRoomMenu?: () => void;
+  isRoomMenuOpen?: boolean;
 }
 
 const STREAM_FLUSH_MS = 40;
@@ -62,6 +65,8 @@ export function DrawerCanvasScreen({
   locked = false,
   announcement = null,
   initialStrokes,
+  onOpenRoomMenu,
+  isRoomMenuOpen = false,
 }: DrawerCanvasScreenProps) {
   useScreenPaint('pink');
 
@@ -265,9 +270,9 @@ export function DrawerCanvasScreen({
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-97.5 flex-col px-5 py-4">
       <header>
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-[12px] font-bold tracking-[0.06em] text-ink uppercase">
+            <p className="truncate text-[12px] font-bold tracking-[0.06em] text-ink uppercase">
               {round !== undefined && totalRounds !== undefined
                 ? `Estás dibujando · Ronda ${round}/${totalRounds}`
                 : 'Estás dibujando'}
@@ -277,8 +282,14 @@ export function DrawerCanvasScreen({
             </h1>
           </div>
 
-          <div className="shrink-0 rounded-full border-2 border-ink bg-paper p-1 shadow-[3px_4px_0_var(--color-ink)]">
-            <CountdownRing secondsLeft={secondsLeft} totalSeconds={totalSeconds} size={50} />
+          <div className="flex shrink-0 items-center gap-2">
+            <div className="shrink-0 rounded-full border-2 border-ink bg-paper p-1 shadow-[3px_4px_0_var(--color-ink)]">
+              <CountdownRing secondsLeft={secondsLeft} totalSeconds={totalSeconds} size={50} />
+            </div>
+
+            {onOpenRoomMenu && (
+              <RoomMenuButton onClick={onOpenRoomMenu} expanded={isRoomMenuOpen} />
+            )}
           </div>
         </div>
 

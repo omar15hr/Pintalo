@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useScreenPaint } from '../hooks/useScreenPaint';
 import {
   MAX_PLAYERS,
@@ -8,7 +8,9 @@ import {
   TURN_DURATION_OPTIONS,
   getAvatarColor,
 } from '../lib/constants';
+import { copyTextToClipboard, shareRoomLink } from '../lib/share';
 import type { Player, TotalRounds, TurnDuration } from '../types/room';
+import { HowToPlaySheet } from './HowToPlaySheet';
 
 interface LobbyScreenProps {
   code: string;
@@ -23,33 +25,6 @@ interface LobbyScreenProps {
   onChangeTotalRounds: (rounds: TotalRounds) => Promise<void>;
   onStartGame: () => Promise<void>;
   onLeaveRoom: () => Promise<void>;
-}
-
-async function copyTextToClipboard(text: string): Promise<boolean> {
-  if (navigator.clipboard && window.isSecureContext) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      // Fallback below
-    }
-  }
-
-  try {
-    const textarea = document.createElement('textarea');
-    textarea.value = text;
-    textarea.setAttribute('readonly', '');
-    textarea.style.position = 'fixed';
-    textarea.style.opacity = '0';
-    document.body.appendChild(textarea);
-    textarea.focus();
-    textarea.select();
-    const copied = document.execCommand('copy');
-    document.body.removeChild(textarea);
-    return copied;
-  } catch {
-    return false;
-  }
 }
 
 export function LobbyScreen({
@@ -70,14 +45,31 @@ export function LobbyScreen({
 
   const [copiedTarget, setCopiedTarget] = useState<'code' | 'link' | null>(null);
   const [isStarting, setIsStarting] = useState(false);
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
+  const helpButtonRef = useRef<HTMLButtonElement | null>(null);
+  const copiedTimerRef = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+    },
+    [],
+  );
+
+  const closeHelp = () => {
+    setIsHelpOpen(false);
+    helpButtonRef.current?.focus();
+  };
 
   const missingPlayers = Math.max(0, MIN_PLAYERS - players.length);
   const drawsLabel = totalRounds === 1 ? '1 vez' : `${totalRounds} veces`;
   const roundsLabel = totalRounds === 1 ? '1 ronda' : `${totalRounds} rondas`;
 
   const triggerCopiedFeedback = (target: 'code' | 'link') => {
+    if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
     setCopiedTarget(target);
-    setTimeout(() => {
+    copiedTimerRef.current = window.setTimeout(() => {
+      copiedTimerRef.current = null;
       setCopiedTarget((current) => (current === target ? null : current));
     }, 2000);
   };
@@ -88,22 +80,8 @@ export function LobbyScreen({
   };
 
   const handleShareLink = async () => {
-    const shareUrl = `${window.location.origin}${window.location.pathname}?room=${code}`;
-    if (typeof navigator.share === 'function') {
-      try {
-        await navigator.share({
-          title: 'Únete a mi sala de Píntalo',
-          text: `Entra a mi sala de Píntalo con el código ${code}`,
-          url: shareUrl,
-        });
-        return;
-      } catch {
-        // Fallback to clipboard copy if share is dismissed or unavailable
-      }
-    }
-
-    const ok = await copyTextToClipboard(shareUrl);
-    if (ok) triggerCopiedFeedback('link');
+    const result = await shareRoomLink(code);
+    if (result === 'copied') triggerCopiedFeedback('link');
   };
 
   const handleStart = async () => {
@@ -138,7 +116,17 @@ export function LobbyScreen({
 
         <h1 className="font-display text-[20px] font-bold text-ink">Sala de espera</h1>
 
-        <div className="h-11 w-11" aria-hidden="true" />
+        <button
+          ref={helpButtonRef}
+          type="button"
+          onClick={() => setIsHelpOpen(true)}
+          aria-label="Cómo se juega"
+          aria-haspopup="dialog"
+          aria-expanded={isHelpOpen}
+          className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-ink bg-paper font-display text-[19px] font-bold text-ink transition hover:bg-sun active:translate-y-px focus:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2"
+        >
+          ?
+        </button>
       </header>
 
       <section className="rounded-3xl bg-ink p-5 text-white">
@@ -306,6 +294,8 @@ export function LobbyScreen({
           </div>
         )}
       </footer>
+
+      <HowToPlaySheet open={isHelpOpen} onClose={closeHelp} />
     </main>
   );
 }

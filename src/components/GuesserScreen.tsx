@@ -7,6 +7,7 @@ import { isCloseGuess, isCorrectGuess } from '../lib/text';
 import type { DrawStroke } from '../types/room';
 import { ChatFeed } from './ChatFeed';
 import { CountdownRing } from './CountdownRing';
+import { RoomMenuButton } from './RoomMenuButton';
 import { TurnAnnouncement, type Announcement } from './TurnAnnouncement';
 
 export interface GuessItem {
@@ -45,6 +46,8 @@ interface GuesserScreenProps {
   announcement?: Announcement | null;
   /** Solo vista previa: fuerza el estado de teclado abierto y la etiqueta `¡casi!`. */
   previewKeyboardOpen?: boolean;
+  onOpenRoomMenu?: () => void;
+  isRoomMenuOpen?: boolean;
 }
 
 const GUESS_MAX_LENGTH = 40;
@@ -72,6 +75,8 @@ export function GuesserScreen({
   revealedPositions = [],
   announcement = null,
   previewKeyboardOpen = false,
+  onOpenRoomMenu,
+  isRoomMenuOpen = false,
 }: GuesserScreenProps) {
   useScreenPaint('grape');
 
@@ -90,9 +95,14 @@ export function GuesserScreen({
   // Con `locked` (fase `reveal`) el teclado se da por cerrado y vuelve el chat con el aviso.
   const keyboardUi = !locked && (previewKeyboardOpen || keyboardOpen);
 
-  // El campo usa autoFocus: puede tener el foco antes de que se oiga `onFocus`.
+  // Enfoca el campo al entrar al turno, salvo si hay un diálogo modal abierto encima
+  // (p. ej. el menú de sala o la ayuda abierta durante un cambio de fase en segundo plano).
   useEffect(() => {
+    if (locked) return;
+    if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+    inputRef.current?.focus();
     if (document.activeElement === inputRef.current) setInputFocused(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Al bloquearse el turno se suelta el foco para que el teclado se cierre de verdad.
@@ -295,12 +305,12 @@ export function GuesserScreen({
       }`}
       style={keyboardUi ? { top: offsetTop, height: visibleHeight } : undefined}
     >
-      <header className="z-10 flex items-center gap-2 px-3.5 pt-3.5">
-        <div className={`${hudPill} p-1`}>
+      <header className="z-10 flex items-center gap-1.5 px-3 pt-3.5">
+        <div className={`${hudPill} shrink-0 p-1`}>
           <CountdownRing secondsLeft={secondsLeft} totalSeconds={totalSeconds} size={38} />
         </div>
 
-        <div className={`${hudPill} min-w-0 py-1 pr-3.5 pl-1`}>
+        <div className={`${hudPill} min-w-0 py-1 pr-3 pl-1`}>
           <span
             aria-hidden="true"
             className="flex h-7.5 w-7.5 shrink-0 items-center justify-center rounded-full border-2 border-ink font-display text-[14px] font-bold"
@@ -317,9 +327,17 @@ export function GuesserScreen({
           </span>
         </div>
 
-        <p className={`${hudPill} ml-auto shrink-0 px-3 py-2 text-[13px] font-bold`}>
+        <p className={`${hudPill} ml-auto shrink-0 px-2.5 py-2 text-[12.5px] font-bold`}>
           Ronda {round}/{totalRounds}
         </p>
+
+        {onOpenRoomMenu && (
+          <RoomMenuButton
+            variant="hud"
+            onClick={onOpenRoomMenu}
+            expanded={isRoomMenuOpen}
+          />
+        )}
       </header>
 
       <div
@@ -466,7 +484,6 @@ export function GuesserScreen({
               autoCapitalize="off"
               spellCheck={false}
               enterKeyHint="send"
-              autoFocus
               placeholder={
                 locked
                   ? winnerName

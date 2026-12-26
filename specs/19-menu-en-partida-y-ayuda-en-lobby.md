@@ -1,6 +1,6 @@
 # SPEC 19 — Menú de sala en partida y ayuda en el lobby
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01, SPEC 03, SPEC 14, SPEC 15
 > **Fecha:** 2026-12-26
 > **Objetivo:** Añadir un menú discreto en todas las pantallas de partida para ver y compartir el código de sala, abrir «Cómo se juega» o salir con confirmación, y ofrecer acceso directo a «Cómo se juega» en el lobby.

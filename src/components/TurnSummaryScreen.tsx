@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useScreenPaint } from '../hooks/useScreenPaint';
 import { TURN_SUMMARY_SECONDS, getAvatarColor } from '../lib/constants';
 import type { TurnEndReason } from '../types/room';
+import { RoomMenuButton } from './RoomMenuButton';
 import { TimeBar } from './TimeBar';
 
 export interface TurnEarnedItem {
@@ -31,6 +32,8 @@ interface TurnSummaryScreenProps {
   nextDrawerColorIndex?: number;
   isFinalTurn: boolean;
   summarySeconds?: number;
+  onOpenRoomMenu?: () => void;
+  isRoomMenuOpen?: boolean;
 }
 
 export function TurnSummaryScreen({
@@ -45,6 +48,8 @@ export function TurnSummaryScreen({
   nextDrawerColorIndex = 0,
   isFinalTurn,
   summarySeconds = TURN_SUMMARY_SECONDS,
+  onOpenRoomMenu,
+  isRoomMenuOpen = false,
 }: TurnSummaryScreenProps) {
   useScreenPaint(reason === 'word_guessed' ? 'mint' : 'sun');
 
@@ -83,15 +88,21 @@ export function TurnSummaryScreen({
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-97.5 flex-col px-5 py-5">
       <header>
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-[14.5px] font-bold text-ink">
+        <div className="flex items-center justify-between gap-2">
+          <span className="min-w-0 truncate text-[14.5px] font-bold text-ink">
             Ronda {round} de {totalRounds}
           </span>
 
-          <div className="flex items-center gap-1.5 rounded-full bg-ink px-3.5 py-1.5 text-[13px] font-bold text-white">
-            <span>
-              {isFinalTurn ? `Podio en ${secondsLeft}s` : `Siguiente en ${secondsLeft}s`}
-            </span>
+          <div className="flex shrink-0 items-center gap-2">
+            <div className="flex items-center gap-1.5 rounded-full bg-ink px-3 py-1.5 text-[13px] font-bold text-white">
+              <span>
+                {isFinalTurn ? `Podio en ${secondsLeft}s` : `Siguiente en ${secondsLeft}s`}
+              </span>
+            </div>
+
+            {onOpenRoomMenu && (
+              <RoomMenuButton onClick={onOpenRoomMenu} expanded={isRoomMenuOpen} />
+            )}
           </div>
         </div>
 

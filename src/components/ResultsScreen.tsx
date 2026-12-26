@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useScreenPaint } from '../hooks/useScreenPaint';
 import { getAvatarColor } from '../lib/constants';
+import { RoomMenuButton } from './RoomMenuButton';
 
 export interface PlayerScore {
   id: string;
@@ -20,6 +21,8 @@ interface ResultsScreenProps {
   playAgainMode: PlayAgainMode;
   onPlayAgain: () => void | Promise<void>;
   onLeaveRoom: () => void | Promise<void>;
+  onOpenRoomMenu?: () => void;
+  isRoomMenuOpen?: boolean;
 }
 
 function formatPoints(points: number): string {
@@ -34,6 +37,8 @@ export function ResultsScreen({
   playAgainMode,
   onPlayAgain,
   onLeaveRoom,
+  onOpenRoomMenu,
+  isRoomMenuOpen = false,
 }: ResultsScreenProps) {
   useScreenPaint('sky');
 
@@ -57,8 +62,16 @@ export function ResultsScreen({
   const rest = sorted.slice(3);
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-97.5 flex-col px-5 py-6">
-      <header className="text-center">
+    <main className="relative mx-auto flex min-h-dvh w-full max-w-97.5 flex-col px-5 py-6">
+      {onOpenRoomMenu && (
+        <RoomMenuButton
+          onClick={onOpenRoomMenu}
+          expanded={isRoomMenuOpen}
+          className="absolute top-4 right-4"
+        />
+      )}
+
+      <header className="px-11 text-center">
         <p className="text-[14px] font-bold text-ink">
           Fin de la partida · {totalRounds === 1 ? '1 ronda' : `${totalRounds} rondas`}
         </p>

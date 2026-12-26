@@ -5,9 +5,11 @@ import { ExitConfirmDialog, type ExitDialogContext } from './components/ExitConf
 import { GameFlow } from './components/GameFlow';
 import { GuesserScreen, type GuessItem } from './components/GuesserScreen';
 import { HomeScreen } from './components/HomeScreen';
+import { HowToPlaySheet } from './components/HowToPlaySheet';
 import { LobbyScreen } from './components/LobbyScreen';
 import { RejoiningScreen } from './components/RejoiningScreen';
 import { ResultsScreen, type PlayerScore } from './components/ResultsScreen';
+import { RoomMenuSheet } from './components/RoomMenuSheet';
 import { SecretWordScreen } from './components/SecretWordScreen';
 import type { Announcement } from './components/TurnAnnouncement';
 import { useExitGuard, type ExitGuardStatus } from './hooks/useExitGuard';
@@ -98,6 +100,11 @@ function getPreviewGuestFromUrl(): boolean {
   return new URLSearchParams(window.location.search).get('invitado') === '1';
 }
 
+/** `&menu=1`: menú de sala abierto sobre las pantallas de partida en vista previa (SPEC 19). */
+function getPreviewMenuOpenFromUrl(): boolean {
+  return new URLSearchParams(window.location.search).get('menu') === '1';
+}
+
 function updateRoomQueryParam(code: string | null): string {
   const url = new URL(window.location.href);
   if (code) {
@@ -122,10 +129,30 @@ function PreviewRouter({ screen }: { screen: string }) {
   const [exitDialogStatus, setExitDialogStatus] = useState<ExitGuardStatus>(() =>
     getPreviewExitDialogFromUrl() ? 'confirm' : 'closed',
   );
+  const [gameOverlay, setGameOverlay] = useState<'none' | 'menu' | 'help'>(() =>
+    screen !== '1' && screen !== '2' && screen !== '7' && getPreviewMenuOpenFromUrl()
+      ? 'menu'
+      : 'none',
+  );
 
   const previewRound = Math.min(2, totalRounds);
+  const isGamePreview = step !== '1' && step !== '2' && step !== '7';
   const exitContext: ExitDialogContext =
     step === '1' || step === '7' ? 'home' : step === '2' ? 'lobby' : 'game';
+
+  const handleOpenRoomMenu = () => {
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLElement &&
+      (active.tagName === 'INPUT' ||
+        active.tagName === 'TEXTAREA' ||
+        active.isContentEditable)
+    ) {
+      active.blur();
+    }
+    setGameOverlay('menu');
+  };
+  const isRoomMenuOpen = isGamePreview && gameOverlay === 'menu';
 
   let content: ReactNode;
 
@@ -175,6 +202,8 @@ function PreviewRouter({ screen }: { screen: string }) {
         totalChooseSeconds={CHOOSE_WORD_SECONDS}
         initialWord="jirafa"
         onSubmitWord={() => setStep('4')}
+        onOpenRoomMenu={handleOpenRoomMenu}
+        isRoomMenuOpen={isRoomMenuOpen}
       />
     );
   } else if (step === '4') {
@@ -190,6 +219,8 @@ function PreviewRouter({ screen }: { screen: string }) {
         locked={announcement !== null}
         announcement={announcement}
         onViewAsGuesser={() => setStep('5')}
+        onOpenRoomMenu={handleOpenRoomMenu}
+        isRoomMenuOpen={isRoomMenuOpen}
       />
     );
   } else if (step === '5') {
@@ -210,6 +241,8 @@ function PreviewRouter({ screen }: { screen: string }) {
         announcement={announcement}
         previewKeyboardOpen={keyboardOpen}
         onFinishGame={() => setStep('6')}
+        onOpenRoomMenu={handleOpenRoomMenu}
+        isRoomMenuOpen={isRoomMenuOpen}
       />
     );
   } else if (step === '8') {
@@ -221,6 +254,8 @@ function PreviewRouter({ screen }: { screen: string }) {
         failed={rejoinFailed}
         onRetry={() => setRejoinFailed(false)}
         onLeaveRoom={() => setStep('1')}
+        onOpenRoomMenu={handleOpenRoomMenu}
+        isRoomMenuOpen={isRoomMenuOpen}
       />
     );
   } else {
@@ -233,6 +268,8 @@ function PreviewRouter({ screen }: { screen: string }) {
         playAgainMode="restart"
         onPlayAgain={() => setStep('2')}
         onLeaveRoom={() => setStep('1')}
+        onOpenRoomMenu={handleOpenRoomMenu}
+        isRoomMenuOpen={isRoomMenuOpen}
       />
     );
   }
@@ -240,6 +277,24 @@ function PreviewRouter({ screen }: { screen: string }) {
   return (
     <>
       {content}
+      {isGamePreview && (
+        <>
+          <RoomMenuSheet
+            open={gameOverlay === 'menu'}
+            code="KPLM"
+            onClose={() => setGameOverlay('none')}
+            onOpenHelp={() => setGameOverlay('help')}
+            onLeaveRoom={() => {
+              setGameOverlay('none');
+              setStep('1');
+            }}
+          />
+          <HowToPlaySheet
+            open={gameOverlay === 'help'}
+            onClose={() => setGameOverlay('none')}
+          />
+        </>
+      )}
       <ConnectionBanner visible={connectionLost} />
       <ExitConfirmDialog
         status={exitDialogStatus}
@@ -323,6 +378,7 @@ export default function App() {
     content = (
       <GameFlow
         key={room.gameStartConfig?.startedAt ?? 'active-game'}
+        roomCode={room.code}
         players={room.players}
         currentPlayerId={room.currentPlayerId}
         isHost={room.isHost}

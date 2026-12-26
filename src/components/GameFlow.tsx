@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   CHOOSE_WORD_SECONDS,
   GUESS_REVEAL_MS,
@@ -37,8 +37,10 @@ import {
 import { isCloseGuess, isCorrectGuess } from '../lib/text';
 import { DrawerCanvasScreen } from './DrawerCanvasScreen';
 import { GuesserScreen, type GuessItem } from './GuesserScreen';
+import { HowToPlaySheet } from './HowToPlaySheet';
 import { RejoiningScreen } from './RejoiningScreen';
 import { ResultsScreen, type PlayAgainMode, type PlayerScore } from './ResultsScreen';
+import { RoomMenuSheet } from './RoomMenuSheet';
 import { SecretWordScreen } from './SecretWordScreen';
 import type { Announcement } from './TurnAnnouncement';
 import { TurnSummaryScreen, type TurnEarnedItem } from './TurnSummaryScreen';
@@ -46,8 +48,10 @@ import { WaitingForWordScreen, type WaitingPlayerRow } from './WaitingForWordScr
 
 /** `rejoining`: local wait after coming back to the game, until the host's state arrives. */
 type GamePhase = 'rejoining' | 'choosing' | 'drawing' | 'reveal' | 'turn-end' | 'results';
+type GameOverlay = 'none' | 'menu' | 'help';
 
 interface GameFlowProps {
+  roomCode: string;
   players: Player[];
   currentPlayerId: string;
   isHost: boolean;
@@ -107,6 +111,7 @@ function snapshotStrokes(strokes: DrawStroke[]): DrawStroke[] {
 }
 
 export function GameFlow({
+  roomCode,
   players,
   currentPlayerId,
   isHost,
@@ -159,6 +164,7 @@ export function GameFlow({
   );
 
   const [phase, setPhase] = useState<GamePhase>(isRejoining ? 'rejoining' : 'choosing');
+  const [activeOverlay, setActiveOverlay] = useState<GameOverlay>('none');
   const [turnIndex, setTurnIndex] = useState<number>(0);
   const [round, setRound] = useState<number>(1);
   const [drawerId, setDrawerId] = useState<string>(
@@ -1306,8 +1312,32 @@ export function GameFlow({
     [hintPositions, secretWord, drawingSecondsLeft, turnDuration],
   );
 
+  const handleOpenRoomMenu = useCallback(() => {
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLElement &&
+      (active.tagName === 'INPUT' ||
+        active.tagName === 'TEXTAREA' ||
+        active.isContentEditable)
+    ) {
+      active.blur();
+    }
+    setActiveOverlay('menu');
+  }, []);
+
+  const handleCloseOverlay = useCallback(() => {
+    setActiveOverlay('none');
+  }, []);
+
+  const handleOpenHelpFromMenu = useCallback(() => {
+    setActiveOverlay('help');
+  }, []);
+
+  const isRoomMenuOpen = activeOverlay === 'menu';
+  let screen: ReactNode;
+
   if (phase === 'rejoining') {
-    return (
+    screen = (
       <RejoiningScreen
         round={round}
         totalRounds={totalRounds}
@@ -1315,13 +1345,13 @@ export function GameFlow({
         failed={rejoinTimedOut}
         onRetry={handleRetryRejoin}
         onLeaveRoom={onLeaveRoom}
+        onOpenRoomMenu={handleOpenRoomMenu}
+        isRoomMenuOpen={isRoomMenuOpen}
       />
     );
-  }
-
-  if (phase === 'choosing') {
+  } else if (phase === 'choosing') {
     if (isDrawer) {
-      return (
+      screen = (
         <SecretWordScreen
           key={`choose-${turnIndex}`}
           round={round}
@@ -1331,30 +1361,32 @@ export function GameFlow({
           totalChooseSeconds={CHOOSE_WORD_SECONDS}
           onSubmitWord={handleSubmitWord}
           onTimeout={handleChooseWordTimeout}
+          onOpenRoomMenu={handleOpenRoomMenu}
+          isRoomMenuOpen={isRoomMenuOpen}
+        />
+      );
+    } else {
+      screen = (
+        <WaitingForWordScreen
+          key={`wait-${turnIndex}`}
+          round={round}
+          totalRounds={totalRounds}
+          drawerName={drawerMeta.nickname}
+          drawerColorIndex={drawerMeta.colorIndex}
+          currentPlayerId={currentPlayerId}
+          players={waitingPlayerRows}
+          totalChooseSeconds={CHOOSE_WORD_SECONDS}
+          onOpenRoomMenu={handleOpenRoomMenu}
+          isRoomMenuOpen={isRoomMenuOpen}
         />
       );
     }
-
-    return (
-      <WaitingForWordScreen
-        key={`wait-${turnIndex}`}
-        round={round}
-        totalRounds={totalRounds}
-        drawerName={drawerMeta.nickname}
-        drawerColorIndex={drawerMeta.colorIndex}
-        currentPlayerId={currentPlayerId}
-        players={waitingPlayerRows}
-        totalChooseSeconds={CHOOSE_WORD_SECONDS}
-      />
-    );
-  }
-
-  if (phase === 'drawing' || phase === 'reveal') {
+  } else if (phase === 'drawing' || phase === 'reveal') {
     // Same keys in both phases so the canvas keeps its strokes during the reveal
     const locked = phase === 'reveal';
 
     if (isDrawer) {
-      return (
+      screen = (
         <DrawerCanvasScreen
           key={`draw-${turnIndex}`}
           secretWord={secretWord}
@@ -1372,33 +1404,35 @@ export function GameFlow({
           locked={locked}
           announcement={locked ? announcement : null}
           initialStrokes={restoredDrawerStrokes}
+          onOpenRoomMenu={handleOpenRoomMenu}
+          isRoomMenuOpen={isRoomMenuOpen}
+        />
+      );
+    } else {
+      screen = (
+        <GuesserScreen
+          key={`guess-${turnIndex}`}
+          drawerName={drawerMeta.nickname}
+          drawerColorIndex={drawerMeta.colorIndex}
+          round={round}
+          totalRounds={totalRounds}
+          secretWord={secretWord}
+          totalSeconds={turnDuration}
+          secondsLeft={drawingSecondsLeft}
+          liveStrokes={liveStrokes}
+          guesses={guesses}
+          locked={locked}
+          winnerName={winnerName}
+          onSubmitGuess={handleSubmitGuess}
+          revealedPositions={revealedPositions}
+          announcement={locked ? announcement : null}
+          onOpenRoomMenu={handleOpenRoomMenu}
+          isRoomMenuOpen={isRoomMenuOpen}
         />
       );
     }
-
-    return (
-      <GuesserScreen
-        key={`guess-${turnIndex}`}
-        drawerName={drawerMeta.nickname}
-        drawerColorIndex={drawerMeta.colorIndex}
-        round={round}
-        totalRounds={totalRounds}
-        secretWord={secretWord}
-        totalSeconds={turnDuration}
-        secondsLeft={drawingSecondsLeft}
-        liveStrokes={liveStrokes}
-        guesses={guesses}
-        locked={locked}
-        winnerName={winnerName}
-        onSubmitGuess={handleSubmitGuess}
-        revealedPositions={revealedPositions}
-        announcement={locked ? announcement : null}
-      />
-    );
-  }
-
-  if (phase === 'turn-end') {
-    return (
+  } else if (phase === 'turn-end') {
+    screen = (
       <TurnSummaryScreen
         key={`summary-${turnIndex}`}
         round={round}
@@ -1412,31 +1446,49 @@ export function GameFlow({
         nextDrawerColorIndex={nextDrawerMeta?.colorIndex ?? 0}
         isFinalTurn={nextTurnCandidate === null}
         summarySeconds={TURN_SUMMARY_SECONDS}
+        onOpenRoomMenu={handleOpenRoomMenu}
+        isRoomMenuOpen={isRoomMenuOpen}
+      />
+    );
+  } else {
+    const playAgainMode: PlayAgainMode = !isHost
+      ? 'waiting'
+      : players.length >= MIN_PLAYERS
+        ? 'restart'
+        : 'lobby';
+
+    screen = (
+      <ResultsScreen
+        totalRounds={totalRounds}
+        standings={standings}
+        fastestGuesserLabel={
+          fastestGuess ? `${fastestGuess.playerName} · ${fastestGuess.seconds} s` : 'Sin aciertos'
+        }
+        fastestDrawingLabel={
+          fastestDrawing
+            ? `${fastestDrawing.drawerName} · ${fastestDrawing.word.toLowerCase()} · ${fastestDrawing.seconds} s`
+            : 'Sin dibujos adivinados'
+        }
+        playAgainMode={playAgainMode}
+        onPlayAgain={playAgainMode === 'restart' ? onRestartGame : onReturnToLobby}
+        onLeaveRoom={onLeaveRoom}
+        onOpenRoomMenu={handleOpenRoomMenu}
+        isRoomMenuOpen={isRoomMenuOpen}
       />
     );
   }
 
-  const playAgainMode: PlayAgainMode = !isHost
-    ? 'waiting'
-    : players.length >= MIN_PLAYERS
-      ? 'restart'
-      : 'lobby';
-
   return (
-    <ResultsScreen
-      totalRounds={totalRounds}
-      standings={standings}
-      fastestGuesserLabel={
-        fastestGuess ? `${fastestGuess.playerName} · ${fastestGuess.seconds} s` : 'Sin aciertos'
-      }
-      fastestDrawingLabel={
-        fastestDrawing
-          ? `${fastestDrawing.drawerName} · ${fastestDrawing.word.toLowerCase()} · ${fastestDrawing.seconds} s`
-          : 'Sin dibujos adivinados'
-      }
-      playAgainMode={playAgainMode}
-      onPlayAgain={playAgainMode === 'restart' ? onRestartGame : onReturnToLobby}
-      onLeaveRoom={onLeaveRoom}
-    />
+    <>
+      {screen}
+      <RoomMenuSheet
+        open={activeOverlay === 'menu'}
+        code={roomCode}
+        onClose={handleCloseOverlay}
+        onOpenHelp={handleOpenHelpFromMenu}
+        onLeaveRoom={onLeaveRoom}
+      />
+      <HowToPlaySheet open={activeOverlay === 'help'} onClose={handleCloseOverlay} />
+    </>
   );
 }

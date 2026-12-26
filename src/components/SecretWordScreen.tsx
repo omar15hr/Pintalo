@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useScreenPaint } from '../hooks/useScreenPaint';
 import { CHOOSE_WORD_SECONDS } from '../lib/constants';
 import { drawWordSuggestions } from '../lib/wordSuggestions';
+import { RoomMenuButton } from './RoomMenuButton';
 import { TimeBar } from './TimeBar';
 
 interface SecretWordScreenProps {
@@ -14,6 +15,8 @@ interface SecretWordScreenProps {
   initialWord?: string;
   onSubmitWord: (word: string) => void;
   onTimeout?: () => void;
+  onOpenRoomMenu?: () => void;
+  isRoomMenuOpen?: boolean;
 }
 
 const VALID_WORD_REGEX = /^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+(?:\s[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+)?$/;
@@ -35,6 +38,8 @@ export function SecretWordScreen({
   initialWord = '',
   onSubmitWord,
   onTimeout,
+  onOpenRoomMenu,
+  isRoomMenuOpen = false,
 }: SecretWordScreenProps) {
   useScreenPaint('pink');
 
@@ -151,20 +156,26 @@ export function SecretWordScreen({
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-97.5 flex-col px-5 py-5">
       <header>
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-[14.5px] font-bold text-ink">
+        <div className="flex items-center justify-between gap-2">
+          <span className="min-w-0 truncate text-[14.5px] font-bold text-ink">
             {drawNumber !== undefined && drawNumber !== round
               ? `Ronda ${round} de ${totalRounds} · Dibujo ${drawNumber}/${totalRounds}`
               : `Ronda ${round} de ${totalRounds}`}
           </span>
 
-          <div className="flex items-center gap-1.5 rounded-full bg-ink px-3.5 py-1.5 text-[13.5px] font-bold text-white">
-            <svg width="15" height="15" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-              <circle cx="9" cy="10" r="6" stroke="white" strokeWidth="1.8" />
-              <path d="M9 7V10L11 11.2" stroke="white" strokeWidth="1.8" strokeLinecap="round" />
-              <path d="M7 2.2H11" stroke="white" strokeWidth="1.8" strokeLinecap="round" />
-            </svg>
-            <span>0:{String(secondsLeft).padStart(2, '0')} para elegir</span>
+          <div className="flex shrink-0 items-center gap-2">
+            <div className="flex items-center gap-1.5 rounded-full bg-ink px-3 py-1.5 text-[13px] font-bold text-white">
+              <svg width="15" height="15" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                <circle cx="9" cy="10" r="6" stroke="white" strokeWidth="1.8" />
+                <path d="M9 7V10L11 11.2" stroke="white" strokeWidth="1.8" strokeLinecap="round" />
+                <path d="M7 2.2H11" stroke="white" strokeWidth="1.8" strokeLinecap="round" />
+              </svg>
+              <span>0:{String(secondsLeft).padStart(2, '0')} para elegir</span>
+            </div>
+
+            {onOpenRoomMenu && (
+              <RoomMenuButton onClick={onOpenRoomMenu} expanded={isRoomMenuOpen} />
+            )}
           </div>
         </div>
 

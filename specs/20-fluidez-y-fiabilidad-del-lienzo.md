@@ -1,6 +1,6 @@
 # SPEC 20 — Fluidez y fiabilidad del lienzo
 
-> **Estado:** Borrador
+> **Estado:** Aprobado
 > **Depende de:** SPEC 02, SPEC 07, SPEC 16
 > **Fecha:** 2026-12-26
 > **Objetivo:** Suavizar los trazos y optimizar el renderizado y el tráfico Realtime del lienzo en dibujante y adivinador, corrigiendo el bloqueo de trazos en curso en `reveal` y protegiendo «Limpiar lienzo» con confirmación en dos toques.
