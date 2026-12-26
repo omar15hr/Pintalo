@@ -42,7 +42,7 @@ const SECTIONS: HelpSection[] = [
     paragraphs: [
       'Escribe tu nombre y pulsa "Crear sala nueva".',
       'Comparte el código de 4 letras o el enlace con tu grupo.',
-      'En el lobby eliges la duración del turno.',
+      'En el lobby eliges la duración del turno y cuántas veces dibuja cada jugador.',
       'Pulsa "Empezar partida" cuando haya al menos 3 jugadores.',
       'Si sales, otro jugador pasa a ser anfitrión.',
     ],
@@ -57,7 +57,7 @@ const SECTIONS: HelpSection[] = [
         src: empezarImg,
         height: 215,
         alt: 'Selector de tiempo por turno y botón Empezar partida',
-        caption: 'Elige el tiempo y empieza',
+        caption: 'Elige los ajustes y empieza',
       },
     ],
   },
@@ -84,7 +84,7 @@ const SECTIONS: HelpSection[] = [
       'Los demás escriben sus intentos. El primero que adivina cierra el turno.',
       'Con el paso del tiempo se revelan algunas letras como pista.',
       'Si nadie acierta, el turno termina al acabarse el tiempo.',
-      'Cada jugador dibuja 3 veces (una por ronda). Cuando todos terminan sus 3 turnos, se acaba la partida.',
+      'Cada jugador dibuja una vez por ronda, tantas rondas como eligió el anfitrión. Cuando todos terminan sus turnos, se acaba la partida.',
     ],
     shots: [
       {

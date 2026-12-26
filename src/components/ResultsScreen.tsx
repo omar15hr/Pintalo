@@ -60,7 +60,7 @@ export function ResultsScreen({
     <main className="mx-auto flex min-h-dvh w-full max-w-97.5 flex-col px-5 py-6">
       <header className="text-center">
         <p className="text-[14px] font-bold text-ink">
-          Fin de la partida · {totalRounds} rondas
+          Fin de la partida · {totalRounds === 1 ? '1 ronda' : `${totalRounds} rondas`}
         </p>
         <h1 className="text-sticker mt-1.5 font-display text-[40px] leading-tight font-bold tracking-[0.01em] [overflow-wrap:anywhere]">
           {first ? `¡Ganó ${first.nickname}!` : '¡Fin de la partida!'}

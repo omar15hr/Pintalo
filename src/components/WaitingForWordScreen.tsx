@@ -159,7 +159,8 @@ export function WaitingForWordScreen({
                         {isCurrent ? ' (tú)' : ''}
                       </p>
                       <p className="text-[12px] font-semibold text-muted">
-                        {row.score.toLocaleString('es-ES')} pts · {row.drawsCompleted}/{totalRounds} dibujos
+                        {row.score.toLocaleString('es-ES')} pts · {row.drawsCompleted}/{totalRounds}{' '}
+                        {totalRounds === 1 ? 'dibujo' : 'dibujos'}
                       </p>
                     </div>
                   </div>

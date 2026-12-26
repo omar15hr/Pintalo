@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import {
+  DEFAULT_TOTAL_ROUNDS,
   DEFAULT_TURN_DURATION,
-  DRAWS_PER_PLAYER,
   MAX_CREATE_RETRIES,
   MAX_PLAYERS,
   MIN_PLAYERS,
@@ -10,7 +10,7 @@ import {
   PRESENCE_SYNC_TIMEOUT_MS,
   REJOIN_TIMEOUT_MS,
 } from '../lib/constants';
-import { normalizeDrawsPerPlayer, normalizeTurnOrder } from '../lib/rounds';
+import { isTotalRounds, normalizeTotalRounds, normalizeTurnOrder } from '../lib/rounds';
 import { createId } from '../lib/id';
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode } from '../lib/roomCode';
 import {
@@ -30,6 +30,7 @@ import type {
   RoomErrorCode,
   RoomState,
   RoomStatus,
+  TotalRounds,
   TurnDuration,
 } from '../types/room';
 
@@ -67,6 +68,7 @@ function extractPresenceEntries(channel: RealtimeChannel): PresencePayload[] {
             entry.turnDuration === 60 || entry.turnDuration === 75 || entry.turnDuration === 90
               ? entry.turnDuration
               : undefined,
+          totalRounds: isTotalRounds(entry.totalRounds) ? entry.totalRounds : undefined,
         });
       }
     }
@@ -90,6 +92,7 @@ function initialRoomState(playerId: string): RoomState {
     code: null,
     status: 'lobby',
     turnDuration: DEFAULT_TURN_DURATION,
+    totalRounds: DEFAULT_TOTAL_ROUNDS,
     players: [],
     currentPlayerId: playerId,
     hostId: null,
@@ -203,6 +206,7 @@ export interface UseRoomReturn extends RoomState {
   rejoinRoom: () => Promise<boolean>;
   leaveRoom: () => Promise<void>;
   setTurnDuration: (duration: TurnDuration) => Promise<void>;
+  setTotalRounds: (rounds: TotalRounds) => Promise<void>;
   startGame: () => Promise<void>;
   returnToLobby: () => Promise<void>;
   sendGameEvent: (event: GameBroadcastEvent) => void;
@@ -279,17 +283,22 @@ export function useRoom(): UseRoomReturn {
       hostId: nextHostId,
     }));
 
-    // If this client just inherited the host role during an active game,
-    // update its presence so late joiners see roomStatus === 'playing'.
+    // If this client is the host (e.g. just inherited the role), keep its presence
+    // aligned with the room's status and lobby settings so newcomers see them.
     const myPresence = myPresenceRef.current;
+    const current = stateRef.current;
     if (
       nextHostId === playerIdRef.current &&
       myPresence &&
-      myPresence.roomStatus !== statusRef.current
+      (myPresence.roomStatus !== statusRef.current ||
+        myPresence.turnDuration !== current.turnDuration ||
+        myPresence.totalRounds !== current.totalRounds)
     ) {
       const updated: PresencePayload = {
         ...myPresence,
         roomStatus: statusRef.current,
+        turnDuration: current.turnDuration,
+        totalRounds: current.totalRounds,
       };
       myPresenceRef.current = updated;
       void channel.track(updated);
@@ -398,21 +407,25 @@ export function useRoom(): UseRoomReturn {
     if (event.type === 'game:start') {
       statusRef.current = 'playing';
       pendingRejoinAcceptsRef.current.clear();
-      setState((prev) => ({
-        ...prev,
-        status: 'playing',
-        turnDuration: event.turnDuration ?? prev.turnDuration,
-        isRejoining: false,
-        rejoinMode: 'rejoin',
-        gameStartConfig: {
-          turnOrder: normalizeTurnOrder(
-            event.turnOrder,
-            prev.players.map((p) => p.id),
-          ),
-          totalRounds: normalizeDrawsPerPlayer(event.totalRounds),
-          startedAt: event.startedAt,
-        },
-      }));
+      setState((prev) => {
+        const nextTotalRounds = normalizeTotalRounds(event.totalRounds ?? prev.totalRounds);
+        return {
+          ...prev,
+          status: 'playing',
+          turnDuration: event.turnDuration ?? prev.turnDuration,
+          totalRounds: nextTotalRounds,
+          isRejoining: false,
+          rejoinMode: 'rejoin',
+          gameStartConfig: {
+            turnOrder: normalizeTurnOrder(
+              event.turnOrder,
+              prev.players.map((p) => p.id),
+            ),
+            totalRounds: nextTotalRounds,
+            startedAt: event.startedAt,
+          },
+        };
+      });
     } else if (event.type === 'game:return_to_lobby') {
       statusRef.current = 'lobby';
       pendingRejoinAcceptsRef.current.clear();
@@ -433,7 +446,12 @@ export function useRoom(): UseRoomReturn {
         void channel.track(updated);
       }
     } else if (event.type === 'room:settings') {
-      setState((prev) => ({ ...prev, turnDuration: event.turnDuration }));
+      if (statusRef.current !== 'lobby' || event.updatedBy === playerIdRef.current) return;
+      setState((prev) => ({
+        ...prev,
+        turnDuration: event.turnDuration,
+        totalRounds: isTotalRounds(event.totalRounds) ? event.totalRounds : prev.totalRounds,
+      }));
     }
   }, [handleRejoinRequest]);
 
@@ -514,6 +532,7 @@ export function useRoom(): UseRoomReturn {
             joinedAt: Date.now(),
             roomStatus: 'lobby',
             turnDuration: DEFAULT_TURN_DURATION,
+            totalRounds: DEFAULT_TOTAL_ROUNDS,
           };
 
           channelRef.current = channel;
@@ -534,6 +553,7 @@ export function useRoom(): UseRoomReturn {
             code,
             status: 'lobby',
             turnDuration: DEFAULT_TURN_DURATION,
+            totalRounds: DEFAULT_TOTAL_ROUNDS,
             players,
             currentPlayerId: playerIdRef.current,
             hostId: entries.length > 0 ? entries[0].id : presence.id,
@@ -676,6 +696,7 @@ export function useRoom(): UseRoomReturn {
             code,
             status: 'playing',
             turnDuration: response.turnDuration,
+            totalRounds: normalizeTotalRounds(response.gameStartConfig.totalRounds),
             players,
             currentPlayerId: playerIdRef.current,
             hostId: players[0]?.id ?? null,
@@ -721,6 +742,7 @@ export function useRoom(): UseRoomReturn {
           code,
           status: 'lobby',
           turnDuration: initialEntries[0]?.turnDuration ?? DEFAULT_TURN_DURATION,
+          totalRounds: initialEntries[0]?.totalRounds ?? DEFAULT_TOTAL_ROUNDS,
           players,
           currentPlayerId: playerIdRef.current,
           hostId: entries.length > 0 ? entries[0].id : initialEntries[0].id,
@@ -861,6 +883,7 @@ export function useRoom(): UseRoomReturn {
         code: session.code,
         status: 'playing',
         turnDuration: response.turnDuration,
+        totalRounds: normalizeTotalRounds(response.gameStartConfig.totalRounds),
         players,
         currentPlayerId: playerIdRef.current,
         hostId: players[0]?.id ?? null,
@@ -897,27 +920,51 @@ export function useRoom(): UseRoomReturn {
     setState(initialRoomState(playerIdRef.current));
   }, [cleanupChannel]);
 
-  const setTurnDuration = useCallback(
-    async (duration: TurnDuration) => {
+  const updateLobbySettings = useCallback(
+    async (patch: { turnDuration?: TurnDuration; totalRounds?: TotalRounds }) => {
       const channel = channelRef.current;
       const myPresence = myPresenceRef.current;
+      const current = stateRef.current;
 
-      if (!channel || !myPresence || state.hostId !== playerIdRef.current) {
+      if (
+        !channel ||
+        !myPresence ||
+        current.hostId !== playerIdRef.current ||
+        statusRef.current !== 'lobby'
+      ) {
         return;
       }
 
+      const nextTurnDuration = patch.turnDuration ?? current.turnDuration;
+      const nextTotalRounds = patch.totalRounds ?? current.totalRounds;
+
       const updatedPresence: PresencePayload = {
         ...myPresence,
-        turnDuration: duration,
+        turnDuration: nextTurnDuration,
+        totalRounds: nextTotalRounds,
       };
       myPresenceRef.current = updatedPresence;
-      setState((prev) => ({ ...prev, turnDuration: duration }));
+      stateRef.current = {
+        ...current,
+        turnDuration: nextTurnDuration,
+        totalRounds: nextTotalRounds,
+      };
+      setState((prev) => ({
+        ...prev,
+        turnDuration: nextTurnDuration,
+        totalRounds: nextTotalRounds,
+      }));
 
       await channel.track(updatedPresence);
 
+      if (channelRef.current !== channel || statusRef.current !== 'lobby') {
+        return;
+      }
+
       const event: RoomBroadcastEvent = {
         type: 'room:settings',
-        turnDuration: duration,
+        turnDuration: stateRef.current.turnDuration,
+        totalRounds: stateRef.current.totalRounds,
         updatedBy: playerIdRef.current,
       };
 
@@ -927,18 +974,33 @@ export function useRoom(): UseRoomReturn {
         payload: event,
       });
     },
-    [state.hostId],
+    [],
+  );
+
+  const setTurnDuration = useCallback(
+    async (duration: TurnDuration) => {
+      await updateLobbySettings({ turnDuration: duration });
+    },
+    [updateLobbySettings],
+  );
+
+  const setTotalRounds = useCallback(
+    async (rounds: TotalRounds) => {
+      await updateLobbySettings({ totalRounds: rounds });
+    },
+    [updateLobbySettings],
   );
 
   const startGame = useCallback(async () => {
     const channel = channelRef.current;
     const myPresence = myPresenceRef.current;
+    const current = stateRef.current;
 
     if (
       !channel ||
       !myPresence ||
-      state.hostId !== playerIdRef.current ||
-      state.players.length < MIN_PLAYERS
+      current.hostId !== playerIdRef.current ||
+      current.players.length < MIN_PLAYERS
     ) {
       return;
     }
@@ -946,6 +1008,8 @@ export function useRoom(): UseRoomReturn {
     const updatedPresence: PresencePayload = {
       ...myPresence,
       roomStatus: 'playing',
+      turnDuration: current.turnDuration,
+      totalRounds: current.totalRounds,
     };
     myPresenceRef.current = updatedPresence;
     statusRef.current = 'playing';
@@ -963,7 +1027,7 @@ export function useRoom(): UseRoomReturn {
       startedAt: Math.max(Date.now(), previousStartedAt + 1),
       turnDuration: stateRef.current.turnDuration,
       turnOrder,
-      totalRounds: DRAWS_PER_PLAYER,
+      totalRounds: stateRef.current.totalRounds,
     };
 
     await channel.send({
@@ -971,19 +1035,22 @@ export function useRoom(): UseRoomReturn {
       event: BROADCAST_EVENT,
       payload: event,
     });
-  }, [state.hostId, state.players, state.turnDuration]);
+  }, []);
 
   const returnToLobby = useCallback(async () => {
     const channel = channelRef.current;
     const myPresence = myPresenceRef.current;
+    const current = stateRef.current;
 
-    if (!channel || !myPresence || state.hostId !== playerIdRef.current) {
+    if (!channel || !myPresence || current.hostId !== playerIdRef.current) {
       return;
     }
 
     const updatedPresence: PresencePayload = {
       ...myPresence,
       roomStatus: 'lobby',
+      turnDuration: current.turnDuration,
+      totalRounds: current.totalRounds,
     };
     myPresenceRef.current = updatedPresence;
     statusRef.current = 'lobby';
@@ -1000,7 +1067,7 @@ export function useRoom(): UseRoomReturn {
       event: BROADCAST_EVENT,
       payload: event,
     });
-  }, [state.hostId]);
+  }, []);
 
   const sendGameEvent = useCallback((event: GameBroadcastEvent) => {
     const channel = channelRef.current;
@@ -1120,6 +1187,7 @@ export function useRoom(): UseRoomReturn {
     rejoinRoom,
     leaveRoom,
     setTurnDuration,
+    setTotalRounds,
     startGame,
     returnToLobby,
     sendGameEvent,

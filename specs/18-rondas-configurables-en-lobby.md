@@ -1,6 +1,6 @@
 # SPEC 18 — Rondas configurables en el lobby
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01, SPEC 03, SPEC 11, SPEC 14
 > **Fecha:** 2026-12-26
 > **Objetivo:** Permitir al anfitrión elegir en el lobby si cada jugador dibuja 1, 2 o 3 veces antes de empezar, sincronizando el ajuste con toda la sala y respetándolo en la partida, la revancha, la entrada en curso y los textos de interfaz.

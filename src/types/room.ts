@@ -1,5 +1,6 @@
 export type RoomStatus = 'lobby' | 'playing';
 export type TurnDuration = 60 | 75 | 90;
+export type TotalRounds = 1 | 2 | 3;
 
 export interface Player {
   id: string;
@@ -13,6 +14,7 @@ export interface PresencePayload {
   joinedAt: number;
   roomStatus: RoomStatus;
   turnDuration?: TurnDuration;
+  totalRounds?: TotalRounds;
 }
 
 export interface NormalizedPoint {
@@ -36,7 +38,7 @@ export type TurnEndReason =
 /** Marcador completo: playerId → puntos. Incluye a jugadores que ya salieron. */
 export type ScoreBoard = Record<string, number>;
 
-/** Turnos de dibujo completados por cada jugador (0..DRAWS_PER_PLAYER). */
+/** Turnos de dibujo completados por cada jugador (0..totalRounds). */
 export type DrawCounts = Record<string, number>;
 
 export interface TurnWinner {
@@ -67,7 +69,12 @@ export type RoomBroadcastEvent =
       totalRounds?: number;
     }
   | { type: 'game:return_to_lobby'; triggeredBy: string }
-  | { type: 'room:settings'; turnDuration: TurnDuration; updatedBy: string }
+  | {
+      type: 'room:settings';
+      turnDuration: TurnDuration;
+      totalRounds?: TotalRounds;
+      updatedBy: string;
+    }
   /** A player asks the host to enter a game in progress (rejoining or late join). */
   | { type: 'room:rejoin_request'; playerId: string }
   | {
@@ -192,6 +199,7 @@ export interface RoomState {
   code: string | null;
   status: RoomStatus;
   turnDuration: TurnDuration;
+  totalRounds: TotalRounds;
   players: Player[];
   currentPlayerId: string;
   hostId: string | null;

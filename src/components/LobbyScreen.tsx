@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { useScreenPaint } from '../hooks/useScreenPaint';
 import {
-  DRAWS_PER_PLAYER,
   MAX_PLAYERS,
   MIN_PLAYERS,
   ROOM_CODE_COLORS,
+  TOTAL_ROUNDS_OPTIONS,
   TURN_DURATION_OPTIONS,
   getAvatarColor,
 } from '../lib/constants';
-import type { Player, TurnDuration } from '../types/room';
+import type { Player, TotalRounds, TurnDuration } from '../types/room';
 
 interface LobbyScreenProps {
   code: string;
@@ -18,7 +18,9 @@ interface LobbyScreenProps {
   isHost: boolean;
   canStartGame: boolean;
   turnDuration: TurnDuration;
+  totalRounds: TotalRounds;
   onChangeTurnDuration: (duration: TurnDuration) => Promise<void>;
+  onChangeTotalRounds: (rounds: TotalRounds) => Promise<void>;
   onStartGame: () => Promise<void>;
   onLeaveRoom: () => Promise<void>;
 }
@@ -58,7 +60,9 @@ export function LobbyScreen({
   isHost,
   canStartGame,
   turnDuration,
+  totalRounds,
   onChangeTurnDuration,
+  onChangeTotalRounds,
   onStartGame,
   onLeaveRoom,
 }: LobbyScreenProps) {
@@ -68,6 +72,8 @@ export function LobbyScreen({
   const [isStarting, setIsStarting] = useState(false);
 
   const missingPlayers = Math.max(0, MIN_PLAYERS - players.length);
+  const drawsLabel = totalRounds === 1 ? '1 vez' : `${totalRounds} veces`;
+  const roundsLabel = totalRounds === 1 ? '1 ronda' : `${totalRounds} rondas`;
 
   const triggerCopiedFeedback = (target: 'code' | 'link') => {
     setCopiedTarget(target);
@@ -240,6 +246,7 @@ export function LobbyScreen({
                 key={seconds}
                 type="button"
                 disabled={!isHost}
+                aria-pressed={selected}
                 onClick={() => void onChangeTurnDuration(seconds)}
                 className={`h-11.5 rounded-[14px] border-2 border-ink text-[15px] font-bold text-ink transition ${
                   selected ? 'bg-sun' : 'bg-paper enabled:hover:bg-paint-soft'
@@ -252,11 +259,34 @@ export function LobbyScreen({
         </div>
       </section>
 
+      <section className="mt-4">
+        <p className="mb-2.5 text-[14px] font-bold text-ink">Dibujos por jugador</p>
+        <div className="grid grid-cols-3 gap-2.5">
+          {TOTAL_ROUNDS_OPTIONS.map((rounds) => {
+            const selected = totalRounds === rounds;
+            return (
+              <button
+                key={rounds}
+                type="button"
+                disabled={!isHost}
+                aria-pressed={selected}
+                onClick={() => void onChangeTotalRounds(rounds)}
+                className={`h-11.5 rounded-[14px] border-2 border-ink text-[15px] font-bold text-ink transition ${
+                  selected ? 'bg-sun' : 'bg-paper enabled:hover:bg-paint-soft'
+                } disabled:cursor-default`}
+              >
+                {rounds === 1 ? '1 vez' : `${rounds} veces`}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
       <footer className="mt-auto pt-6">
         <p className="mb-3 text-center text-[13px] font-medium text-ink">
           {missingPlayers > 0
-            ? `Se necesitan al menos ${MIN_PLAYERS} jugadores (faltan ${missingPlayers}) · cada jugador dibuja ${DRAWS_PER_PLAYER} veces`
-            : `Cada jugador dibuja ${DRAWS_PER_PLAYER} veces · ${DRAWS_PER_PLAYER} rondas`}
+            ? `Se necesitan al menos ${MIN_PLAYERS} jugadores (faltan ${missingPlayers}) · cada jugador dibuja ${drawsLabel}`
+            : `Cada jugador dibuja ${drawsLabel} · ${roundsLabel}`}
         </p>
 
         {isHost ? (

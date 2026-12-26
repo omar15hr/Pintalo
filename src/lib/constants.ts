@@ -19,7 +19,8 @@ export const REJOIN_STUCK_FALLBACK_MS = 10000;
 
 export const TURN_DURATION_OPTIONS = [60, 75, 90] as const;
 export const DEFAULT_TURN_DURATION = 75;
-/** Veces que dibuja cada jugador antes de terminar la partida. */
+export const TOTAL_ROUNDS_OPTIONS = [1, 2, 3] as const;
+/** Valor por defecto de veces que dibuja cada jugador al crear una sala. */
 export const DRAWS_PER_PLAYER = 3;
 export const DEFAULT_TOTAL_ROUNDS = DRAWS_PER_PLAYER;
 export const CHOOSE_WORD_SECONDS = 30;

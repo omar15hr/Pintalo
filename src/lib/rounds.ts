@@ -1,5 +1,5 @@
-import { DRAWS_PER_PLAYER } from './constants';
-import type { DrawCounts, TurnEndReason } from '../types/room';
+import { DEFAULT_TOTAL_ROUNDS, DRAWS_PER_PLAYER } from './constants';
+import type { DrawCounts, TotalRounds, TurnEndReason } from '../types/room';
 
 export interface NextTurnSelection {
   drawerId: string;
@@ -24,6 +24,16 @@ export interface SelectNextTurnParams {
   seed: number;
   /** Target number of draws per player before the game ends (defaults to 3). */
   drawsPerPlayer?: number;
+}
+
+/** Type guard for configurable lobby round counts (`1 | 2 | 3`). */
+export function isTotalRounds(raw: unknown): raw is TotalRounds {
+  return raw === 1 || raw === 2 || raw === 3;
+}
+
+/** Ensures a lobby round setting is always a valid `TotalRounds` (default: 3). */
+export function normalizeTotalRounds(raw?: unknown): TotalRounds {
+  return isTotalRounds(raw) ? raw : DEFAULT_TOTAL_ROUNDS;
 }
 
 /** Ensures target draws per player is always a valid positive integer (default: 3). */
@@ -98,12 +108,12 @@ export function computeLateJoinDrawCount(
 }
 
 /**
- * Whether ending a turn with `reason` consumes one of the drawer's 3 draws:
+ * Whether ending a turn with `reason` consumes one of the drawer's configured draws:
  * - `word_guessed` / `time_up`: the player drew their turn -> counts.
  * - `word_timeout`: the player was connected and let the word timer expire -> counts
  *   (prevents an AFK connected player from soft-locking the game).
  * - `drawer_left`: the player disconnected mid-turn -> does NOT count, so if they
- *   reconnect they still get all 3 draws, and if they leave permanently they don't block.
+ *   reconnect they still get all their draws, and if they leave permanently they don't block.
  */
 export function doesTurnConsumeDraw(reason: TurnEndReason): boolean {
   return reason !== 'drawer_left';
@@ -199,7 +209,7 @@ function buildEffectiveActivePlayers(
 
 /**
  * Selects the next drawer so that:
- * 1. Every active player draws exactly `drawsPerPlayer` (3) times.
+ * 1. Every active player draws exactly `drawsPerPlayer` times.
  * 2. Players with fewer completed draws go first (round-balanced).
  * 3. Nobody draws twice in a row as long as another eligible player exists.
  * 4. When every active player has drawn `drawsPerPlayer` times (or fewer than 2

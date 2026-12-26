@@ -13,10 +13,10 @@ import type { Announcement } from './components/TurnAnnouncement';
 import { useExitGuard, type ExitGuardStatus } from './hooks/useExitGuard';
 import { useRoom } from './hooks/useRoom';
 import { useWakeLock } from './hooks/useWakeLock';
-import { CHOOSE_WORD_SECONDS } from './lib/constants';
+import { CHOOSE_WORD_SECONDS, DEFAULT_TOTAL_ROUNDS } from './lib/constants';
 import { normalizeRoomCode } from './lib/roomCode';
 import { loadSession } from './lib/session';
-import type { Player, RoomErrorCode, TurnDuration } from './types/room';
+import type { Player, RoomErrorCode, TotalRounds, TurnDuration } from './types/room';
 
 const ERROR_MESSAGES: Record<RoomErrorCode, string> = {
   ROOM_NOT_FOUND: 'Sala no encontrada. Verifica el código de 4 letras e inténtalo de nuevo.',
@@ -93,6 +93,11 @@ function getPreviewRejoinFailedFromUrl(): boolean {
   return new URLSearchParams(window.location.search).get('estado') === 'error';
 }
 
+/** `&invitado=1`: vista previa 2 (`LobbyScreen`) como invitado en solo lectura (SPEC 18). */
+function getPreviewGuestFromUrl(): boolean {
+  return new URLSearchParams(window.location.search).get('invitado') === '1';
+}
+
 function updateRoomQueryParam(code: string | null): string {
   const url = new URL(window.location.href);
   if (code) {
@@ -108,6 +113,8 @@ function updateRoomQueryParam(code: string | null): string {
 function PreviewRouter({ screen }: { screen: string }) {
   const [step, setStep] = useState(screen);
   const [turnDuration, setTurnDuration] = useState<TurnDuration>(75);
+  const [totalRounds, setTotalRounds] = useState<TotalRounds>(DEFAULT_TOTAL_ROUNDS);
+  const [isGuest] = useState(() => getPreviewGuestFromUrl());
   const [announcement] = useState<Announcement | null>(() => getPreviewAnnouncementFromUrl());
   const [keyboardOpen] = useState(() => getPreviewKeyboardOpenFromUrl());
   const [connectionLost] = useState(() => getPreviewConnectionLostFromUrl());
@@ -116,6 +123,7 @@ function PreviewRouter({ screen }: { screen: string }) {
     getPreviewExitDialogFromUrl() ? 'confirm' : 'closed',
   );
 
+  const previewRound = Math.min(2, totalRounds);
   const exitContext: ExitDialogContext =
     step === '1' || step === '7' ? 'home' : step === '2' ? 'lobby' : 'game';
 
@@ -147,11 +155,13 @@ function PreviewRouter({ screen }: { screen: string }) {
         code="KPLM"
         players={PREVIEW_PLAYERS}
         currentPlayerId="p-sofia"
-        hostId="p-sofia"
-        isHost={true}
-        canStartGame={true}
+        hostId={isGuest ? 'p-martina' : 'p-sofia'}
+        isHost={!isGuest}
+        canStartGame={!isGuest}
         turnDuration={turnDuration}
+        totalRounds={totalRounds}
         onChangeTurnDuration={async (d) => setTurnDuration(d)}
+        onChangeTotalRounds={async (r) => setTotalRounds(r)}
         onStartGame={async () => setStep('3')}
         onLeaveRoom={async () => setStep('1')}
       />
@@ -159,8 +169,8 @@ function PreviewRouter({ screen }: { screen: string }) {
   } else if (step === '3') {
     content = (
       <SecretWordScreen
-        round={2}
-        totalRounds={3}
+        round={previewRound}
+        totalRounds={totalRounds}
         initialSeconds={CHOOSE_WORD_SECONDS}
         totalChooseSeconds={CHOOSE_WORD_SECONDS}
         initialWord="jirafa"
@@ -171,8 +181,8 @@ function PreviewRouter({ screen }: { screen: string }) {
     content = (
       <DrawerCanvasScreen
         secretWord="JIRAFA"
-        round={2}
-        totalRounds={3}
+        round={previewRound}
+        totalRounds={totalRounds}
         totalSeconds={75}
         initialSeconds={47}
         recentAttempts={['caballo', 'llama', 'dinosaurio']}
@@ -187,8 +197,8 @@ function PreviewRouter({ screen }: { screen: string }) {
       <GuesserScreen
         drawerName="Martina"
         drawerColorIndex={1}
-        round={2}
-        totalRounds={3}
+        round={previewRound}
+        totalRounds={totalRounds}
         secretWord="jirafa"
         totalSeconds={75}
         initialSeconds={32}
@@ -205,8 +215,8 @@ function PreviewRouter({ screen }: { screen: string }) {
   } else if (step === '8') {
     content = (
       <RejoiningScreen
-        round={2}
-        totalRounds={3}
+        round={previewRound}
+        totalRounds={totalRounds}
         mode="rejoin"
         failed={rejoinFailed}
         onRetry={() => setRejoinFailed(false)}
@@ -216,7 +226,7 @@ function PreviewRouter({ screen }: { screen: string }) {
   } else {
     content = (
       <ResultsScreen
-        totalRounds={3}
+        totalRounds={totalRounds}
         standings={PREVIEW_STANDINGS}
         fastestGuesserLabel="Sofía · 4 s"
         fastestDrawingLabel="Martina · jirafa · 8 s"
@@ -339,7 +349,9 @@ export default function App() {
         isHost={room.isHost}
         canStartGame={room.canStartGame}
         turnDuration={room.turnDuration}
+        totalRounds={room.totalRounds}
         onChangeTurnDuration={room.setTurnDuration}
+        onChangeTotalRounds={room.setTotalRounds}
         onStartGame={room.startGame}
         onLeaveRoom={handleLeaveRoom}
       />
