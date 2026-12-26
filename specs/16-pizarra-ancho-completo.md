@@ -1,6 +1,6 @@
 # SPEC 16 — Pizarra a ancho completo en la pantalla de quien adivina
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 12, SPEC 13
 > **Fecha:** 2026-12-25
 > **Objetivo:** Hacer que la pizarra de `GuesserScreen` mantenga siempre todo el ancho disponible cuando falta altura (como al abrir el teclado móvil), conservando el dibujo centrado en su proporción 1,06:1 sobre papel blanco continuo.
