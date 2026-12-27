@@ -31,7 +31,15 @@ interface ToneOptions {
 /** Enfriamiento mínimo por efecto para evitar duplicaciones en doble montaje o ráfagas. */
 const EFFECT_COOLDOWN_MS = 80;
 
+type AudioStateChangeListener = (state: AudioContextState) => void;
+
+interface NavigatorWithAutoplay extends Navigator {
+  getAutoplayPolicy?: (type: string) => 'allowed' | 'allowed-muted' | 'disallowed';
+}
+
 let audioCtx: AudioContext | null = null;
+let stateChangeObservedCtx: AudioContext | null = null;
+const audioStateListeners = new Set<AudioStateChangeListener>();
 const lastPlayedAt = new Map<SoundEffect, number>();
 
 function getAudioContextCtor(): AudioContextConstructor | null {
@@ -39,6 +47,52 @@ function getAudioContextCtor(): AudioContextConstructor | null {
   const win = window as unknown as WindowWithWebkitAudio;
   const ctor = win.AudioContext ?? win.webkitAudioContext;
   return typeof ctor === 'function' ? ctor : null;
+}
+
+function getAutoplayPolicy(): 'allowed' | 'allowed-muted' | 'disallowed' | null {
+  if (typeof navigator === 'undefined') return null;
+  const nav = navigator as NavigatorWithAutoplay;
+  if (typeof nav.getAutoplayPolicy !== 'function') return null;
+  try {
+    return nav.getAutoplayPolicy('audiocontext');
+  } catch {
+    return null;
+  }
+}
+
+function hasUserActivation(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const nav = navigator as NavigatorWithAutoplay;
+  return Boolean(nav.userActivation?.isActive || nav.userActivation?.hasBeenActive);
+}
+
+function notifyAudioStateListeners(state: AudioContextState): void {
+  for (const listener of audioStateListeners) {
+    try {
+      listener(state);
+    } catch {
+      // Never let a listener error break audio state propagation
+    }
+  }
+}
+
+function ensureAudioContext(Ctor: AudioContextConstructor): AudioContext {
+  if (!audioCtx || audioCtx.state === 'closed') {
+    audioCtx = new Ctor();
+    stateChangeObservedCtx = null;
+  }
+  if (
+    stateChangeObservedCtx !== audioCtx &&
+    typeof audioCtx.addEventListener === 'function'
+  ) {
+    const observed = audioCtx;
+    stateChangeObservedCtx = observed;
+    observed.addEventListener('statechange', () => {
+      if (audioCtx !== observed) return;
+      notifyAudioStateListeners(observed.state);
+    });
+  }
+  return audioCtx;
 }
 
 export function isSoundSupported(): boolean {
@@ -71,6 +125,44 @@ export function isSoundUnlocked(): boolean {
   return audioCtx !== null && audioCtx.state === 'running';
 }
 
+/** Se suscribe a los cambios de estado del AudioContext singleton (p. ej. autoarranque o suspensión del SO). */
+export function subscribeAudioStateChange(listener: AudioStateChangeListener): () => void {
+  audioStateListeners.add(listener);
+  return () => {
+    audioStateListeners.delete(listener);
+  };
+}
+
+/**
+ * Intenta arrancar el AudioContext al entrar en la página cuando el navegador permite autoplay
+ * (MEI alto, permiso del sitio, PWA, Firefox 'allowed' o activación de usuario previa).
+ * Devuelve true si queda en estado 'running' de inmediato; si queda suspendido, no fuerza
+ * una promesa colgada y deja el desbloqueo listo para el primer gesto o evento statechange.
+ */
+export function tryAutoUnlockSound(): boolean {
+  const Ctor = getAudioContextCtor();
+  if (!Ctor) return false;
+
+  const autoplayPolicy = getAutoplayPolicy();
+  if (autoplayPolicy !== null && autoplayPolicy !== 'allowed') {
+    return false;
+  }
+
+  try {
+    const ctx = ensureAudioContext(Ctor);
+    if (ctx.state === 'running') return true;
+    if (
+      (autoplayPolicy === 'allowed' || hasUserActivation()) &&
+      typeof ctx.resume === 'function'
+    ) {
+      void Promise.resolve(ctx.resume()).catch(() => {});
+    }
+    return isSoundUnlocked();
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Crea o reanuda el AudioContext dentro de un gesto de usuario.
  * Devuelve true si el contexto queda en estado 'running'.
@@ -79,11 +171,11 @@ export async function unlockSound(): Promise<boolean> {
   const Ctor = getAudioContextCtor();
   if (!Ctor) return false;
   try {
-    if (!audioCtx || audioCtx.state === 'closed') {
-      audioCtx = new Ctor();
+    const ctx = ensureAudioContext(Ctor);
+    if (ctx.state === 'running') return true;
+    if (typeof ctx.resume === 'function') {
+      await ctx.resume();
     }
-    if (audioCtx.state === 'running') return true;
-    await audioCtx.resume();
     return isSoundUnlocked();
   } catch {
     return false;

@@ -28,6 +28,7 @@ export function SoundToggleButton({
     <button
       type="button"
       onClick={toggleMuted}
+      data-sound-toggle="true"
       aria-label="Silenciar audio"
       aria-pressed={muted}
       title={muted ? 'Activar audio' : 'Silenciar audio'}

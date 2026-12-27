@@ -293,9 +293,11 @@ function ensureBus(ctx: AudioContext): MusicBus {
   rimFilter.Q.setValueAtTime(RIM_BANDPASS_Q, now);
 
   const musicGain = ctx.createGain();
+  musicGain.gain.value = 0;
   musicGain.gain.setValueAtTime(0, now);
 
   const duckGain = ctx.createGain();
+  duckGain.gain.value = 1;
   duckGain.gain.setValueAtTime(1, now);
 
   melodicFilter.connect(musicGain);
@@ -611,7 +613,7 @@ export function startBackgroundMusic(): void {
 
     // Fade-in suave sobre musicGain
     const musicParam = activeBus.musicGain.gain;
-    const currentMusic = clampGain(musicParam.value);
+    const currentMusic = isSameContext ? clampGain(musicParam.value) : 0;
     musicParam.cancelScheduledValues(now);
     musicParam.setValueAtTime(currentMusic, now);
     musicParam.linearRampToValueAtTime(MUSIC_BASE_GAIN, now + FADE_IN_S);
@@ -642,7 +644,7 @@ export function stopBackgroundMusic(immediate = false): void {
     const now = bus.ctx.currentTime;
     const musicParam = bus.musicGain.gain;
     musicParam.cancelScheduledValues(now);
-    if (bus.ctx.state === 'suspended') {
+    if (bus.ctx.state !== 'running') {
       musicParam.setValueAtTime(0, now);
       return;
     }

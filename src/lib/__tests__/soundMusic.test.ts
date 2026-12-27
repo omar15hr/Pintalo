@@ -16,9 +16,10 @@ interface MockAudioContextInstance {
   state: AudioContextState;
   currentTime: number;
   resume: ReturnType<typeof vi.fn>;
+  emitStateChange: (nextState: AudioContextState) => void;
 }
 
-function createMockAudioEnv(): {
+function createMockAudioEnv(initialState: AudioContextState = 'suspended'): {
   AudioContextCtor: new () => MockAudioContextInstance;
   env: MockAudioEnv;
 } {
@@ -37,17 +38,31 @@ function createMockAudioEnv(): {
   });
 
   class MockAudioContext implements MockAudioContextInstance {
-    state: AudioContextState = 'suspended';
+    state: AudioContextState = initialState;
     currentTime = 1.0;
     sampleRate = 44100;
     destination = {};
+    private stateListeners = new Set<() => void>();
 
     resume = vi.fn(async () => {
-      this.state = 'running';
+      this.emitStateChange('running');
     });
 
     constructor() {
       env.instances.push(this);
+    }
+
+    addEventListener(type: string, listener: () => void) {
+      if (type === 'statechange') {
+        this.stateListeners.add(listener);
+      }
+    }
+
+    emitStateChange(nextState: AudioContextState) {
+      this.state = nextState;
+      for (const listener of this.stateListeners) {
+        listener();
+      }
     }
 
     createOscillator() {
@@ -315,5 +330,141 @@ describe('sound & background music Web Audio engine', () => {
       setIntervalSpy.mockRestore();
       clearIntervalSpy.mockRestore();
     }
+  });
+
+  it('auto-unlocks on entry when browser allows autoplay and propagates statechange transitions', async () => {
+    const originalNavigator = globalThis.navigator;
+    try {
+      // 1) Browser permits immediate AudioContext startup (e.g. Chrome MEI / site permission)
+      const runningEnv = createMockAudioEnv('running');
+      Object.defineProperty(globalThis, 'window', {
+        configurable: true,
+        value: { AudioContext: runningEnv.AudioContextCtor },
+      });
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: {},
+      });
+
+      const soundRunning = await import('../sound');
+      const states: AudioContextState[] = [];
+      const unsub = soundRunning.subscribeAudioStateChange((s) => states.push(s));
+
+      expect(soundRunning.tryAutoUnlockSound()).toBe(true);
+      expect(soundRunning.isSoundUnlocked()).toBe(true);
+      expect(runningEnv.env.instances).toHaveLength(1);
+      expect(runningEnv.env.instances[0].resume).not.toHaveBeenCalled();
+
+      // OS suspends and later resumes AudioContext -> subscribers notified
+      runningEnv.env.instances[0].emitStateChange('suspended');
+      runningEnv.env.instances[0].emitStateChange('running');
+      expect(states).toEqual(['suspended', 'running']);
+      unsub();
+
+      // 2) Firefox autoplay policy explicitly disallowed -> never creates AudioContext on load
+      vi.resetModules();
+      const blockedEnv = createMockAudioEnv('suspended');
+      Object.defineProperty(globalThis, 'window', {
+        configurable: true,
+        value: { AudioContext: blockedEnv.AudioContextCtor },
+      });
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { getAutoplayPolicy: () => 'disallowed' },
+      });
+
+      const soundDisallowed = await import('../sound');
+      expect(soundDisallowed.tryAutoUnlockSound()).toBe(false);
+      expect(blockedEnv.env.instances).toHaveLength(0);
+
+      // 3) Autoplay blocked without getAutoplayPolicy -> creates suspended context without hanging resume()
+      vi.resetModules();
+      const suspendedEnv = createMockAudioEnv('suspended');
+      Object.defineProperty(globalThis, 'window', {
+        configurable: true,
+        value: { AudioContext: suspendedEnv.AudioContextCtor },
+      });
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { userActivation: { hasBeenActive: false, isActive: false } },
+      });
+
+      const soundSuspended = await import('../sound');
+      expect(soundSuspended.tryAutoUnlockSound()).toBe(false);
+      expect(suspendedEnv.env.instances).toHaveLength(1);
+      expect(suspendedEnv.env.instances[0].resume).not.toHaveBeenCalled();
+
+      // 4) Autoplay policy 'allowed' -> resumes automatically
+      vi.resetModules();
+      const allowedEnv = createMockAudioEnv('suspended');
+      Object.defineProperty(globalThis, 'window', {
+        configurable: true,
+        value: { AudioContext: allowedEnv.AudioContextCtor },
+      });
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { getAutoplayPolicy: () => 'allowed' },
+      });
+
+      const soundAllowed = await import('../sound');
+      const allowedStates: AudioContextState[] = [];
+      soundAllowed.subscribeAudioStateChange((s) => allowedStates.push(s));
+      soundAllowed.tryAutoUnlockSound();
+      await Promise.resolve();
+      expect(allowedEnv.env.instances[0].resume).toHaveBeenCalledTimes(1);
+      expect(soundAllowed.isSoundUnlocked()).toBe(true);
+      expect(allowedStates).toEqual(['running']);
+    } finally {
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: originalNavigator,
+      });
+    }
+  });
+
+  it('filters gesture unlock events properly for mobile touch, desktop mouse, keys, and SoundToggleButton', async () => {
+    const { shouldUnlockOnGestureEvent } = await import('../../hooks/useSound');
+
+    const regularTarget = { closest: () => null } as unknown as EventTarget;
+    const toggleTarget = {
+      closest: (selector: string) => (selector === '[data-sound-toggle="true"]' ? {} : null),
+    } as unknown as EventTarget;
+    const toggleChildText = {
+      parentElement: toggleTarget,
+    } as unknown as EventTarget;
+
+    // Touch/pen pointerdown is ignored (not a valid user activation event); touchend/pointerup/click unlock
+    expect(
+      shouldUnlockOnGestureEvent({ type: 'pointerdown', pointerType: 'touch', target: regularTarget }),
+    ).toBe(false);
+    expect(
+      shouldUnlockOnGestureEvent({ type: 'pointerdown', pointerType: 'pen', target: regularTarget }),
+    ).toBe(false);
+    expect(
+      shouldUnlockOnGestureEvent({ type: 'pointerdown', pointerType: 'mouse', target: regularTarget }),
+    ).toBe(true);
+    expect(
+      shouldUnlockOnGestureEvent({ type: 'pointerup', pointerType: 'touch', target: regularTarget }),
+    ).toBe(true);
+    expect(
+      shouldUnlockOnGestureEvent({ type: 'touchend', target: regularTarget }),
+    ).toBe(true);
+    expect(
+      shouldUnlockOnGestureEvent({ type: 'click', target: regularTarget }),
+    ).toBe(true);
+
+    // Keys: real keys unlock, modifiers/Escape ignored
+    expect(shouldUnlockOnGestureEvent({ type: 'keydown', key: 'a', target: regularTarget })).toBe(true);
+    expect(shouldUnlockOnGestureEvent({ type: 'keydown', key: 'Enter', target: regularTarget })).toBe(true);
+    expect(shouldUnlockOnGestureEvent({ type: 'keydown', key: 'Escape', target: regularTarget })).toBe(false);
+    expect(shouldUnlockOnGestureEvent({ type: 'keydown', key: 'Shift', target: regularTarget })).toBe(false);
+
+    // Events targeting SoundToggleButton (or children) are left to toggleMuted
+    expect(
+      shouldUnlockOnGestureEvent({ type: 'pointerdown', pointerType: 'mouse', target: toggleTarget }),
+    ).toBe(false);
+    expect(
+      shouldUnlockOnGestureEvent({ type: 'click', target: toggleChildText }),
+    ).toBe(false);
   });
 });

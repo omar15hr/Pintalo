@@ -11,6 +11,8 @@ import {
   loadSoundMuted,
   playSound,
   saveSoundMuted,
+  subscribeAudioStateChange,
+  tryAutoUnlockSound,
   unlockSound,
   type SoundEffect,
 } from '../lib/sound';
@@ -30,8 +32,42 @@ const DUCK_HOLD_MS: Partial<Record<SoundEffect, number>> = {
   game_finish: 680,
 };
 
+/**
+ * Eventos válidos de activación de usuario en escritorio y móvil:
+ * - pointerdown solo otorga user activation con ratón (en táctil se ignora para evitar bloqueos);
+ * - pointerup / touchend / click cubren iOS Safari, Chrome Android, Firefox y escritorio;
+ * - keydown cubre interacción por teclado.
+ */
+const UNLOCK_EVENTS = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const;
+const NON_ACTIVATION_KEYS = new Set(['Escape', 'Shift', 'Control', 'Alt', 'Meta']);
+
 function isDocumentVisible(): boolean {
   return typeof document === 'undefined' || document.visibilityState === 'visible';
+}
+
+function isSoundToggleEventTarget(target: EventTarget | null): boolean {
+  if (!target || typeof target !== 'object') return false;
+  const el =
+    'closest' in target && typeof target.closest === 'function'
+      ? (target as Element)
+      : 'parentElement' in target
+        ? (target as Node).parentElement
+        : null;
+  return el?.closest?.('[data-sound-toggle="true"]') != null;
+}
+
+export function shouldUnlockOnGestureEvent(event: Pick<Event, 'type' | 'target'> & {
+  pointerType?: string;
+  key?: string;
+}): boolean {
+  if (isSoundToggleEventTarget(event.target)) return false;
+  if (event.type === 'pointerdown' && event.pointerType && event.pointerType !== 'mouse') {
+    return false;
+  }
+  if (event.type === 'keydown' && event.key && NON_ACTIVATION_KEYS.has(event.key)) {
+    return false;
+  }
+  return true;
 }
 
 export function useSound(): SoundControls {
@@ -51,11 +87,16 @@ export function useSound(): SoundControls {
     const detachUnlockListeners = () => {
       if (!listenersAttached) return;
       listenersAttached = false;
-      window.removeEventListener('pointerdown', handleUserGesture, true);
-      window.removeEventListener('keydown', handleUserGesture, true);
+      for (const eventName of UNLOCK_EVENTS) {
+        window.removeEventListener(eventName, handleUserGesture, true);
+      }
     };
 
-    const handleUserGesture = () => {
+    const handleUserGesture = (event: Event) => {
+      if (!shouldUnlockOnGestureEvent(event as PointerEvent & KeyboardEvent)) {
+        return;
+      }
+
       if (isSoundUnlocked()) {
         detachUnlockListeners();
         if (isActive && !mutedRef.current && isDocumentVisible()) {
@@ -63,6 +104,7 @@ export function useSound(): SoundControls {
         }
         return;
       }
+
       void unlockSound().then((unlocked) => {
         if (!isActive || !unlocked) return;
         detachUnlockListeners();
@@ -75,14 +117,29 @@ export function useSound(): SoundControls {
     const attachUnlockListeners = () => {
       if (listenersAttached || isSoundUnlocked()) return;
       listenersAttached = true;
-      window.addEventListener('pointerdown', handleUserGesture, { capture: true, passive: true });
-      window.addEventListener('keydown', handleUserGesture, { capture: true, passive: true });
+      for (const eventName of UNLOCK_EVENTS) {
+        window.addEventListener(eventName, handleUserGesture, { capture: true, passive: true });
+      }
+    };
+
+    const syncRunningState = () => {
+      if (!isActive) return;
+      if (isSoundUnlocked()) {
+        detachUnlockListeners();
+        if (!mutedRef.current && isDocumentVisible()) {
+          startBackgroundMusic();
+        }
+      } else {
+        stopBackgroundMusic(true);
+        attachUnlockListeners();
+      }
     };
 
     const tryResumeOnForeground = () => {
       if (!isActive || !isDocumentVisible()) return;
 
       if (isSoundUnlocked()) {
+        detachUnlockListeners();
         if (!mutedRef.current) {
           startBackgroundMusic();
         }
@@ -93,9 +150,9 @@ export function useSound(): SoundControls {
       // requiere un gesto de usuario y deja la promesa de resume() pendiente.
       attachUnlockListeners();
 
-      // Solo intentamos reanudar si ya existía un AudioContext previo desbloqueado por el usuario,
-      // evitando crear un AudioContext fuera de gesto en una carga inicial limpia.
-      if (!mutedRef.current && getAudioContext() !== null) {
+      if (mutedRef.current) return;
+
+      if (getAudioContext() !== null) {
         void unlockSound().then((unlocked) => {
           if (!isActive || !unlocked) return;
           detachUnlockListeners();
@@ -103,6 +160,9 @@ export function useSound(): SoundControls {
             startBackgroundMusic();
           }
         });
+      } else if (tryAutoUnlockSound()) {
+        detachUnlockListeners();
+        startBackgroundMusic();
       }
     };
 
@@ -126,10 +186,16 @@ export function useSound(): SoundControls {
       }
     };
 
+    const unsubscribeStateChange = subscribeAudioStateChange(() => {
+      syncRunningState();
+    });
+
     if (isSoundUnlocked()) {
       if (!mutedRef.current && isDocumentVisible()) {
         startBackgroundMusic();
       }
+    } else if (!mutedRef.current && isDocumentVisible() && tryAutoUnlockSound()) {
+      startBackgroundMusic();
     } else {
       attachUnlockListeners();
     }
@@ -141,6 +207,7 @@ export function useSound(): SoundControls {
     return () => {
       isActive = false;
       mountedRef.current = false;
+      unsubscribeStateChange();
       detachUnlockListeners();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('pagehide', handlePageHide);
