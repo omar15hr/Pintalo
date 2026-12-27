@@ -61,6 +61,12 @@ export function saveSoundMuted(muted: boolean): void {
   }
 }
 
+/** Devuelve el AudioContext singleton si existe y no está cerrado. */
+export function getAudioContext(): AudioContext | null {
+  if (!audioCtx || audioCtx.state === 'closed') return null;
+  return audioCtx;
+}
+
 export function isSoundUnlocked(): boolean {
   return audioCtx !== null && audioCtx.state === 'running';
 }
@@ -340,17 +346,20 @@ function synthesizeEffect(ctx: AudioContext, effect: SoundEffect): void {
 /**
  * Reproduce un efecto sintetizado si el AudioContext está en estado 'running';
  * si está suspendido o no existe, descarta en silencio para evitar ráfagas diferidas.
+ * Devuelve true si el efecto se sintetizó; false si se descartó o estaba en enfriamiento.
  */
-export function playSound(effect: SoundEffect): void {
-  if (!audioCtx || audioCtx.state !== 'running') return;
+export function playSound(effect: SoundEffect): boolean {
+  if (!audioCtx || audioCtx.state !== 'running') return false;
   const now = Date.now();
   const last = lastPlayedAt.get(effect);
-  if (last !== undefined && now - last < EFFECT_COOLDOWN_MS) return;
+  if (last !== undefined && now - last < EFFECT_COOLDOWN_MS) return false;
   lastPlayedAt.set(effect, now);
 
   try {
     synthesizeEffect(audioCtx, effect);
+    return true;
   } catch {
     // Never let Web Audio failures interrupt gameplay
+    return false;
   }
 }

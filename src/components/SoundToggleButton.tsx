@@ -28,9 +28,9 @@ export function SoundToggleButton({
     <button
       type="button"
       onClick={toggleMuted}
-      aria-label="Silenciar sonidos"
+      aria-label="Silenciar audio"
       aria-pressed={muted}
-      title={muted ? 'Activar sonidos' : 'Silenciar sonidos'}
+      title={muted ? 'Activar audio' : 'Silenciar audio'}
       className={`flex ${sizeClass} shrink-0 items-center justify-center rounded-full border-2 border-ink ${stateClass} transition active:translate-y-px focus:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2${hudShadow}${className ? ` ${className}` : ''}`}
     >
       {muted ? (
