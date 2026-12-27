@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from 'react';
 import { useScreenPaint } from '../hooks/useScreenPaint';
+import type { SoundControls } from '../hooks/useSound';
 import {
   NICKNAME_MAX_LENGTH,
   NICKNAME_STORAGE_KEY,
@@ -9,6 +10,7 @@ import {
 import { isValidRoomCode, normalizeRoomCode } from '../lib/roomCode';
 import type { RoomErrorCode } from '../types/room';
 import { HowToPlaySheet } from './HowToPlaySheet';
+import { SoundToggleButton } from './SoundToggleButton';
 
 interface HomeScreenProps {
   initialRoomCode: string;
@@ -22,6 +24,7 @@ interface HomeScreenProps {
   onClearError: () => void;
   defaultNickname?: string;
   defaultHelpOpen?: boolean; // solo para ?preview=7
+  sound?: SoundControls;
 }
 
 const BRUSH_STROKE = 'M9 37C14 27 21 26 29 29C37 32 42 29 48 18C54 7 61 6 68 12L78 29';
@@ -54,6 +57,7 @@ export function HomeScreen({
   onClearError,
   defaultNickname,
   defaultHelpOpen,
+  sound,
 }: HomeScreenProps) {
   useScreenPaint('sky');
 
@@ -169,17 +173,20 @@ export function HomeScreen({
 
   return (
     <main className="relative mx-auto flex min-h-dvh w-full max-w-97.5 flex-col justify-center px-5 py-7">
-      <button
-        ref={helpButtonRef}
-        type="button"
-        onClick={() => setIsHelpOpen(true)}
-        aria-label="Cómo se juega"
-        aria-haspopup="dialog"
-        aria-expanded={isHelpOpen}
-        className="absolute top-4 right-4 flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-paper font-display text-[19px] font-bold text-ink transition hover:bg-sun active:translate-y-px focus:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2"
-      >
-        ?
-      </button>
+      <div className="absolute top-4 right-4 flex items-center gap-2">
+        <SoundToggleButton sound={sound} />
+        <button
+          ref={helpButtonRef}
+          type="button"
+          onClick={() => setIsHelpOpen(true)}
+          aria-label="Cómo se juega"
+          aria-haspopup="dialog"
+          aria-expanded={isHelpOpen}
+          className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-paper font-display text-[19px] font-bold text-ink transition hover:bg-sun active:translate-y-px focus:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2"
+        >
+          ?
+        </button>
+      </div>
 
       <header className="mb-7 text-center">
         <div className="mx-auto mb-3 flex justify-center" aria-hidden="true">

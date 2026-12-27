@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useScreenPaint } from '../hooks/useScreenPaint';
+import type { SoundControls } from '../hooks/useSound';
 import type { RejoinMode } from '../types/room';
 import { RoomMenuButton } from './RoomMenuButton';
+import { SoundToggleButton } from './SoundToggleButton';
 
 interface RejoiningScreenProps {
   round: number;
@@ -12,6 +14,7 @@ interface RejoiningScreenProps {
   onLeaveRoom?: () => void | Promise<void>;
   onOpenRoomMenu?: () => void;
   isRoomMenuOpen?: boolean;
+  sound?: SoundControls;
 }
 
 /** Shown to a player entering or coming back to a game until the host's state or next turn arrives. */
@@ -24,6 +27,7 @@ export function RejoiningScreen({
   onLeaveRoom,
   onOpenRoomMenu,
   isRoomMenuOpen = false,
+  sound,
 }: RejoiningScreenProps) {
   useScreenPaint('sky');
 
@@ -51,12 +55,13 @@ export function RejoiningScreen({
 
   return (
     <main className="relative mx-auto flex min-h-dvh w-full max-w-97.5 flex-col justify-center px-5 py-7">
-      {onOpenRoomMenu && (
-        <RoomMenuButton
-          onClick={onOpenRoomMenu}
-          expanded={isRoomMenuOpen}
-          className="absolute top-4 right-4"
-        />
+      {(sound?.supported || onOpenRoomMenu) && (
+        <div className="absolute top-4 right-4 flex items-center gap-2">
+          <SoundToggleButton sound={sound} />
+          {onOpenRoomMenu && (
+            <RoomMenuButton onClick={onOpenRoomMenu} expanded={isRoomMenuOpen} />
+          )}
+        </div>
       )}
 
       <section className="card-ink p-6 text-center" role="status" aria-live="polite">

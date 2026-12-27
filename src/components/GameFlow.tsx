@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   CHOOSE_WORD_SECONDS,
+  COUNTDOWN_TICK_SECONDS,
   GUESS_COOLDOWN_MS,
   GUESS_RECEIVE_MIN_INTERVAL_MS,
   GUESS_REVEAL_MS,
@@ -24,6 +25,7 @@ import type {
   TurnEndReason,
   TurnWinner,
 } from '../types/room';
+import type { SoundControls } from '../hooks/useSound';
 import { roundCoord, roundSizeRatio } from '../lib/canvas';
 import { getHintCount, getHintPositions, getVisibleHintCount } from '../lib/hints';
 import { createId } from '../lib/id';
@@ -72,6 +74,7 @@ interface GameFlowProps {
   onRestartGame: () => Promise<void>;
   onReturnToLobby: () => Promise<void>;
   onLeaveRoom: () => Promise<void>;
+  sound?: SoundControls;
 }
 
 /** How often the drawer broadcasts a `turn:sync` heartbeat while drawing. */
@@ -125,6 +128,7 @@ export function GameFlow({
   onRestartGame,
   onReturnToLobby,
   onLeaveRoom,
+  sound,
 }: GameFlowProps) {
   const totalRounds = normalizeDrawsPerPlayer(gameStartConfig?.totalRounds);
   const roundSeed = gameStartConfig?.startedAt ?? 1;
@@ -237,6 +241,9 @@ export function GameFlow({
 
   const isHostRef = useRef(isHost);
   isHostRef.current = isHost;
+
+  const playSoundRef = useRef(sound?.play);
+  playSoundRef.current = sound?.play;
 
   const turnEndedSentRef = useRef<number>(-1);
   /** Last turn whose `turn:end` this client already applied (scores, phase). */
@@ -453,6 +460,7 @@ export function GameFlow({
           const isClose = isCloseGuess(event.text, current.secretWord);
           if (isClose) nearMissIdsRef.current.add(event.playerId);
           const close = isOwn && isClose;
+          if (close) playSoundRef.current?.('close_guess');
           setGuesses((prev) => [
             ...prev,
             {
@@ -482,6 +490,7 @@ export function GameFlow({
         if (turnEndAppliedRef.current >= event.turnIndex) return;
         turnEndAppliedRef.current = event.turnIndex;
         turnEndedSentRef.current = Math.max(turnEndedSentRef.current, event.turnIndex);
+        const wasRejoining = current.phase === 'rejoining';
 
         setTurnEndReason(event.reason);
         setRevealedWord(event.secretWord);
@@ -519,6 +528,7 @@ export function GameFlow({
           ]);
           setPhase('reveal');
           stateRef.current = { ...current, phase: 'reveal', drawingSecondsLeft: 0 };
+          if (!wasRejoining) playSoundRef.current?.('time_up');
           return;
         }
 
@@ -528,6 +538,9 @@ export function GameFlow({
           setAnnouncement(null);
           setPhase('turn-end');
           stateRef.current = { ...current, phase: 'turn-end' };
+          if (!wasRejoining && event.reason === 'word_timeout') {
+            playSoundRef.current?.('time_up');
+          }
           return;
         }
 
@@ -592,6 +605,11 @@ export function GameFlow({
         setAnnouncement({ kind: 'guessed', winnerName: winnerDisplayName, isOwn, word });
         setPhase('reveal');
         stateRef.current = { ...current, phase: 'reveal' };
+        if (!wasRejoining) {
+          const isOwnOrDrawer =
+            winner.playerId === currentPlayerId || activeDrawerId === currentPlayerId;
+          playSoundRef.current?.(isOwnOrDrawer ? 'word_guessed_own' : 'word_guessed_other');
+        }
         return;
       }
 
@@ -633,6 +651,8 @@ export function GameFlow({
       }
 
       if (event.type === 'game:finish') {
+        const shouldPlayFinish =
+          current.phase !== 'rejoining' && current.phase !== 'results';
         scoresRef.current = event.scores;
         drawCountsRef.current = event.drawCounts;
         setScores(event.scores);
@@ -640,6 +660,9 @@ export function GameFlow({
         setRestoredDrawerStrokes([]);
         setPhase('results');
         stateRef.current = { ...current, phase: 'results' };
+        if (shouldPlayFinish) {
+          playSoundRef.current?.('game_finish');
+        }
         return;
       }
 
@@ -1336,6 +1359,66 @@ export function GameFlow({
     [hintPositions, secretWord, drawingSecondsLeft, turnDuration],
   );
 
+  // SPEC 24: aviso destacado cuando te toca dibujar (deduplicado por turnIndex)
+  const lastYourTurnSoundRef = useRef<number>(-1);
+  useEffect(() => {
+    if (phase === 'choosing' && isDrawer && lastYourTurnSoundRef.current !== turnIndex) {
+      lastYourTurnSoundRef.current = turnIndex;
+      playSoundRef.current?.('your_turn');
+    }
+  }, [phase, isDrawer, turnIndex]);
+
+  // SPEC 24: sonido al revelarse una pista nueva para adivinadores (sin disparo retroactivo en rejoin)
+  const lastHintStateRef = useRef<{ turnIndex: number; count: number } | null>(null);
+  useEffect(() => {
+    if (phase !== 'drawing' || isDrawer) {
+      lastHintStateRef.current = null;
+      return;
+    }
+    const prev = lastHintStateRef.current;
+    if (!prev || prev.turnIndex !== turnIndex) {
+      lastHintStateRef.current = { turnIndex, count: revealedPositions.length };
+      return;
+    }
+    if (revealedPositions.length > prev.count) {
+      lastHintStateRef.current = { turnIndex, count: revealedPositions.length };
+      playSoundRef.current?.('hint_revealed');
+    }
+  }, [phase, isDrawer, turnIndex, revealedPositions.length]);
+
+  // SPEC 24: tic-tac en los últimos 5 s de dibujo, deduplicado por (turnIndex, secondsLeft)
+  const drawingTickStateRef = useRef<{
+    turnIndex: number;
+    prevSeconds: number;
+    ticked: Set<number>;
+  } | null>(null);
+  useEffect(() => {
+    if (phase !== 'drawing') {
+      drawingTickStateRef.current = null;
+      return;
+    }
+    const prev = drawingTickStateRef.current;
+    if (!prev || prev.turnIndex !== turnIndex) {
+      drawingTickStateRef.current = {
+        turnIndex,
+        prevSeconds: drawingSecondsLeft,
+        ticked: new Set(),
+      };
+      return;
+    }
+    const decreased = drawingSecondsLeft < prev.prevSeconds;
+    prev.prevSeconds = drawingSecondsLeft;
+    if (
+      decreased &&
+      drawingSecondsLeft >= 1 &&
+      drawingSecondsLeft <= COUNTDOWN_TICK_SECONDS &&
+      !prev.ticked.has(drawingSecondsLeft)
+    ) {
+      prev.ticked.add(drawingSecondsLeft);
+      playSoundRef.current?.('countdown_tick');
+    }
+  }, [phase, turnIndex, drawingSecondsLeft]);
+
   const handleOpenRoomMenu = useCallback(() => {
     const active = document.activeElement;
     if (
@@ -1371,6 +1454,7 @@ export function GameFlow({
         onLeaveRoom={onLeaveRoom}
         onOpenRoomMenu={handleOpenRoomMenu}
         isRoomMenuOpen={isRoomMenuOpen}
+        sound={sound}
       />
     );
   } else if (phase === 'choosing') {
@@ -1387,6 +1471,7 @@ export function GameFlow({
           onTimeout={handleChooseWordTimeout}
           onOpenRoomMenu={handleOpenRoomMenu}
           isRoomMenuOpen={isRoomMenuOpen}
+          sound={sound}
         />
       );
     } else {
@@ -1402,6 +1487,7 @@ export function GameFlow({
           totalChooseSeconds={CHOOSE_WORD_SECONDS}
           onOpenRoomMenu={handleOpenRoomMenu}
           isRoomMenuOpen={isRoomMenuOpen}
+          sound={sound}
         />
       );
     }
@@ -1430,6 +1516,7 @@ export function GameFlow({
           initialStrokes={restoredDrawerStrokes}
           onOpenRoomMenu={handleOpenRoomMenu}
           isRoomMenuOpen={isRoomMenuOpen}
+          sound={sound}
         />
       );
     } else {
@@ -1452,6 +1539,7 @@ export function GameFlow({
           announcement={locked ? announcement : null}
           onOpenRoomMenu={handleOpenRoomMenu}
           isRoomMenuOpen={isRoomMenuOpen}
+          sound={sound}
         />
       );
     }
@@ -1474,6 +1562,7 @@ export function GameFlow({
         summarySeconds={TURN_SUMMARY_SECONDS}
         onOpenRoomMenu={handleOpenRoomMenu}
         isRoomMenuOpen={isRoomMenuOpen}
+        sound={sound}
       />
     );
   } else {
@@ -1501,6 +1590,7 @@ export function GameFlow({
         onLeaveRoom={onLeaveRoom}
         onOpenRoomMenu={handleOpenRoomMenu}
         isRoomMenuOpen={isRoomMenuOpen}
+        sound={sound}
       />
     );
   }

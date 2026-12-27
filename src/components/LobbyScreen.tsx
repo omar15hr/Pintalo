@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useScreenPaint } from '../hooks/useScreenPaint';
+import type { SoundControls } from '../hooks/useSound';
 import {
   MAX_PLAYERS,
   MIN_PLAYERS,
@@ -11,6 +12,7 @@ import {
 import { copyTextToClipboard, shareRoomLink } from '../lib/share';
 import type { Player, TotalRounds, TurnDuration } from '../types/room';
 import { HowToPlaySheet } from './HowToPlaySheet';
+import { SoundToggleButton } from './SoundToggleButton';
 
 interface LobbyScreenProps {
   code: string;
@@ -25,6 +27,7 @@ interface LobbyScreenProps {
   onChangeTotalRounds: (rounds: TotalRounds) => Promise<void>;
   onStartGame: () => Promise<void>;
   onLeaveRoom: () => Promise<void>;
+  sound?: SoundControls;
 }
 
 export function LobbyScreen({
@@ -40,6 +43,7 @@ export function LobbyScreen({
   onChangeTotalRounds,
   onStartGame,
   onLeaveRoom,
+  sound,
 }: LobbyScreenProps) {
   useScreenPaint('sky');
 
@@ -96,12 +100,12 @@ export function LobbyScreen({
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-97.5 flex-col px-5 py-5">
-      <header className="mb-5 flex items-center justify-between">
+      <header className="mb-5 flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => void onLeaveRoom()}
           aria-label="Salir de la sala"
-          className="flex h-11 w-11 items-center justify-center rounded-[14px] border-2 border-ink bg-paper text-ink transition hover:bg-sun active:translate-y-px"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] border-2 border-ink bg-paper text-ink transition hover:bg-sun active:translate-y-px"
         >
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
             <path
@@ -114,19 +118,24 @@ export function LobbyScreen({
           </svg>
         </button>
 
-        <h1 className="font-display text-[20px] font-bold text-ink">Sala de espera</h1>
+        <h1 className="min-w-0 truncate font-display text-[20px] font-bold text-ink">
+          Sala de espera
+        </h1>
 
-        <button
-          ref={helpButtonRef}
-          type="button"
-          onClick={() => setIsHelpOpen(true)}
-          aria-label="Cómo se juega"
-          aria-haspopup="dialog"
-          aria-expanded={isHelpOpen}
-          className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-ink bg-paper font-display text-[19px] font-bold text-ink transition hover:bg-sun active:translate-y-px focus:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2"
-        >
-          ?
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          <SoundToggleButton sound={sound} size="lg" />
+          <button
+            ref={helpButtonRef}
+            type="button"
+            onClick={() => setIsHelpOpen(true)}
+            aria-label="Cómo se juega"
+            aria-haspopup="dialog"
+            aria-expanded={isHelpOpen}
+            className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-ink bg-paper font-display text-[19px] font-bold text-ink transition hover:bg-sun active:translate-y-px focus:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2"
+          >
+            ?
+          </button>
+        </div>
       </header>
 
       <section className="rounded-3xl bg-ink p-5 text-white">

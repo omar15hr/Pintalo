@@ -3,6 +3,7 @@ export const MAX_PLAYERS = 12;
 export const NICKNAME_MAX_LENGTH = 20;
 export const NICKNAME_STORAGE_KEY = 'pintalo:nickname:v1';
 export const SESSION_STORAGE_KEY = 'pintalo:session:v1';
+export const SOUND_STORAGE_KEY = 'pintalo:sound:v1';
 
 export const ROOM_CODE_LENGTH = 4;
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -63,6 +64,8 @@ export const EXIT_FALLBACK_DELAY_MS = 300;
 /** Fracción del tiempo restante a partir de la cual el reloj pasa a naranja y a rojo. */
 export const TIME_WARNING_RATIO = 0.5;
 export const TIME_URGENT_RATIO = 0.25;
+/** Últimos segundos con tic-tac sonoro en dibujo y elección de palabra (SPEC 24). */
+export const COUNTDOWN_TICK_SECONDS = 5;
 
 /** Cadencia de envío por lotes de puntos en vivo durante un trazo. */
 export const STROKE_STREAM_FLUSH_MS = 40;

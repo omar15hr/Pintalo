@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { useScreenPaint } from '../hooks/useScreenPaint';
+import type { SoundControls } from '../hooks/useSound';
 import {
   createCanvasLayerCache,
   normalizePointerPoint,
@@ -20,6 +21,7 @@ import { ChatFeed } from './ChatFeed';
 import { CountdownRing } from './CountdownRing';
 import type { GuessItem } from './GuesserScreen';
 import { RoomMenuButton } from './RoomMenuButton';
+import { SoundToggleButton } from './SoundToggleButton';
 import { TimeBar } from './TimeBar';
 import { TurnAnnouncement, type Announcement } from './TurnAnnouncement';
 
@@ -54,6 +56,7 @@ interface DrawerCanvasScreenProps {
   initialStrokes?: DrawStroke[];
   onOpenRoomMenu?: () => void;
   isRoomMenuOpen?: boolean;
+  sound?: SoundControls;
 }
 
 export function DrawerCanvasScreen({
@@ -78,6 +81,7 @@ export function DrawerCanvasScreen({
   initialStrokes,
   onOpenRoomMenu,
   isRoomMenuOpen = false,
+  sound,
 }: DrawerCanvasScreenProps) {
   useScreenPaint('pink');
 
@@ -437,10 +441,12 @@ export function DrawerCanvasScreen({
             </h1>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5">
             <div className="shrink-0 rounded-full border-2 border-ink bg-paper p-1 shadow-[3px_4px_0_var(--color-ink)]">
               <CountdownRing secondsLeft={secondsLeft} totalSeconds={totalSeconds} size={50} />
             </div>
+
+            <SoundToggleButton sound={sound} />
 
             {onOpenRoomMenu && (
               <RoomMenuButton onClick={onOpenRoomMenu} expanded={isRoomMenuOpen} />

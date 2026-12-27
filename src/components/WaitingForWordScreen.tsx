@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useScreenPaint } from '../hooks/useScreenPaint';
+import type { SoundControls } from '../hooks/useSound';
 import { CHOOSE_WORD_SECONDS, getAvatarColor } from '../lib/constants';
 import type { Player } from '../types/room';
 import { RoomMenuButton } from './RoomMenuButton';
+import { SoundToggleButton } from './SoundToggleButton';
 import { TimeBar } from './TimeBar';
 
 export interface WaitingPlayerRow {
@@ -24,6 +26,7 @@ interface WaitingForWordScreenProps {
   totalChooseSeconds?: number;
   onOpenRoomMenu?: () => void;
   isRoomMenuOpen?: boolean;
+  sound?: SoundControls;
 }
 
 export function WaitingForWordScreen({
@@ -36,6 +39,7 @@ export function WaitingForWordScreen({
   totalChooseSeconds = CHOOSE_WORD_SECONDS,
   onOpenRoomMenu,
   isRoomMenuOpen = false,
+  sound,
 }: WaitingForWordScreenProps) {
   useScreenPaint('grape');
 
@@ -61,7 +65,7 @@ export function WaitingForWordScreen({
             Ronda {round} de {totalRounds}
           </span>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5">
             <div className="flex items-center gap-1.5 rounded-full bg-ink px-3.5 py-1.5 text-[13.5px] font-bold text-white">
               <svg width="15" height="15" viewBox="0 0 18 18" fill="none" aria-hidden="true">
                 <circle cx="9" cy="10" r="6" stroke="white" strokeWidth="1.8" />
@@ -70,6 +74,8 @@ export function WaitingForWordScreen({
               </svg>
               <span>0:{String(secondsLeft).padStart(2, '0')}</span>
             </div>
+
+            <SoundToggleButton sound={sound} />
 
             {onOpenRoomMenu && (
               <RoomMenuButton onClick={onOpenRoomMenu} expanded={isRoomMenuOpen} />

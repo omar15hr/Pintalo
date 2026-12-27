@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useScreenPaint } from '../hooks/useScreenPaint';
+import type { SoundControls } from '../hooks/useSound';
 import { TURN_SUMMARY_SECONDS, getAvatarColor } from '../lib/constants';
 import { formatPoints, rankStandings, type PlayerScore } from '../lib/standings';
 import type { TurnEndReason } from '../types/room';
 import { RoomMenuButton } from './RoomMenuButton';
+import { SoundToggleButton } from './SoundToggleButton';
 import { TimeBar } from './TimeBar';
 
 export interface TurnEarnedItem {
@@ -37,6 +39,7 @@ interface TurnSummaryScreenProps {
   summarySeconds?: number;
   onOpenRoomMenu?: () => void;
   isRoomMenuOpen?: boolean;
+  sound?: SoundControls;
 }
 
 export function TurnSummaryScreen({
@@ -55,6 +58,7 @@ export function TurnSummaryScreen({
   summarySeconds = TURN_SUMMARY_SECONDS,
   onOpenRoomMenu,
   isRoomMenuOpen = false,
+  sound,
 }: TurnSummaryScreenProps) {
   useScreenPaint(reason === 'word_guessed' ? 'mint' : 'sun');
 
@@ -99,17 +103,19 @@ export function TurnSummaryScreen({
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-97.5 flex-col px-5 py-5">
       <header>
-        <div className="flex items-center justify-between gap-2">
-          <span className="min-w-0 truncate text-[14.5px] font-bold text-ink">
+        <div className="flex items-center justify-between gap-1.5">
+          <span className="min-w-0 truncate text-[13.5px] font-bold text-ink">
             Ronda {round} de {totalRounds}
           </span>
 
-          <div className="flex shrink-0 items-center gap-2">
-            <div className="flex items-center gap-1.5 rounded-full bg-ink px-3 py-1.5 text-[13px] font-bold text-white">
+          <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex items-center gap-1.5 rounded-full bg-ink px-2.5 py-1.5 text-[12.5px] font-bold text-white">
               <span>
                 {isFinalTurn ? `Podio en ${secondsLeft}s` : `Siguiente en ${secondsLeft}s`}
               </span>
             </div>
+
+            <SoundToggleButton sound={sound} />
 
             {onOpenRoomMenu && (
               <RoomMenuButton onClick={onOpenRoomMenu} expanded={isRoomMenuOpen} />

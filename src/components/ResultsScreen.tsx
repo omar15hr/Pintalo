@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useScreenPaint } from '../hooks/useScreenPaint';
+import type { SoundControls } from '../hooks/useSound';
 import { getAvatarColor } from '../lib/constants';
 import {
   buildPodiumModel,
@@ -9,6 +10,7 @@ import {
   type RankedPlayerScore,
 } from '../lib/standings';
 import { RoomMenuButton } from './RoomMenuButton';
+import { SoundToggleButton } from './SoundToggleButton';
 
 export type { PlayerScore } from '../lib/standings';
 
@@ -26,6 +28,7 @@ interface ResultsScreenProps {
   onLeaveRoom: () => void | Promise<void>;
   onOpenRoomMenu?: () => void;
   isRoomMenuOpen?: boolean;
+  sound?: SoundControls;
 }
 
 const PODIUM_RANK_BG: Record<number, string> = {
@@ -45,6 +48,7 @@ export function ResultsScreen({
   onLeaveRoom,
   onOpenRoomMenu,
   isRoomMenuOpen = false,
+  sound,
 }: ResultsScreenProps) {
   useScreenPaint('sky');
 
@@ -123,15 +127,16 @@ export function ResultsScreen({
 
   return (
     <main className="relative mx-auto flex min-h-dvh w-full max-w-97.5 flex-col px-5 py-6">
-      {onOpenRoomMenu && (
-        <RoomMenuButton
-          onClick={onOpenRoomMenu}
-          expanded={isRoomMenuOpen}
-          className="absolute top-4 right-4"
-        />
+      {(sound?.supported || onOpenRoomMenu) && (
+        <div className="absolute top-4 right-4 flex items-center gap-2">
+          <SoundToggleButton sound={sound} />
+          {onOpenRoomMenu && (
+            <RoomMenuButton onClick={onOpenRoomMenu} expanded={isRoomMenuOpen} />
+          )}
+        </div>
       )}
 
-      <header className="px-11 text-center">
+      <header className="px-2 pt-10 text-center">
         <p className="text-[14px] font-bold text-ink">
           Fin de la partida · {totalRounds === 1 ? '1 ronda' : `${totalRounds} rondas`}
         </p>

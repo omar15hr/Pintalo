@@ -15,6 +15,7 @@ import type { Announcement } from './components/TurnAnnouncement';
 import { TurnSummaryScreen, type TurnEarnedItem } from './components/TurnSummaryScreen';
 import { useExitGuard, type ExitGuardStatus } from './hooks/useExitGuard';
 import { useRoom } from './hooks/useRoom';
+import { useSound, type SoundControls } from './hooks/useSound';
 import { useWakeLock } from './hooks/useWakeLock';
 import { CHOOSE_WORD_SECONDS, DEFAULT_TOTAL_ROUNDS } from './lib/constants';
 import { normalizeRoomCode } from './lib/roomCode';
@@ -195,7 +196,7 @@ function updateRoomQueryParam(code: string | null): string {
   return nextUrl;
 }
 
-function PreviewRouter({ screen }: { screen: string }) {
+function PreviewRouter({ screen, sound }: { screen: string; sound: SoundControls }) {
   const [step, setStep] = useState(screen);
   const [turnDuration, setTurnDuration] = useState<TurnDuration>(75);
   const [totalRounds, setTotalRounds] = useState<TotalRounds>(DEFAULT_TOTAL_ROUNDS);
@@ -257,6 +258,7 @@ function PreviewRouter({ screen }: { screen: string }) {
           return true;
         }}
         onClearError={() => {}}
+        sound={sound}
       />
     );
   } else if (step === '2') {
@@ -274,6 +276,7 @@ function PreviewRouter({ screen }: { screen: string }) {
         onChangeTotalRounds={async (r) => setTotalRounds(r)}
         onStartGame={async () => setStep('3')}
         onLeaveRoom={async () => setStep('1')}
+        sound={sound}
       />
     );
   } else if (step === '3') {
@@ -287,6 +290,7 @@ function PreviewRouter({ screen }: { screen: string }) {
         onSubmitWord={() => setStep('4')}
         onOpenRoomMenu={handleOpenRoomMenu}
         isRoomMenuOpen={isRoomMenuOpen}
+        sound={sound}
       />
     );
   } else if (step === '4') {
@@ -307,6 +311,7 @@ function PreviewRouter({ screen }: { screen: string }) {
         }}
         onOpenRoomMenu={handleOpenRoomMenu}
         isRoomMenuOpen={isRoomMenuOpen}
+        sound={sound}
       />
     );
   } else if (step === '5') {
@@ -330,6 +335,7 @@ function PreviewRouter({ screen }: { screen: string }) {
         onFinishGame={() => setStep('6')}
         onOpenRoomMenu={handleOpenRoomMenu}
         isRoomMenuOpen={isRoomMenuOpen}
+        sound={sound}
       />
     );
   } else if (step === '8') {
@@ -343,6 +349,7 @@ function PreviewRouter({ screen }: { screen: string }) {
         onLeaveRoom={() => setStep('1')}
         onOpenRoomMenu={handleOpenRoomMenu}
         isRoomMenuOpen={isRoomMenuOpen}
+        sound={sound}
       />
     );
   } else if (step === '9') {
@@ -362,6 +369,7 @@ function PreviewRouter({ screen }: { screen: string }) {
         isFinalTurn={false}
         onOpenRoomMenu={handleOpenRoomMenu}
         isRoomMenuOpen={isRoomMenuOpen}
+        sound={sound}
       />
     );
   } else {
@@ -380,6 +388,7 @@ function PreviewRouter({ screen }: { screen: string }) {
         onLeaveRoom={() => setStep('1')}
         onOpenRoomMenu={handleOpenRoomMenu}
         isRoomMenuOpen={isRoomMenuOpen}
+        sound={sound}
       />
     );
   }
@@ -419,6 +428,7 @@ function PreviewRouter({ screen }: { screen: string }) {
 export default function App() {
   const [previewScreen] = useState<string | null>(() => getPreviewScreenFromUrl());
   const [initialRoomCode] = useState<string>(() => getInitialRoomCodeFromUrl());
+  const sound = useSound();
   const room = useRoom();
   const { rejoinRoom } = room;
 
@@ -454,7 +464,7 @@ export default function App() {
   }, [previewScreen, room.isConnected, room.code]);
 
   if (previewScreen && ['1', '2', '3', '4', '5', '6', '7', '8', '9'].includes(previewScreen)) {
-    return <PreviewRouter screen={previewScreen} />;
+    return <PreviewRouter screen={previewScreen} sound={sound} />;
   }
 
   const handleLeaveRoom = async () => {
@@ -482,6 +492,7 @@ export default function App() {
         onCreateRoom={room.createRoom}
         onJoinRoom={room.joinRoom}
         onClearError={room.clearError}
+        sound={sound}
       />
     );
   } else if (room.status === 'playing') {
@@ -503,6 +514,7 @@ export default function App() {
         onRestartGame={room.startGame}
         onReturnToLobby={room.returnToLobby}
         onLeaveRoom={handleLeaveRoom}
+        sound={sound}
       />
     );
   } else {
@@ -520,6 +532,7 @@ export default function App() {
         onChangeTotalRounds={room.setTotalRounds}
         onStartGame={room.startGame}
         onLeaveRoom={handleLeaveRoom}
+        sound={sound}
       />
     );
   }

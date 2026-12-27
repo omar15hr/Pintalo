@@ -8,6 +8,7 @@ import {
 } from 'react';
 import { useKeyboardOpen } from '../hooks/useKeyboardOpen';
 import { useScreenPaint } from '../hooks/useScreenPaint';
+import type { SoundControls } from '../hooks/useSound';
 import {
   createCanvasLayerCache,
   renderCanvasFrame,
@@ -21,6 +22,7 @@ import type { DrawStroke } from '../types/room';
 import { ChatFeed } from './ChatFeed';
 import { CountdownRing } from './CountdownRing';
 import { RoomMenuButton } from './RoomMenuButton';
+import { SoundToggleButton } from './SoundToggleButton';
 import { TurnAnnouncement, type Announcement } from './TurnAnnouncement';
 
 export interface GuessItem {
@@ -61,6 +63,7 @@ interface GuesserScreenProps {
   previewKeyboardOpen?: boolean;
   onOpenRoomMenu?: () => void;
   isRoomMenuOpen?: boolean;
+  sound?: SoundControls;
 }
 
 const GUESS_MAX_LENGTH = 40;
@@ -90,6 +93,7 @@ export function GuesserScreen({
   previewKeyboardOpen = false,
   onOpenRoomMenu,
   isRoomMenuOpen = false,
+  sound,
 }: GuesserScreenProps) {
   useScreenPaint('grape');
 
@@ -337,6 +341,7 @@ export function GuesserScreen({
     const isCorrect = isCorrectGuess(text, trimmedWord);
     if (isCorrect) {
       const earned = computeGuesserPoints(secondsLeft, totalSeconds);
+      sound?.play('word_guessed_own');
       setInternalGuesses((prev) => [
         ...prev,
         {
@@ -349,13 +354,15 @@ export function GuesserScreen({
         },
       ]);
     } else {
+      const isClose = isCloseGuess(text, trimmedWord);
+      if (isClose) sound?.play('close_guess');
       setInternalGuesses((prev) => [
         ...prev,
         {
           id: createId(),
           playerName: 'Tú',
           text,
-          status: isCloseGuess(text, trimmedWord) ? 'close' : 'normal',
+          status: isClose ? 'close' : 'normal',
           isOwn: true,
         },
       ]);
@@ -390,12 +397,12 @@ export function GuesserScreen({
       }`}
       style={keyboardUi ? { top: offsetTop, height: visibleHeight } : undefined}
     >
-      <header className="z-10 flex items-center gap-1.5 px-3 pt-3.5">
+      <header className="z-10 flex items-center gap-1.5 px-2.5 pt-3.5">
         <div className={`${hudPill} shrink-0 p-1`}>
           <CountdownRing secondsLeft={secondsLeft} totalSeconds={totalSeconds} size={38} />
         </div>
 
-        <div className={`${hudPill} min-w-0 py-1 pr-3 pl-1`}>
+        <div className="flex min-w-0 items-center gap-1.5 rounded-full border-2 border-ink bg-paper py-1 pr-2.5 pl-1 shadow-[3px_4px_0_var(--color-ink)]">
           <span
             aria-hidden="true"
             className="flex h-7.5 w-7.5 shrink-0 items-center justify-center rounded-full border-2 border-ink font-display text-[14px] font-bold"
@@ -404,17 +411,19 @@ export function GuesserScreen({
             {drawerName.trim().charAt(0).toUpperCase() || '?'}
           </span>
           <span className="min-w-0">
-            <span className="block truncate text-[14px] leading-tight font-bold">{drawerName}</span>
+            <span className="block truncate text-[13.5px] leading-tight font-bold">{drawerName}</span>
             <span className="flex items-center gap-1 text-[11px] leading-tight font-medium text-muted">
-              <span className="h-1.5 w-1.5 rounded-full bg-tomato motion-safe:animate-pulse" />
-              dibujando
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-tomato motion-safe:animate-pulse" />
+              <span className="truncate">dibujando</span>
             </span>
           </span>
         </div>
 
-        <p className={`${hudPill} ml-auto shrink-0 px-2.5 py-2 text-[12.5px] font-bold`}>
+        <p className={`${hudPill} ml-auto shrink-0 px-2 py-2 text-[12px] font-bold`}>
           Ronda {round}/{totalRounds}
         </p>
+
+        <SoundToggleButton variant="hud" sound={sound} />
 
         {onOpenRoomMenu && (
           <RoomMenuButton

@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useScreenPaint } from '../hooks/useScreenPaint';
-import { CHOOSE_WORD_SECONDS } from '../lib/constants';
+import type { SoundControls } from '../hooks/useSound';
+import { CHOOSE_WORD_SECONDS, COUNTDOWN_TICK_SECONDS } from '../lib/constants';
 import { drawWordSuggestions } from '../lib/wordSuggestions';
 import { RoomMenuButton } from './RoomMenuButton';
+import { SoundToggleButton } from './SoundToggleButton';
 import { TimeBar } from './TimeBar';
 
 interface SecretWordScreenProps {
@@ -17,6 +19,7 @@ interface SecretWordScreenProps {
   onTimeout?: () => void;
   onOpenRoomMenu?: () => void;
   isRoomMenuOpen?: boolean;
+  sound?: SoundControls;
 }
 
 const VALID_WORD_REGEX = /^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+(?:\s[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+)?$/;
@@ -40,6 +43,7 @@ export function SecretWordScreen({
   onTimeout,
   onOpenRoomMenu,
   isRoomMenuOpen = false,
+  sound,
 }: SecretWordScreenProps) {
   useScreenPaint('pink');
 
@@ -52,10 +56,24 @@ export function SecretWordScreen({
 
   const timedOutRef = useRef(false);
   const submittedRef = useRef(false);
+  const prevSecondsRef = useRef(initialSeconds);
+  const playSound = sound?.play;
   const inputRef = useRef<HTMLInputElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
   const confirmButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    const prev = prevSecondsRef.current;
+    prevSecondsRef.current = secondsLeft;
+    if (
+      secondsLeft < prev &&
+      secondsLeft >= 1 &&
+      secondsLeft <= COUNTDOWN_TICK_SECONDS
+    ) {
+      playSound?.('countdown_tick');
+    }
+  }, [secondsLeft, playSound]);
 
   useEffect(() => {
     if (secondsLeft <= 0) {
@@ -156,22 +174,24 @@ export function SecretWordScreen({
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-97.5 flex-col px-5 py-5">
       <header>
-        <div className="flex items-center justify-between gap-2">
-          <span className="min-w-0 truncate text-[14.5px] font-bold text-ink">
+        <div className="flex items-center justify-between gap-1.5">
+          <span className="min-w-0 truncate text-[13.5px] font-bold text-ink">
             {drawNumber !== undefined && drawNumber !== round
               ? `Ronda ${round} de ${totalRounds} · Dibujo ${drawNumber}/${totalRounds}`
               : `Ronda ${round} de ${totalRounds}`}
           </span>
 
-          <div className="flex shrink-0 items-center gap-2">
-            <div className="flex items-center gap-1.5 rounded-full bg-ink px-3 py-1.5 text-[13px] font-bold text-white">
-              <svg width="15" height="15" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+          <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex items-center gap-1 rounded-full bg-ink px-2.5 py-1.5 text-[12.5px] font-bold text-white">
+              <svg width="14" height="14" viewBox="0 0 18 18" fill="none" aria-hidden="true">
                 <circle cx="9" cy="10" r="6" stroke="white" strokeWidth="1.8" />
                 <path d="M9 7V10L11 11.2" stroke="white" strokeWidth="1.8" strokeLinecap="round" />
                 <path d="M7 2.2H11" stroke="white" strokeWidth="1.8" strokeLinecap="round" />
               </svg>
               <span>0:{String(secondsLeft).padStart(2, '0')} para elegir</span>
             </div>
+
+            <SoundToggleButton sound={sound} />
 
             {onOpenRoomMenu && (
               <RoomMenuButton onClick={onOpenRoomMenu} expanded={isRoomMenuOpen} />
