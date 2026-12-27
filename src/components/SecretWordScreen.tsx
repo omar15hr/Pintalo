@@ -1,8 +1,14 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useScreenPaint } from '../hooks/useScreenPaint';
 import type { SoundControls } from '../hooks/useSound';
-import { CHOOSE_WORD_SECONDS, COUNTDOWN_TICK_SECONDS } from '../lib/constants';
-import { drawWordSuggestions } from '../lib/wordSuggestions';
+import {
+  CHOOSE_WORD_SECONDS,
+  COUNTDOWN_TICK_SECONDS,
+  DEFAULT_WORD_CATEGORY,
+} from '../lib/constants';
+import { toWordKey } from '../lib/text';
+import { drawWordSuggestions, getWordCategoryLabel } from '../lib/wordSuggestions';
+import type { WordCategory } from '../types/room';
 import { RoomMenuButton } from './RoomMenuButton';
 import { SoundToggleButton } from './SoundToggleButton';
 import { TimeBar } from './TimeBar';
@@ -15,6 +21,8 @@ interface SecretWordScreenProps {
   initialSeconds?: number;
   totalChooseSeconds?: number;
   initialWord?: string;
+  wordCategory?: WordCategory;
+  usedWords?: readonly string[];
   onSubmitWord: (word: string) => void;
   onTimeout?: () => void;
   onOpenRoomMenu?: () => void;
@@ -39,6 +47,8 @@ export function SecretWordScreen({
   initialSeconds = CHOOSE_WORD_SECONDS,
   totalChooseSeconds = CHOOSE_WORD_SECONDS,
   initialWord = '',
+  wordCategory = DEFAULT_WORD_CATEGORY,
+  usedWords = [],
   onSubmitWord,
   onTimeout,
   onOpenRoomMenu,
@@ -48,7 +58,10 @@ export function SecretWordScreen({
   useScreenPaint('pink');
 
   const [word, setWord] = useState(initialWord);
-  const [suggestions] = useState(() => drawWordSuggestions());
+  const [pickedSuggestion, setPickedSuggestion] = useState<string | null>(null);
+  const [suggestions, setSuggestions] = useState<string[]>(() =>
+    drawWordSuggestions({ category: wordCategory, excludeWords: usedWords }),
+  );
   const [secondsLeft, setSecondsLeft] = useState(initialSeconds);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [pendingWord, setPendingWord] = useState<string | null>(null);
@@ -133,7 +146,14 @@ export function SecretWordScreen({
     };
   }, [pendingWord]);
 
+  const usedWordKeys = useMemo(
+    () => new Set(usedWords.map(toWordKey).filter((key) => key.length > 0)),
+    [usedWords],
+  );
+
   const normalized = normalizeSecretWord(word);
+  const normalizedKey = toWordKey(normalized);
+  const isAlreadyUsed = normalizedKey.length > 0 && usedWordKeys.has(normalizedKey);
   const letterCount = countLetters(normalized);
   const words = normalized ? normalized.split(' ') : [];
   const isValid =
@@ -141,16 +161,40 @@ export function SecretWordScreen({
     letterCount <= 20 &&
     words.length <= 2 &&
     VALID_WORD_REGEX.test(normalized);
+  const displayedError = isAlreadyUsed
+    ? 'Esa palabra ya se jugó en esta partida. Elige otra.'
+    : validationError;
+  const categoryLabel = getWordCategoryLabel(wordCategory);
+
+  const handleRefreshSuggestions = () => {
+    setSuggestions((prev) =>
+      drawWordSuggestions({
+        category: wordCategory,
+        excludeWords: usedWords,
+        avoidWords: prev,
+      }),
+    );
+  };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (pendingWord !== null || submittedRef.current) return;
+    if (isAlreadyUsed) return;
     if (!isValid) {
       setValidationError('Escribe de 3 a 20 letras (máximo dos palabras, sin números ni símbolos).');
       return;
     }
     setValidationError(null);
     inputRef.current?.blur();
+
+    if (pickedSuggestion !== null && normalized === normalizeSecretWord(pickedSuggestion)) {
+      if (timedOutRef.current && onTimeout) return;
+      submittedRef.current = true;
+      setIsConfirming(true);
+      onSubmitWord(normalized);
+      return;
+    }
+
     setPendingWord(normalized);
   };
 
@@ -280,19 +324,45 @@ export function SecretWordScreen({
           placeholder="Ej. Jirafa"
           onChange={(e) => {
             setWord(e.target.value);
+            if (pickedSuggestion !== null) setPickedSuggestion(null);
             if (validationError) setValidationError(null);
           }}
           className="h-13.5 w-full rounded-2xl border-2 border-ink bg-paper px-4 text-[17px] font-bold text-ink placeholder:font-normal placeholder:text-muted/85 focus:bg-paint-soft focus:outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-paint"
         />
 
-        {validationError && (
-          <p className="mt-2 text-[12.5px] font-semibold text-tomato">{validationError}</p>
+        {displayedError && (
+          <p className="mt-2 text-[12.5px] font-semibold text-tomato">{displayedError}</p>
         )}
 
         <div className="mt-4" role="group" aria-labelledby="word-suggestions-label">
-          <p id="word-suggestions-label" className="text-[13px] font-bold text-muted">
-            ¿Sin ideas? Elige una
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p id="word-suggestions-label" className="text-[13px] font-bold text-muted">
+              ¿Sin ideas? · {categoryLabel}
+            </p>
+            <button
+              type="button"
+              onClick={handleRefreshSuggestions}
+              aria-label="Cargar nuevas sugerencias"
+              className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border-2 border-ink bg-paper px-3 py-1 text-[13px] font-bold text-ink transition hover:bg-sun-soft active:translate-y-px"
+            >
+              <svg width="14" height="14" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                <path
+                  d="M14.7 9a5.7 5.7 0 1 1-1.45-3.8"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M13.8 2.7v2.9h-2.9"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <span>Otras</span>
+            </button>
+          </div>
           <div className="mt-2 flex flex-wrap gap-2">
             {suggestions.map((suggestion) => {
               const selected = suggestion === normalized;
@@ -303,6 +373,7 @@ export function SecretWordScreen({
                   aria-pressed={selected}
                   onClick={() => {
                     setWord(suggestion);
+                    setPickedSuggestion(suggestion);
                     setValidationError(null);
                   }}
                   className={`min-h-11 rounded-full border-2 border-ink px-3.5 text-[14px] font-bold text-ink transition active:translate-y-px ${
@@ -355,7 +426,7 @@ export function SecretWordScreen({
         <button
           type="submit"
           form="secret-word-form"
-          disabled={!isValid}
+          disabled={!isValid || isAlreadyUsed || isConfirming}
           className="btn-ink h-14 w-full rounded-2xl bg-sun px-4 font-display text-[18px] font-bold text-ink hover:bg-sun-hover"
         >
           Listo, ¡a dibujar!

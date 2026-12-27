@@ -24,6 +24,7 @@ export const TOTAL_ROUNDS_OPTIONS = [1, 2, 3] as const;
 /** Valor por defecto de veces que dibuja cada jugador al crear una sala. */
 export const DRAWS_PER_PLAYER = 3;
 export const DEFAULT_TOTAL_ROUNDS = DRAWS_PER_PLAYER;
+export const DEFAULT_WORD_CATEGORY = 'variado' as const;
 export const CHOOSE_WORD_SECONDS = 30;
 export const TURN_SUMMARY_SECONDS = 6;
 /** Pausa con el lienzo congelado tras un acierto o al acabarse el tiempo. */

@@ -3,6 +3,7 @@ import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import {
   DEFAULT_TOTAL_ROUNDS,
   DEFAULT_TURN_DURATION,
+  DEFAULT_WORD_CATEGORY,
   MAX_CREATE_RETRIES,
   MAX_PLAYERS,
   MIN_PLAYERS,
@@ -11,6 +12,7 @@ import {
   REJOIN_TIMEOUT_MS,
 } from '../lib/constants';
 import { isTotalRounds, normalizeTotalRounds, normalizeTurnOrder } from '../lib/rounds';
+import { isWordCategory, normalizeWordCategory } from '../lib/wordSuggestions';
 import { createId } from '../lib/id';
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode } from '../lib/roomCode';
 import {
@@ -32,6 +34,7 @@ import type {
   RoomStatus,
   TotalRounds,
   TurnDuration,
+  WordCategory,
 } from '../types/room';
 
 const BROADCAST_EVENT = 'room_event';
@@ -69,6 +72,7 @@ function extractPresenceEntries(channel: RealtimeChannel): PresencePayload[] {
               ? entry.turnDuration
               : undefined,
           totalRounds: isTotalRounds(entry.totalRounds) ? entry.totalRounds : undefined,
+          wordCategory: isWordCategory(entry.wordCategory) ? entry.wordCategory : undefined,
         });
       }
     }
@@ -93,6 +97,7 @@ function initialRoomState(playerId: string): RoomState {
     status: 'lobby',
     turnDuration: DEFAULT_TURN_DURATION,
     totalRounds: DEFAULT_TOTAL_ROUNDS,
+    wordCategory: DEFAULT_WORD_CATEGORY,
     players: [],
     currentPlayerId: playerId,
     hostId: null,
@@ -207,6 +212,7 @@ export interface UseRoomReturn extends RoomState {
   leaveRoom: () => Promise<void>;
   setTurnDuration: (duration: TurnDuration) => Promise<void>;
   setTotalRounds: (rounds: TotalRounds) => Promise<void>;
+  setWordCategory: (category: WordCategory) => Promise<void>;
   startGame: () => Promise<void>;
   returnToLobby: () => Promise<void>;
   sendGameEvent: (event: GameBroadcastEvent) => void;
@@ -292,13 +298,15 @@ export function useRoom(): UseRoomReturn {
       myPresence &&
       (myPresence.roomStatus !== statusRef.current ||
         myPresence.turnDuration !== current.turnDuration ||
-        myPresence.totalRounds !== current.totalRounds)
+        myPresence.totalRounds !== current.totalRounds ||
+        myPresence.wordCategory !== current.wordCategory)
     ) {
       const updated: PresencePayload = {
         ...myPresence,
         roomStatus: statusRef.current,
         turnDuration: current.turnDuration,
         totalRounds: current.totalRounds,
+        wordCategory: current.wordCategory,
       };
       myPresenceRef.current = updated;
       void channel.track(updated);
@@ -409,11 +417,15 @@ export function useRoom(): UseRoomReturn {
       pendingRejoinAcceptsRef.current.clear();
       setState((prev) => {
         const nextTotalRounds = normalizeTotalRounds(event.totalRounds ?? prev.totalRounds);
+        const nextWordCategory = isWordCategory(event.wordCategory)
+          ? event.wordCategory
+          : normalizeWordCategory(prev.wordCategory);
         return {
           ...prev,
           status: 'playing',
           turnDuration: event.turnDuration ?? prev.turnDuration,
           totalRounds: nextTotalRounds,
+          wordCategory: nextWordCategory,
           isRejoining: false,
           rejoinMode: 'rejoin',
           gameStartConfig: {
@@ -423,6 +435,7 @@ export function useRoom(): UseRoomReturn {
             ),
             totalRounds: nextTotalRounds,
             startedAt: event.startedAt,
+            wordCategory: nextWordCategory,
           },
         };
       });
@@ -451,6 +464,9 @@ export function useRoom(): UseRoomReturn {
         ...prev,
         turnDuration: event.turnDuration,
         totalRounds: isTotalRounds(event.totalRounds) ? event.totalRounds : prev.totalRounds,
+        wordCategory: isWordCategory(event.wordCategory)
+          ? event.wordCategory
+          : prev.wordCategory,
       }));
     }
   }, [handleRejoinRequest]);
@@ -533,6 +549,7 @@ export function useRoom(): UseRoomReturn {
             roomStatus: 'lobby',
             turnDuration: DEFAULT_TURN_DURATION,
             totalRounds: DEFAULT_TOTAL_ROUNDS,
+            wordCategory: DEFAULT_WORD_CATEGORY,
           };
 
           channelRef.current = channel;
@@ -554,6 +571,7 @@ export function useRoom(): UseRoomReturn {
             status: 'lobby',
             turnDuration: DEFAULT_TURN_DURATION,
             totalRounds: DEFAULT_TOTAL_ROUNDS,
+            wordCategory: DEFAULT_WORD_CATEGORY,
             players,
             currentPlayerId: playerIdRef.current,
             hostId: entries.length > 0 ? entries[0].id : presence.id,
@@ -692,18 +710,23 @@ export function useRoom(): UseRoomReturn {
             ? 'rejoin'
             : 'join';
 
+          const nextWordCategory = normalizeWordCategory(response.gameStartConfig.wordCategory);
           setState({
             code,
             status: 'playing',
             turnDuration: response.turnDuration,
             totalRounds: normalizeTotalRounds(response.gameStartConfig.totalRounds),
+            wordCategory: nextWordCategory,
             players,
             currentPlayerId: playerIdRef.current,
             hostId: players[0]?.id ?? null,
             isConnected: true,
             isJoining: false,
             error: null,
-            gameStartConfig: response.gameStartConfig,
+            gameStartConfig: {
+              ...response.gameStartConfig,
+              wordCategory: nextWordCategory,
+            },
             isRejoining: true,
             isAutoRejoining: false,
             rejoinMode,
@@ -743,6 +766,7 @@ export function useRoom(): UseRoomReturn {
           status: 'lobby',
           turnDuration: initialEntries[0]?.turnDuration ?? DEFAULT_TURN_DURATION,
           totalRounds: initialEntries[0]?.totalRounds ?? DEFAULT_TOTAL_ROUNDS,
+          wordCategory: initialEntries[0]?.wordCategory ?? DEFAULT_WORD_CATEGORY,
           players,
           currentPlayerId: playerIdRef.current,
           hostId: entries.length > 0 ? entries[0].id : initialEntries[0].id,
@@ -879,18 +903,23 @@ export function useRoom(): UseRoomReturn {
             { id: presence.id, nickname: presence.nickname, joinedAt: presence.joinedAt },
           ];
 
+      const nextWordCategory = normalizeWordCategory(response.gameStartConfig.wordCategory);
       setState({
         code: session.code,
         status: 'playing',
         turnDuration: response.turnDuration,
         totalRounds: normalizeTotalRounds(response.gameStartConfig.totalRounds),
+        wordCategory: nextWordCategory,
         players,
         currentPlayerId: playerIdRef.current,
         hostId: players[0]?.id ?? null,
         isConnected: true,
         isJoining: false,
         error: null,
-        gameStartConfig: response.gameStartConfig,
+        gameStartConfig: {
+          ...response.gameStartConfig,
+          wordCategory: nextWordCategory,
+        },
         isRejoining: true,
         isAutoRejoining: false,
         rejoinMode: 'rejoin',
@@ -921,7 +950,11 @@ export function useRoom(): UseRoomReturn {
   }, [cleanupChannel]);
 
   const updateLobbySettings = useCallback(
-    async (patch: { turnDuration?: TurnDuration; totalRounds?: TotalRounds }) => {
+    async (patch: {
+      turnDuration?: TurnDuration;
+      totalRounds?: TotalRounds;
+      wordCategory?: WordCategory;
+    }) => {
       const channel = channelRef.current;
       const myPresence = myPresenceRef.current;
       const current = stateRef.current;
@@ -937,22 +970,26 @@ export function useRoom(): UseRoomReturn {
 
       const nextTurnDuration = patch.turnDuration ?? current.turnDuration;
       const nextTotalRounds = patch.totalRounds ?? current.totalRounds;
+      const nextWordCategory = patch.wordCategory ?? current.wordCategory;
 
       const updatedPresence: PresencePayload = {
         ...myPresence,
         turnDuration: nextTurnDuration,
         totalRounds: nextTotalRounds,
+        wordCategory: nextWordCategory,
       };
       myPresenceRef.current = updatedPresence;
       stateRef.current = {
         ...current,
         turnDuration: nextTurnDuration,
         totalRounds: nextTotalRounds,
+        wordCategory: nextWordCategory,
       };
       setState((prev) => ({
         ...prev,
         turnDuration: nextTurnDuration,
         totalRounds: nextTotalRounds,
+        wordCategory: nextWordCategory,
       }));
 
       await channel.track(updatedPresence);
@@ -965,6 +1002,7 @@ export function useRoom(): UseRoomReturn {
         type: 'room:settings',
         turnDuration: stateRef.current.turnDuration,
         totalRounds: stateRef.current.totalRounds,
+        wordCategory: stateRef.current.wordCategory,
         updatedBy: playerIdRef.current,
       };
 
@@ -991,6 +1029,13 @@ export function useRoom(): UseRoomReturn {
     [updateLobbySettings],
   );
 
+  const setWordCategory = useCallback(
+    async (category: WordCategory) => {
+      await updateLobbySettings({ wordCategory: category });
+    },
+    [updateLobbySettings],
+  );
+
   const startGame = useCallback(async () => {
     const channel = channelRef.current;
     const myPresence = myPresenceRef.current;
@@ -1010,6 +1055,7 @@ export function useRoom(): UseRoomReturn {
       roomStatus: 'playing',
       turnDuration: current.turnDuration,
       totalRounds: current.totalRounds,
+      wordCategory: current.wordCategory,
     };
     myPresenceRef.current = updatedPresence;
     statusRef.current = 'playing';
@@ -1028,6 +1074,7 @@ export function useRoom(): UseRoomReturn {
       turnDuration: stateRef.current.turnDuration,
       turnOrder,
       totalRounds: stateRef.current.totalRounds,
+      wordCategory: stateRef.current.wordCategory,
     };
 
     await channel.send({
@@ -1051,6 +1098,7 @@ export function useRoom(): UseRoomReturn {
       roomStatus: 'lobby',
       turnDuration: current.turnDuration,
       totalRounds: current.totalRounds,
+      wordCategory: current.wordCategory,
     };
     myPresenceRef.current = updatedPresence;
     statusRef.current = 'lobby';
@@ -1188,6 +1236,7 @@ export function useRoom(): UseRoomReturn {
     leaveRoom,
     setTurnDuration,
     setTotalRounds,
+    setWordCategory,
     startGame,
     returnToLobby,
     sendGameEvent,

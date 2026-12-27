@@ -10,7 +10,8 @@ import {
   getAvatarColor,
 } from '../lib/constants';
 import { copyTextToClipboard, shareRoomLink } from '../lib/share';
-import type { Player, TotalRounds, TurnDuration } from '../types/room';
+import { WORD_CATEGORY_OPTIONS } from '../lib/wordSuggestions';
+import type { Player, TotalRounds, TurnDuration, WordCategory } from '../types/room';
 import { HowToPlaySheet } from './HowToPlaySheet';
 import { SoundToggleButton } from './SoundToggleButton';
 
@@ -23,8 +24,10 @@ interface LobbyScreenProps {
   canStartGame: boolean;
   turnDuration: TurnDuration;
   totalRounds: TotalRounds;
+  wordCategory: WordCategory;
   onChangeTurnDuration: (duration: TurnDuration) => Promise<void>;
   onChangeTotalRounds: (rounds: TotalRounds) => Promise<void>;
+  onChangeWordCategory: (category: WordCategory) => Promise<void>;
   onStartGame: () => Promise<void>;
   onLeaveRoom: () => Promise<void>;
   sound?: SoundControls;
@@ -39,8 +42,10 @@ export function LobbyScreen({
   canStartGame,
   turnDuration,
   totalRounds,
+  wordCategory,
   onChangeTurnDuration,
   onChangeTotalRounds,
+  onChangeWordCategory,
   onStartGame,
   onLeaveRoom,
   sound,
@@ -273,6 +278,29 @@ export function LobbyScreen({
                 } disabled:cursor-default`}
               >
                 {rounds === 1 ? '1 vez' : `${rounds} veces`}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="mt-4">
+        <p className="mb-2.5 text-[14px] font-bold text-ink">Temática de palabras</p>
+        <div className="grid grid-cols-2 gap-2.5">
+          {WORD_CATEGORY_OPTIONS.map((option) => {
+            const selected = wordCategory === option.id;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                disabled={!isHost}
+                aria-pressed={selected}
+                onClick={() => void onChangeWordCategory(option.id)}
+                className={`min-h-11.5 rounded-[14px] border-2 border-ink px-2.5 py-2 text-center text-[14px] leading-tight font-bold text-ink transition ${
+                  selected ? 'bg-sun' : 'bg-paper enabled:hover:bg-paint-soft'
+                } disabled:cursor-default`}
+              >
+                {option.label}
               </button>
             );
           })}

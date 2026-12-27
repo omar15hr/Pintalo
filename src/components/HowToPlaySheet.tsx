@@ -42,7 +42,7 @@ const SECTIONS: HelpSection[] = [
     paragraphs: [
       'Escribe tu nombre y pulsa "Crear sala nueva".',
       'Comparte el código de 4 letras o el enlace con tu grupo.',
-      'En el lobby eliges la duración del turno y cuántas veces dibuja cada jugador.',
+      'En el lobby eliges la duración del turno, cuántas veces dibuja cada jugador y la temática de palabras.',
       'Pulsa "Empezar partida" cuando haya al menos 3 jugadores.',
       'Si sales, otro jugador pasa a ser anfitrión.',
     ],
@@ -80,7 +80,7 @@ const SECTIONS: HelpSection[] = [
   {
     title: 'Cómo es un turno',
     paragraphs: [
-      'El dibujante escribe en secreto la palabra que va a dibujar y luego la dibuja.',
+      'El dibujante escribe en secreto la palabra que va a dibujar (o elige y renueva sugerencias de la temática) y luego la dibuja.',
       'Los demás escriben sus intentos. El primero que adivina cierra el turno.',
       'Con el paso del tiempo se revelan algunas letras como pista.',
       'Si nadie acierta, el turno termina al acabarse el tiempo.',

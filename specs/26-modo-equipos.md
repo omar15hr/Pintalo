@@ -1,6 +1,6 @@
 # SPEC 26 — Modo de juego por equipos
 
-> **Estado:** Borrador
+> **Estado:** Aprobado
 > **Depende de:** SPEC 01, SPEC 02, SPEC 03, SPEC 04, SPEC 05, SPEC 07, SPEC 08, SPEC 11, SPEC 14, SPEC 16, SPEC 17, SPEC 18, SPEC 20, SPEC 22
 > **Fecha:** 2026-12-26
 > **Objetivo:** Añadir un modo de juego por equipos en paralelo con selector habilitado solo con cantidad par de jugadores (mínimo 4), reparto aleatorio en dos equipos, turnos simultáneos con palabra automática, chat separado por equipo, borde del color del equipo en la pizarra y rotación de ambos dibujantes al terminar cada turno.

@@ -14,6 +14,14 @@ export function normalizeWord(str: string): string {
     .trim();
 }
 
+/**
+ * Clave canónica compacta: sin tildes, minúsculas, solo alfanuméricos y sin espacios
+ * ("Camión" == "camion", "Pez espada" == "pezespada").
+ */
+export function toWordKey(str: string): string {
+  return normalizeWord(str).replace(/\s+/g, '');
+}
+
 const LEADING_ARTICLES: ReadonlySet<string> = new Set([
   'el',
   'la',

@@ -1,6 +1,6 @@
 # SPEC 25 — Temáticas de palabras, renovación de sugerencias y palabras sin repetir
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01, SPEC 03, SPEC 05, SPEC 11, SPEC 14, SPEC 18
 > **Fecha:** 2026-12-26
 > **Objetivo:** Ampliar el diccionario en temáticas seleccionables por el anfitrión en el lobby, permitir renovar sugerencias y omitir la confirmación al elegir una del sistema en `SecretWordScreen`, y evitar palabras repetidas durante una misma partida.

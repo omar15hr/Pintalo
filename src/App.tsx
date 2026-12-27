@@ -17,10 +17,21 @@ import { useExitGuard, type ExitGuardStatus } from './hooks/useExitGuard';
 import { useRoom } from './hooks/useRoom';
 import { useSound, type SoundControls } from './hooks/useSound';
 import { useWakeLock } from './hooks/useWakeLock';
-import { CHOOSE_WORD_SECONDS, DEFAULT_TOTAL_ROUNDS } from './lib/constants';
+import {
+  CHOOSE_WORD_SECONDS,
+  DEFAULT_TOTAL_ROUNDS,
+  DEFAULT_WORD_CATEGORY,
+} from './lib/constants';
 import { normalizeRoomCode } from './lib/roomCode';
 import { loadSession } from './lib/session';
-import type { DrawStroke, Player, RoomErrorCode, TotalRounds, TurnDuration } from './types/room';
+import type {
+  DrawStroke,
+  Player,
+  RoomErrorCode,
+  TotalRounds,
+  TurnDuration,
+  WordCategory,
+} from './types/room';
 
 const ERROR_MESSAGES: Record<RoomErrorCode, string> = {
   ROOM_NOT_FOUND: 'Sala no encontrada. Verifica el código de 4 letras e inténtalo de nuevo.',
@@ -32,6 +43,8 @@ const ERROR_MESSAGES: Record<RoomErrorCode, string> = {
     'No se pudo conectar con Supabase Realtime. Revisa tu conexión y las credenciales en .env.local.',
   REJOIN_FAILED: 'No se pudo entrar a la partida. Puede que ya haya terminado.',
 };
+
+const PREVIEW_USED_WORDS = ['elefante', 'pizza'] as const;
 
 const PREVIEW_PLAYERS: Player[] = [
   { id: 'p-sofia', nickname: 'Sofía', joinedAt: 1 },
@@ -200,6 +213,7 @@ function PreviewRouter({ screen, sound }: { screen: string; sound: SoundControls
   const [step, setStep] = useState(screen);
   const [turnDuration, setTurnDuration] = useState<TurnDuration>(75);
   const [totalRounds, setTotalRounds] = useState<TotalRounds>(DEFAULT_TOTAL_ROUNDS);
+  const [wordCategory, setWordCategory] = useState<WordCategory>(DEFAULT_WORD_CATEGORY);
   const [previewStrokes, setPreviewStrokes] = useState<DrawStroke[] | undefined>(undefined);
   const [isGuest] = useState(() => getPreviewGuestFromUrl());
   const [announcement] = useState<Announcement | null>(() => getPreviewAnnouncementFromUrl());
@@ -272,8 +286,10 @@ function PreviewRouter({ screen, sound }: { screen: string; sound: SoundControls
         canStartGame={!isGuest}
         turnDuration={turnDuration}
         totalRounds={totalRounds}
+        wordCategory={wordCategory}
         onChangeTurnDuration={async (d) => setTurnDuration(d)}
         onChangeTotalRounds={async (r) => setTotalRounds(r)}
+        onChangeWordCategory={async (c) => setWordCategory(c)}
         onStartGame={async () => setStep('3')}
         onLeaveRoom={async () => setStep('1')}
         sound={sound}
@@ -287,6 +303,8 @@ function PreviewRouter({ screen, sound }: { screen: string; sound: SoundControls
         initialSeconds={CHOOSE_WORD_SECONDS}
         totalChooseSeconds={CHOOSE_WORD_SECONDS}
         initialWord="jirafa"
+        wordCategory={wordCategory}
+        usedWords={PREVIEW_USED_WORDS}
         onSubmitWord={() => setStep('4')}
         onOpenRoomMenu={handleOpenRoomMenu}
         isRoomMenuOpen={isRoomMenuOpen}
@@ -528,8 +546,10 @@ export default function App() {
         canStartGame={room.canStartGame}
         turnDuration={room.turnDuration}
         totalRounds={room.totalRounds}
+        wordCategory={room.wordCategory}
         onChangeTurnDuration={room.setTurnDuration}
         onChangeTotalRounds={room.setTotalRounds}
+        onChangeWordCategory={room.setWordCategory}
         onStartGame={room.startGame}
         onLeaveRoom={handleLeaveRoom}
         sound={sound}

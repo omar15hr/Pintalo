@@ -1,6 +1,13 @@
 export type RoomStatus = 'lobby' | 'playing';
 export type TurnDuration = 60 | 75 | 90;
 export type TotalRounds = 1 | 2 | 3;
+export type WordCategory =
+  | 'variado'
+  | 'divertidas'
+  | 'animales'
+  | 'comida'
+  | 'objetos'
+  | 'personajes';
 
 export interface Player {
   id: string;
@@ -15,6 +22,7 @@ export interface PresencePayload {
   roomStatus: RoomStatus;
   turnDuration?: TurnDuration;
   totalRounds?: TotalRounds;
+  wordCategory?: WordCategory;
 }
 
 export interface NormalizedPoint {
@@ -56,6 +64,7 @@ export interface GameStartConfig {
   turnOrder: string[];
   totalRounds: number;
   startedAt: number;
+  wordCategory?: WordCategory;
 }
 
 /** Origen de la sincronización al entrar a una partida en curso. */
@@ -69,12 +78,14 @@ export type RoomBroadcastEvent =
       turnDuration?: TurnDuration;
       turnOrder?: string[];
       totalRounds?: number;
+      wordCategory?: WordCategory;
     }
   | { type: 'game:return_to_lobby'; triggeredBy: string }
   | {
       type: 'room:settings';
       turnDuration: TurnDuration;
       totalRounds?: TotalRounds;
+      wordCategory?: WordCategory;
       updatedBy: string;
     }
   /** A player asks the host to enter a game in progress (rejoining or late join). */
@@ -166,6 +177,8 @@ export type GameBroadcastEvent =
       drawCounts: DrawCounts;
       fastestGuess: { playerName: string; seconds: number } | null;
       fastestDrawing: { drawerName: string; word: string; seconds: number } | null;
+      /** Claves normalizadas (`toWordKey`) de palabras ya jugadas en esta partida. */
+      usedWords?: string[];
     }
   | {
       type: 'draw:stroke_start';
@@ -200,6 +213,7 @@ export interface RoomState {
   status: RoomStatus;
   turnDuration: TurnDuration;
   totalRounds: TotalRounds;
+  wordCategory: WordCategory;
   players: Player[];
   currentPlayerId: string;
   hostId: string | null;

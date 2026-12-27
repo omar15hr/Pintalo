@@ -40,7 +40,8 @@ import {
   selectNextTurn,
 } from '../lib/rounds';
 import { computeTurnScores } from '../lib/scoring';
-import { isCloseGuess, isCorrectGuess } from '../lib/text';
+import { isCloseGuess, isCorrectGuess, toWordKey } from '../lib/text';
+import { normalizeWordCategory } from '../lib/wordSuggestions';
 import { DrawerCanvasScreen } from './DrawerCanvasScreen';
 import { GuesserScreen, type GuessItem } from './GuesserScreen';
 import { HowToPlaySheet } from './HowToPlaySheet';
@@ -131,6 +132,7 @@ export function GameFlow({
   sound,
 }: GameFlowProps) {
   const totalRounds = normalizeDrawsPerPlayer(gameStartConfig?.totalRounds);
+  const wordCategory = normalizeWordCategory(gameStartConfig?.wordCategory);
   const roundSeed = gameStartConfig?.startedAt ?? 1;
 
   const [initialOrder] = useState<string[]>(() =>
@@ -203,6 +205,29 @@ export function GameFlow({
   );
   const drawCountsRef = useRef<DrawCounts>(drawCounts);
   drawCountsRef.current = drawCounts;
+
+  // Normalized keys (`toWordKey`) of words already played during this match
+  const [usedWords, setUsedWords] = useState<string[]>([]);
+  const usedWordsRef = useRef<string[]>(usedWords);
+  usedWordsRef.current = usedWords;
+
+  const recordUsedWords = useCallback((words: readonly (string | null | undefined)[]) => {
+    const currentList = usedWordsRef.current;
+    let next: string[] | null = null;
+    for (const raw of words) {
+      if (!raw) continue;
+      const key = toWordKey(raw);
+      if (!key) continue;
+      const list = next ?? currentList;
+      if (list.includes(key)) continue;
+      if (!next) next = [...currentList];
+      next.push(key);
+    }
+    if (next) {
+      usedWordsRef.current = next;
+      setUsedWords(next);
+    }
+  }, []);
 
   const playersRef = useRef<Player[]>(players);
   playersRef.current = players;
@@ -392,6 +417,7 @@ export function GameFlow({
         nearMissIdsRef.current.clear();
         lastSubmittedGuessAtRef.current = 0;
         lastWrongGuessAtByPlayerRef.current.clear();
+        recordUsedWords([event.word]);
         setSecretWord(event.word);
         setLiveStrokes([]);
         setRestoredDrawerStrokes([]);
@@ -494,6 +520,7 @@ export function GameFlow({
 
         setTurnEndReason(event.reason);
         setRevealedWord(event.secretWord);
+        recordUsedWords([event.secretWord]);
         // The host's scoreboard and draw counts are authoritative: replace, never add
         scoresRef.current = event.scores;
         setScores(event.scores);
@@ -684,6 +711,7 @@ export function GameFlow({
           drawCounts: drawCountsRef.current,
           fastestGuess: fastestGuessRef.current,
           fastestDrawing: fastestDrawingRef.current,
+          usedWords: usedWordsRef.current,
         });
         return;
       }
@@ -693,6 +721,7 @@ export function GameFlow({
           // Other clients adopt late joiners introduced in `game:state` so UI counts,
           // next-drawer previews, and any future host takeover stay consistent.
           if (current.phase === 'rejoining' || event.turnIndex < current.turnIndex) return;
+          recordUsedWords([...(event.usedWords ?? []), event.secretWord]);
           const currentDrawCounts = drawCountsRef.current;
           let nextDrawCounts: DrawCounts | null = null;
           let nextScores: ScoreBoard | null = null;
@@ -723,6 +752,7 @@ export function GameFlow({
           // adopt scores, drawCounts and awards once without resetting the phase.
           if (gameStateReceivedRef.current || event.turnIndex < current.turnIndex) return;
           gameStateReceivedRef.current = true;
+          recordUsedWords([...(event.usedWords ?? []), event.secretWord]);
 
           if (turnEndAppliedRef.current < event.turnIndex && current.phase !== 'results') {
             scoresRef.current = event.scores;
@@ -746,6 +776,7 @@ export function GameFlow({
         // Older than what a `turn:sync` already gave us
         if (event.turnIndex < current.turnIndex) return;
         gameStateReceivedRef.current = true;
+        recordUsedWords([...(event.usedWords ?? []), event.secretWord]);
 
         scoresRef.current = event.scores;
         drawCountsRef.current = event.drawCounts;
@@ -867,6 +898,10 @@ export function GameFlow({
           return;
         }
 
+        if (event.word) {
+          recordUsedWords([event.word]);
+        }
+
         const needsAdopt = !sameTurn || current.phase !== 'drawing';
         const isForMe = !event.targetId || event.targetId === currentPlayerId;
 
@@ -983,6 +1018,7 @@ export function GameFlow({
     sendSync,
     emitTurnEnd,
     ensureLateJoinersInitialized,
+    recordUsedWords,
     sendGameEvent,
   ]);
 
@@ -1467,6 +1503,8 @@ export function GameFlow({
           drawNumber={currentDrawerDrawNumber}
           initialSeconds={CHOOSE_WORD_SECONDS}
           totalChooseSeconds={CHOOSE_WORD_SECONDS}
+          wordCategory={wordCategory}
+          usedWords={usedWords}
           onSubmitWord={handleSubmitWord}
           onTimeout={handleChooseWordTimeout}
           onOpenRoomMenu={handleOpenRoomMenu}
