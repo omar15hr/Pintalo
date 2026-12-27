@@ -1,6 +1,6 @@
 # SPEC 24 — Efectos de sonido sintetizados y botón de silencio
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 05, SPEC 08, SPEC 09, SPEC 12
 > **Fecha:** 2026-12-26
 > **Objetivo:** Añadir efectos de sonido sintetizados con Web Audio API en los momentos clave de la partida —destacando el aviso cuando te toca dibujar— y un control visible de silencio guardado en `localStorage`, sin modificar el protocolo Realtime.
