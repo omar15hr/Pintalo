@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useKeyboardOpen } from '../hooks/useKeyboardOpen';
 import { useScreenPaint } from '../hooks/useScreenPaint';
+import {
+  createCanvasLayerCache,
+  renderCanvasFrame,
+  type CanvasLayerCache,
+} from '../lib/canvas';
 import { CLOSE_HINT_MS, getAvatarColor } from '../lib/constants';
 import { createId } from '../lib/id';
 import { isCloseGuess, isCorrectGuess } from '../lib/text';
@@ -155,8 +160,53 @@ export function GuesserScreen({
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const baseCacheRef = useRef<CanvasLayerCache | null>(null);
+  const rafIdRef = useRef<number | null>(null);
   const liveStrokesRef = useRef<DrawStroke[]>(liveStrokes ?? []);
   liveStrokesRef.current = liveStrokes ?? [];
+  const hasLiveStrokes = liveStrokes !== undefined;
+
+  const getBaseCache = useCallback(() => {
+    if (!baseCacheRef.current) {
+      baseCacheRef.current = createCanvasLayerCache();
+    }
+    return baseCacheRef.current;
+  }, []);
+
+  const renderLiveFrame = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const strokes = liveStrokesRef.current;
+    const committedStrokes = strokes.length > 1 ? strokes.slice(0, -1) : [];
+    const overlayStroke = strokes.length > 0 ? strokes[strokes.length - 1] : null;
+    const dpr = window.devicePixelRatio || 1;
+    renderCanvasFrame(canvas, getBaseCache(), committedStrokes, overlayStroke, dpr);
+  }, [getBaseCache]);
+
+  const flushLiveRender = useCallback(() => {
+    if (rafIdRef.current !== null) {
+      window.cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
+    renderLiveFrame();
+  }, [renderLiveFrame]);
+
+  const scheduleLiveRender = useCallback(() => {
+    if (rafIdRef.current !== null) return;
+    rafIdRef.current = window.requestAnimationFrame(() => {
+      rafIdRef.current = null;
+      renderLiveFrame();
+    });
+  }, [renderLiveFrame]);
+
+  useEffect(() => {
+    return () => {
+      if (rafIdRef.current !== null) {
+        window.cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (controlledSecondsLeft !== undefined) return;
@@ -167,64 +217,21 @@ export function GuesserScreen({
     return () => window.clearInterval(timer);
   }, [controlledSecondsLeft, internalSecondsLeft]);
 
-  const redrawLiveCanvas = useCallback((strokes: DrawStroke[]) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const dpr = window.devicePixelRatio || 1;
-    const width = canvas.width / dpr;
-    const height = canvas.height / dpr;
-
-    ctx.save();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, width, height);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-
-    for (const stroke of strokes) {
-      if (stroke.points.length === 0) continue;
-      const lineWidth = Math.max(1.5, stroke.sizeRatio * width);
-      ctx.strokeStyle = stroke.color;
-      ctx.fillStyle = stroke.color;
-      ctx.lineWidth = lineWidth;
-
-      if (stroke.points.length === 1) {
-        ctx.beginPath();
-        ctx.arc(
-          stroke.points[0].x * width,
-          stroke.points[0].y * height,
-          lineWidth / 2,
-          0,
-          Math.PI * 2,
-        );
-        ctx.fill();
-        continue;
-      }
-
-      ctx.beginPath();
-      ctx.moveTo(stroke.points[0].x * width, stroke.points[0].y * height);
-      for (let i = 1; i < stroke.points.length; i++) {
-        ctx.lineTo(stroke.points[i].x * width, stroke.points[i].y * height);
-      }
-      ctx.stroke();
-    }
-    ctx.restore();
-  }, []);
-
   useEffect(() => {
-    if (liveStrokes === undefined) return;
+    if (!hasLiveStrokes) return;
     const resize = () => {
       const canvas = canvasRef.current;
       const container = containerRef.current;
       if (!canvas || !container) return;
       const rect = container.getBoundingClientRect();
       const dpr = window.devicePixelRatio || 1;
-      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
-      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
-      redrawLiveCanvas(liveStrokesRef.current);
+      const nextWidth = Math.max(1, Math.floor(rect.width * dpr));
+      const nextHeight = Math.max(1, Math.floor(rect.height * dpr));
+      if (canvas.width !== nextWidth || canvas.height !== nextHeight) {
+        canvas.width = nextWidth;
+        canvas.height = nextHeight;
+      }
+      flushLiveRender();
     };
 
     resize();
@@ -237,12 +244,12 @@ export function GuesserScreen({
     }
     window.addEventListener('resize', resize);
     return () => window.removeEventListener('resize', resize);
-  }, [liveStrokes !== undefined, redrawLiveCanvas]);
+  }, [hasLiveStrokes, flushLiveRender]);
 
   useEffect(() => {
-    if (liveStrokes === undefined) return;
-    redrawLiveCanvas(liveStrokes);
-  }, [liveStrokes, redrawLiveCanvas]);
+    if (!hasLiveStrokes) return;
+    scheduleLiveRender();
+  }, [hasLiveStrokes, liveStrokes, scheduleLiveRender]);
 
   const trimmedWord = secretWord.trim();
   const wordChars = trimmedWord.split('');

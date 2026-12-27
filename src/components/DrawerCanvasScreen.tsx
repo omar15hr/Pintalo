@@ -1,6 +1,19 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { useScreenPaint } from '../hooks/useScreenPaint';
-import { BRUSH_SIZES, DRAWING_COLORS } from '../lib/constants';
+import {
+  createCanvasLayerCache,
+  normalizePointerPoint,
+  renderCanvasFrame,
+  roundSizeRatio,
+  shouldAppendPoint,
+  type CanvasLayerCache,
+} from '../lib/canvas';
+import {
+  BRUSH_SIZES,
+  CLEAR_CONFIRM_TIMEOUT_MS,
+  DRAWING_COLORS,
+  STROKE_STREAM_FLUSH_MS,
+} from '../lib/constants';
 import { createId } from '../lib/id';
 import type { DrawStroke, NormalizedPoint } from '../types/room';
 import { ChatFeed } from './ChatFeed';
@@ -21,7 +34,7 @@ interface DrawerCanvasScreenProps {
   /** Live chat of guesses (when provided, replaces the "recent attempts" line). */
   chat?: GuessItem[];
   onCanvasSnapshot?: (dataUrl: string) => void;
-  onViewAsGuesser?: (dataUrl: string | null) => void;
+  onViewAsGuesser?: (dataUrl: string | null, strokes: DrawStroke[]) => void;
   onStrokeStart?: (
     strokeId: string,
     color: string,
@@ -42,8 +55,6 @@ interface DrawerCanvasScreenProps {
   onOpenRoomMenu?: () => void;
   isRoomMenuOpen?: boolean;
 }
-
-const STREAM_FLUSH_MS = 40;
 
 export function DrawerCanvasScreen({
   secretWord,
@@ -76,15 +87,51 @@ export function DrawerCanvasScreen({
   const [brushIndex, setBrushIndex] = useState<number>(1);
   const [isEraser, setIsEraser] = useState(false);
   const [strokes, setStrokes] = useState<DrawStroke[]>(() => initialStrokes ?? []);
+  const [hasActiveStroke, setHasActiveStroke] = useState(false);
+  const [clearArmed, setClearArmed] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const baseCacheRef = useRef<CanvasLayerCache | null>(null);
+  const rafIdRef = useRef<number | null>(null);
   const activeStrokeRef = useRef<DrawStroke | null>(null);
+  const frozenStrokeRef = useRef<DrawStroke | null>(null);
+  const activePointerIdRef = useRef<number | null>(null);
+  const lockedRef = useRef(locked);
+  lockedRef.current = locked;
   const strokesRef = useRef<DrawStroke[]>([]);
   strokesRef.current = strokes;
 
   const pendingPointsRef = useRef<NormalizedPoint[]>([]);
   const flushTimerRef = useRef<number | null>(null);
+  const clearArmTimerRef = useRef<number | null>(null);
+
+  const disarmClear = useCallback(() => {
+    if (clearArmTimerRef.current !== null) {
+      window.clearTimeout(clearArmTimerRef.current);
+      clearArmTimerRef.current = null;
+    }
+    setClearArmed(false);
+  }, []);
+
+  const getBaseCache = useCallback(() => {
+    if (!baseCacheRef.current) {
+      baseCacheRef.current = createCanvasLayerCache();
+    }
+    return baseCacheRef.current;
+  }, []);
+
+  const releasePointer = useCallback((pointerId: number | null) => {
+    const canvas = canvasRef.current;
+    if (!canvas || pointerId === null) return;
+    try {
+      if (canvas.hasPointerCapture(pointerId)) {
+        canvas.releasePointerCapture(pointerId);
+      }
+    } catch {
+      // iOS/Safari puede lanzar si el navegador ya liberó la captura.
+    }
+  }, []);
 
   useEffect(() => {
     if (controlledSecondsLeft !== undefined) return;
@@ -99,14 +146,44 @@ export function DrawerCanvasScreen({
     return () => {
       if (flushTimerRef.current !== null) {
         window.clearTimeout(flushTimerRef.current);
+        flushTimerRef.current = null;
+      }
+      if (rafIdRef.current !== null) {
+        window.cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
+      if (clearArmTimerRef.current !== null) {
+        window.clearTimeout(clearArmTimerRef.current);
+        clearArmTimerRef.current = null;
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!clearArmed) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        disarmClear();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [clearArmed, disarmClear]);
+
+  useEffect(() => {
+    if (locked || strokes.length === 0) {
+      disarmClear();
+    }
+  }, [locked, strokes.length, disarmClear]);
 
   const flushPendingPoints = useCallback(() => {
     if (flushTimerRef.current !== null) {
       window.clearTimeout(flushTimerRef.current);
       flushTimerRef.current = null;
+    }
+    if (lockedRef.current) {
+      pendingPointsRef.current = [];
+      return;
     }
     const active = activeStrokeRef.current;
     if (!active || pendingPointsRef.current.length === 0) return;
@@ -115,56 +192,62 @@ export function DrawerCanvasScreen({
     onStrokePoints?.(active.id, batch);
   }, [onStrokePoints]);
 
-  const redrawCanvas = useCallback(
-    (allStrokes: DrawStroke[], currentStroke: DrawStroke | null) => {
+  const flushRender = useCallback(() => {
+    if (rafIdRef.current !== null) {
+      window.cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const dpr = window.devicePixelRatio || 1;
+    renderCanvasFrame(
+      canvas,
+      getBaseCache(),
+      strokesRef.current,
+      activeStrokeRef.current ?? frozenStrokeRef.current,
+      dpr,
+    );
+  }, [getBaseCache]);
+
+  const scheduleRender = useCallback(() => {
+    if (rafIdRef.current !== null) return;
+    rafIdRef.current = window.requestAnimationFrame(() => {
+      rafIdRef.current = null;
       const canvas = canvasRef.current;
       if (!canvas) return;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-
       const dpr = window.devicePixelRatio || 1;
-      const width = canvas.width / dpr;
-      const height = canvas.height / dpr;
+      renderCanvasFrame(
+        canvas,
+        getBaseCache(),
+        strokesRef.current,
+        activeStrokeRef.current ?? frozenStrokeRef.current,
+        dpr,
+      );
+    });
+  }, [getBaseCache]);
 
-      ctx.save();
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, width, height);
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-
-      const list = currentStroke ? [...allStrokes, currentStroke] : allStrokes;
-      for (const stroke of list) {
-        if (stroke.points.length === 0) continue;
-        const lineWidth = Math.max(1.5, stroke.sizeRatio * width);
-        ctx.strokeStyle = stroke.color;
-        ctx.fillStyle = stroke.color;
-        ctx.lineWidth = lineWidth;
-
-        if (stroke.points.length === 1) {
-          ctx.beginPath();
-          ctx.arc(
-            stroke.points[0].x * width,
-            stroke.points[0].y * height,
-            lineWidth / 2,
-            0,
-            Math.PI * 2,
-          );
-          ctx.fill();
-          continue;
-        }
-
-        ctx.beginPath();
-        ctx.moveTo(stroke.points[0].x * width, stroke.points[0].y * height);
-        for (let i = 1; i < stroke.points.length; i++) {
-          ctx.lineTo(stroke.points[i].x * width, stroke.points[i].y * height);
-        }
-        ctx.stroke();
+  useEffect(() => {
+    if (locked) {
+      if (flushTimerRef.current !== null) {
+        window.clearTimeout(flushTimerRef.current);
+        flushTimerRef.current = null;
       }
-      ctx.restore();
-    },
-    [],
-  );
+      pendingPointsRef.current = [];
+      if (activeStrokeRef.current) {
+        frozenStrokeRef.current = activeStrokeRef.current;
+        activeStrokeRef.current = null;
+        scheduleRender();
+      }
+      if (activePointerIdRef.current !== null) {
+        releasePointer(activePointerIdRef.current);
+        activePointerIdRef.current = null;
+      }
+      setHasActiveStroke(false);
+    } else if (frozenStrokeRef.current !== null) {
+      frozenStrokeRef.current = null;
+      scheduleRender();
+    }
+  }, [locked, releasePointer, scheduleRender]);
 
   useEffect(() => {
     const resize = () => {
@@ -175,38 +258,39 @@ export function DrawerCanvasScreen({
       const dpr = window.devicePixelRatio || 1;
       canvas.width = Math.max(1, Math.floor(rect.width * dpr));
       canvas.height = Math.max(1, Math.floor(rect.height * dpr));
-      redrawCanvas(strokesRef.current, activeStrokeRef.current);
+      flushRender();
     };
 
     resize();
     window.addEventListener('resize', resize);
     return () => window.removeEventListener('resize', resize);
-  }, [redrawCanvas]);
+  }, [flushRender]);
 
   useEffect(() => {
-    redrawCanvas(strokes, null);
-  }, [strokes, redrawCanvas]);
-
-  const getNormalizedPoint = (event: PointerEvent<HTMLCanvasElement>): NormalizedPoint => {
-    const canvas = canvasRef.current!;
-    const rect = canvas.getBoundingClientRect();
-    const width = Math.max(1, rect.width);
-    const height = Math.max(1, rect.height);
-    return {
-      x: Math.max(0, Math.min(1, (event.clientX - rect.left) / width)),
-      y: Math.max(0, Math.min(1, (event.clientY - rect.top) / height)),
-    };
-  };
+    scheduleRender();
+  }, [strokes, scheduleRender]);
 
   const handlePointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
-    if (locked) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    const canvas = canvasRef.current!;
+    if (lockedRef.current) return;
+    if (activePointerIdRef.current !== null) return;
+    if (event.pointerType !== 'touch' && event.button !== 0) return;
+
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    disarmClear();
+    activePointerIdRef.current = event.pointerId;
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Algunos navegadores rechazan la captura si el puntero ya no está activo.
+    }
+
     const rect = canvas.getBoundingClientRect();
     const width = Math.max(1, rect.width);
-    const pt = getNormalizedPoint(event);
+    const pt = normalizePointerPoint(event.clientX, event.clientY, rect);
     const brushPx = isEraser ? BRUSH_SIZES[brushIndex].size * 2.2 : BRUSH_SIZES[brushIndex].size;
-    const sizeRatio = brushPx / width;
+    const sizeRatio = roundSizeRatio(brushPx / width);
     const stroke: DrawStroke = {
       id: createId(),
       color: isEraser ? '#FFFFFF' : selectedColor,
@@ -215,40 +299,92 @@ export function DrawerCanvasScreen({
     };
     activeStrokeRef.current = stroke;
     pendingPointsRef.current = [];
-    redrawCanvas(strokesRef.current, stroke);
+    setHasActiveStroke(true);
+    scheduleRender();
     onStrokeStart?.(stroke.id, stroke.color, stroke.sizeRatio, pt);
   };
 
   const handlePointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
+    if (lockedRef.current) return;
+    if (activePointerIdRef.current !== event.pointerId) return;
     const current = activeStrokeRef.current;
-    if (!current || locked) return;
-    const pt = getNormalizedPoint(event);
+    const canvas = canvasRef.current;
+    if (!current || !canvas) return;
+
+    const pt = normalizePointerPoint(event.clientX, event.clientY, canvas.getBoundingClientRect());
+    const lastPoint = current.points[current.points.length - 1];
+    if (lastPoint && !shouldAppendPoint(lastPoint, pt)) return;
+
     current.points.push(pt);
-    redrawCanvas(strokesRef.current, current);
+    scheduleRender();
 
     if (onStrokePoints) {
       pendingPointsRef.current.push(pt);
       if (flushTimerRef.current === null) {
-        flushTimerRef.current = window.setTimeout(flushPendingPoints, STREAM_FLUSH_MS);
+        flushTimerRef.current = window.setTimeout(flushPendingPoints, STROKE_STREAM_FLUSH_MS);
       }
     }
   };
 
-  const finishStroke = () => {
+  const finishStroke = (event: PointerEvent<HTMLCanvasElement>, includeFinalPoint: boolean) => {
+    if (activePointerIdRef.current !== event.pointerId) return;
+    releasePointer(event.pointerId);
+    activePointerIdRef.current = null;
+
+    if (lockedRef.current) {
+      if (flushTimerRef.current !== null) {
+        window.clearTimeout(flushTimerRef.current);
+        flushTimerRef.current = null;
+      }
+      pendingPointsRef.current = [];
+      if (activeStrokeRef.current) {
+        frozenStrokeRef.current = activeStrokeRef.current;
+        activeStrokeRef.current = null;
+        scheduleRender();
+      }
+      setHasActiveStroke(false);
+      return;
+    }
+
     const current = activeStrokeRef.current;
-    if (!current) return;
+    if (!current) {
+      setHasActiveStroke(false);
+      return;
+    }
+
+    if (includeFinalPoint && canvasRef.current) {
+      const finalPt = normalizePointerPoint(
+        event.clientX,
+        event.clientY,
+        canvasRef.current.getBoundingClientRect(),
+      );
+      const lastPoint = current.points[current.points.length - 1];
+      if (!lastPoint || finalPt.x !== lastPoint.x || finalPt.y !== lastPoint.y) {
+        current.points.push(finalPt);
+        if (onStrokePoints) {
+          pendingPointsRef.current.push(finalPt);
+        }
+      }
+    }
+
     flushPendingPoints();
     activeStrokeRef.current = null;
+    setHasActiveStroke(false);
     const next = [...strokesRef.current, current];
+    strokesRef.current = next;
     setStrokes(next);
     onStrokeEnd?.(current.id);
     if (canvasRef.current && onCanvasSnapshot) {
+      flushRender();
       onCanvasSnapshot(canvasRef.current.toDataURL('image/png'));
+    } else {
+      scheduleRender();
     }
   };
 
   const handleUndo = () => {
     if (locked) return;
+    disarmClear();
     setStrokes((prev) => {
       if (prev.length === 0) return prev;
       return prev.slice(0, -1);
@@ -257,15 +393,34 @@ export function DrawerCanvasScreen({
   };
 
   const handleClear = () => {
-    if (locked) return;
+    if (locked || strokesRef.current.length === 0) return;
+    if (!clearArmed) {
+      if (clearArmTimerRef.current !== null) {
+        window.clearTimeout(clearArmTimerRef.current);
+      }
+      setClearArmed(true);
+      clearArmTimerRef.current = window.setTimeout(() => {
+        clearArmTimerRef.current = null;
+        setClearArmed(false);
+      }, CLEAR_CONFIRM_TIMEOUT_MS);
+      return;
+    }
+    disarmClear();
+    strokesRef.current = [];
     setStrokes([]);
     onClear?.();
   };
 
   const handleGoToGuesser = () => {
-    const snapshot = strokes.length > 0 && canvasRef.current ? canvasRef.current.toDataURL('image/png') : null;
-    onViewAsGuesser?.(snapshot);
+    let snapshot: string | null = null;
+    if (strokesRef.current.length > 0 && canvasRef.current) {
+      flushRender();
+      snapshot = canvasRef.current.toDataURL('image/png');
+    }
+    onViewAsGuesser?.(snapshot, strokesRef.current);
   };
+
+  const showPreviewIllustration = previewIllustration && strokes.length === 0 && !hasActiveStroke;
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-97.5 flex-col px-5 py-4">
@@ -302,7 +457,7 @@ export function DrawerCanvasScreen({
         ref={containerRef}
         className="relative mt-3 aspect-[1.06/1] w-full shrink-0 overflow-hidden rounded-[22px] border-2 border-ink bg-paper shadow-[4px_5px_0_var(--color-ink)]"
       >
-        {previewIllustration && strokes.length === 0 && (
+        {showPreviewIllustration && (
           <svg
             viewBox="0 0 340 340"
             className="pointer-events-none absolute inset-0 h-full w-full"
@@ -338,10 +493,10 @@ export function DrawerCanvasScreen({
           ref={canvasRef}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
-          onPointerUp={finishStroke}
-          onPointerCancel={finishStroke}
+          onPointerUp={(e) => finishStroke(e, true)}
+          onPointerCancel={(e) => finishStroke(e, false)}
           aria-disabled={locked}
-          className={`h-full w-full touch-none ${locked ? 'cursor-not-allowed' : ''} ${previewIllustration && strokes.length === 0 ? 'opacity-0' : 'opacity-100'}`}
+          className={`h-full w-full touch-none ${locked ? 'cursor-not-allowed' : ''} ${showPreviewIllustration ? 'opacity-0' : 'opacity-100'}`}
         />
 
         {announcement && <TurnAnnouncement announcement={announcement} />}
@@ -362,6 +517,7 @@ export function DrawerCanvasScreen({
                 aria-pressed={active}
                 disabled={locked}
                 onClick={() => {
+                  disarmClear();
                   setSelectedColor(swatch.hex);
                   setIsEraser(false);
                 }}
@@ -388,7 +544,10 @@ export function DrawerCanvasScreen({
                 aria-label={`Grosor ${brush.label}`}
                 aria-pressed={active}
                 disabled={locked}
-                onClick={() => setBrushIndex(index)}
+                onClick={() => {
+                  disarmClear();
+                  setBrushIndex(index);
+                }}
                 className={`flex h-9.5 w-11 items-center justify-center rounded-[10px] transition disabled:opacity-40 ${
                   active ? 'bg-sun' : 'hover:bg-paint-soft'
                 }`}
@@ -429,7 +588,10 @@ export function DrawerCanvasScreen({
 
           <button
             type="button"
-            onClick={() => setIsEraser((prev) => !prev)}
+            onClick={() => {
+              disarmClear();
+              setIsEraser((prev) => !prev);
+            }}
             disabled={locked}
             aria-label="Borrador"
             aria-pressed={isEraser}
@@ -448,23 +610,36 @@ export function DrawerCanvasScreen({
             </svg>
           </button>
 
-          <button
-            type="button"
-            onClick={handleClear}
-            disabled={locked || strokes.length === 0}
-            aria-label="Limpiar lienzo"
-            className="flex h-11.5 w-11.5 items-center justify-center rounded-[14px] border-2 border-ink bg-paper text-ink transition enabled:hover:bg-sun-soft active:translate-y-px disabled:border-disabled-ink disabled:bg-disabled disabled:text-disabled-ink"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path
-                d="M4 7H20M9 7V4.5H15V7M6.5 7L7.5 19.5H16.5L17.5 7M10.5 11V16M13.5 11V16"
-                stroke="currentColor"
-                strokeWidth="2.1"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
+          <div className="relative">
+            {clearArmed && (
+              <span
+                role="status"
+                aria-live="polite"
+                className="pointer-events-none absolute -top-8 right-0 z-10 whitespace-nowrap rounded-full border-2 border-ink bg-sun px-2.5 py-0.5 text-[11px] leading-tight font-bold text-ink shadow-[2px_2px_0_var(--color-ink)]"
+              >
+                ¿Borrar?
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={handleClear}
+              disabled={locked || strokes.length === 0}
+              aria-label={clearArmed ? 'Confirmar: limpiar todo el lienzo' : 'Limpiar lienzo'}
+              className={`flex h-11.5 w-11.5 items-center justify-center rounded-[14px] border-2 border-ink text-ink transition active:translate-y-px disabled:border-disabled-ink disabled:bg-disabled disabled:text-disabled-ink ${
+                clearArmed ? 'bg-sun enabled:hover:bg-sun-hover' : 'bg-paper enabled:hover:bg-sun-soft'
+              }`}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M4 7H20M9 7V4.5H15V7M6.5 7L7.5 19.5H16.5L17.5 7M10.5 11V16M13.5 11V16"
+                  stroke="currentColor"
+                  strokeWidth="2.1"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+          </div>
         </div>
       </section>
 

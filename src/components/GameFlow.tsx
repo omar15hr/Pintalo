@@ -22,6 +22,7 @@ import type {
   TurnEndReason,
   TurnWinner,
 } from '../types/room';
+import { roundCoord, roundSizeRatio } from '../lib/canvas';
 import { getHintCount, getHintPositions, getVisibleHintCount } from '../lib/hints';
 import { createId } from '../lib/id';
 import {
@@ -97,15 +98,11 @@ function applyTurnPoints(
   return next;
 }
 
-function roundCoord(n: number): number {
-  return Math.round(n * 1000) / 1000;
-}
-
 function snapshotStrokes(strokes: DrawStroke[]): DrawStroke[] {
   return strokes.map((s) => ({
     id: s.id,
     color: s.color,
-    sizeRatio: s.sizeRatio,
+    sizeRatio: roundSizeRatio(s.sizeRatio),
     points: s.points.map((p) => ({ x: roundCoord(p.x), y: roundCoord(p.y) })),
   }));
 }
@@ -1170,6 +1167,7 @@ export function GameFlow({
 
   const handleStrokeStart = useCallback(
     (strokeId: string, color: string, sizeRatio: number, point: NormalizedPoint) => {
+      if (stateRef.current.phase !== 'drawing') return;
       drawerStrokesRef.current = [
         ...drawerStrokesRef.current,
         { id: strokeId, color, sizeRatio, points: [point] },
@@ -1189,6 +1187,7 @@ export function GameFlow({
 
   const handleStrokePoints = useCallback(
     (strokeId: string, points: NormalizedPoint[]) => {
+      if (stateRef.current.phase !== 'drawing') return;
       const stroke = drawerStrokesRef.current.find((s) => s.id === strokeId);
       if (stroke) stroke.points = [...stroke.points, ...points];
       sendGameEvent({
@@ -1204,6 +1203,7 @@ export function GameFlow({
 
   const handleStrokeEnd = useCallback(
     (strokeId: string) => {
+      if (stateRef.current.phase !== 'drawing') return;
       sendGameEvent({
         type: 'draw:stroke_end',
         turnIndex,
@@ -1215,6 +1215,7 @@ export function GameFlow({
   );
 
   const handleUndo = useCallback(() => {
+    if (stateRef.current.phase !== 'drawing') return;
     drawerStrokesRef.current = drawerStrokesRef.current.slice(0, -1);
     sendGameEvent({
       type: 'draw:undo',
@@ -1224,6 +1225,7 @@ export function GameFlow({
   }, [sendGameEvent, turnIndex, currentPlayerId]);
 
   const handleClear = useCallback(() => {
+    if (stateRef.current.phase !== 'drawing') return;
     drawerStrokesRef.current = [];
     sendGameEvent({
       type: 'draw:clear',

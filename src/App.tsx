@@ -18,7 +18,7 @@ import { useWakeLock } from './hooks/useWakeLock';
 import { CHOOSE_WORD_SECONDS, DEFAULT_TOTAL_ROUNDS } from './lib/constants';
 import { normalizeRoomCode } from './lib/roomCode';
 import { loadSession } from './lib/session';
-import type { Player, RoomErrorCode, TotalRounds, TurnDuration } from './types/room';
+import type { DrawStroke, Player, RoomErrorCode, TotalRounds, TurnDuration } from './types/room';
 
 const ERROR_MESSAGES: Record<RoomErrorCode, string> = {
   ROOM_NOT_FOUND: 'Sala no encontrada. Verifica el código de 4 letras e inténtalo de nuevo.',
@@ -121,6 +121,7 @@ function PreviewRouter({ screen }: { screen: string }) {
   const [step, setStep] = useState(screen);
   const [turnDuration, setTurnDuration] = useState<TurnDuration>(75);
   const [totalRounds, setTotalRounds] = useState<TotalRounds>(DEFAULT_TOTAL_ROUNDS);
+  const [previewStrokes, setPreviewStrokes] = useState<DrawStroke[] | undefined>(undefined);
   const [isGuest] = useState(() => getPreviewGuestFromUrl());
   const [announcement] = useState<Announcement | null>(() => getPreviewAnnouncementFromUrl());
   const [keyboardOpen] = useState(() => getPreviewKeyboardOpenFromUrl());
@@ -218,7 +219,10 @@ function PreviewRouter({ screen }: { screen: string }) {
         previewIllustration={true}
         locked={announcement !== null}
         announcement={announcement}
-        onViewAsGuesser={() => setStep('5')}
+        onViewAsGuesser={(_dataUrl, drawnStrokes) => {
+          setPreviewStrokes(drawnStrokes.length > 0 ? drawnStrokes : undefined);
+          setStep('5');
+        }}
         onOpenRoomMenu={handleOpenRoomMenu}
         isRoomMenuOpen={isRoomMenuOpen}
       />
@@ -233,6 +237,7 @@ function PreviewRouter({ screen }: { screen: string }) {
         secretWord="jirafa"
         totalSeconds={75}
         initialSeconds={32}
+        liveStrokes={previewStrokes}
         initialGuesses={PREVIEW_GUESSES}
         previewIllustration={true}
         revealedPositions={[2]}

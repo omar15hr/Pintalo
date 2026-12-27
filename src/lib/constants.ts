@@ -51,6 +51,13 @@ export const EXIT_FALLBACK_DELAY_MS = 300;
 export const TIME_WARNING_RATIO = 0.5;
 export const TIME_URGENT_RATIO = 0.25;
 
+/** Cadencia de envío por lotes de puntos en vivo durante un trazo. */
+export const STROKE_STREAM_FLUSH_MS = 40;
+/** Distancia euclidiana mínima normalizada (0..1) para conservar un punto consecutivo. */
+export const STROKE_MIN_POINT_DISTANCE = 0.004;
+/** Ventana de confirmación en dos toques del botón «Limpiar lienzo». */
+export const CLEAR_CONFIRM_TIMEOUT_MS = 3000;
+
 /**
  * Un color por jugador, sin repetir hasta los 12. Los primeros (las partidas más
  * comunes) son los que mejor se distinguen entre sí, también con daltonismo.
