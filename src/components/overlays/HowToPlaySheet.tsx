@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { MIN_PLAYERS } from '../../lib/constants';
 import { trapTabKey } from '../../lib/focusTrap';
 import { lockBodyScroll } from '../../lib/scrollLock';
 import adivinarImg from '../../assets/help/adivinar.webp';
@@ -45,7 +46,7 @@ const SECTIONS: HelpSection[] = [
       'Escribe tu nombre y pulsa "Crear sala nueva".',
       'Comparte el código de 4 letras o el enlace con tu grupo.',
       'En el lobby eliges cuántas veces dibuja cada jugador y el modo de juego.',
-      'Pulsa "Empezar partida" cuando haya al menos 3 jugadores.',
+      `Pulsa "Empezar partida" cuando haya al menos ${MIN_PLAYERS} jugadores.`,
       'Si sales, otro jugador pasa a ser anfitrión.',
     ],
     shots: [

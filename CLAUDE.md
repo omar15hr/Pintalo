@@ -4,7 +4,7 @@ Guidance for AI coding agents working in this repository. Keep this file focused
 
 ## Project
 
-**Pintalo** is a mobile-first, real-time multiplayer drawing-and-guessing party game (3–12 players) built with React 19, TypeScript, Vite 6, Tailwind CSS v4 (`@tailwindcss/vite`), Vitest, and Supabase Realtime. All UI copy is in Spanish. Deployed on Vercel as a static SPA (`vercel.json` rewrites all routes to `index.html`).
+**Pintalo** is a mobile-first, real-time multiplayer drawing-and-guessing party game (2–12 players) built with React 19, TypeScript, Vite 6, Tailwind CSS v4 (`@tailwindcss/vite`), Vitest, and Supabase Realtime. All UI copy is in Spanish. Deployed on Vercel as a static SPA (`vercel.json` rewrites all routes to `index.html`).
 
 **No database or auth.** Rooms are ephemeral Supabase Realtime channels (`room:${CODE}`, 4 uppercase letters excluding `I`/`O`) using only Presence + Broadcast.
 

@@ -67,6 +67,7 @@ export function LobbyScreen({
   };
 
   const missingPlayers = Math.max(0, MIN_PLAYERS - players.length);
+  const missingPlayersLabel = missingPlayers === 1 ? 'falta 1' : `faltan ${missingPlayers}`;
   const teamModeAllowed = canUseTeamMode(players.length);
   const drawsLabel = totalRounds === 1 ? '1 vez' : `${totalRounds} veces`;
   const roundsLabel = totalRounds === 1 ? '1 ronda' : `${totalRounds} rondas`;
@@ -298,7 +299,7 @@ export function LobbyScreen({
       <footer className="mt-auto pt-6">
         <p className="mb-3 text-center text-[13px] font-medium text-ink">
           {missingPlayers > 0
-            ? `Se necesitan al menos ${MIN_PLAYERS} jugadores (faltan ${missingPlayers}) · cada jugador dibuja ${drawsLabel}`
+            ? `Se necesitan al menos ${MIN_PLAYERS} jugadores (${missingPlayersLabel}) · cada jugador dibuja ${drawsLabel}`
             : gameMode === 'teams'
               ? `2 equipos aleatorios · cada jugador dibuja ${drawsLabel} · ${roundsLabel}`
               : `Cada jugador dibuja ${drawsLabel} · ${roundsLabel}`}
@@ -316,7 +317,7 @@ export function LobbyScreen({
         ) : (
           <div className="rounded-2xl border-2 border-ink bg-paper px-4 py-3.5 text-center text-[14px] font-semibold text-ink">
             {missingPlayers > 0
-              ? `Esperando jugadores (faltan ${missingPlayers})...`
+              ? `Esperando jugadores (${missingPlayersLabel})...`
               : 'Esperando a que el anfitrión empiece la partida...'}
           </div>
         )}

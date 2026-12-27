@@ -376,81 +376,84 @@ export function ResultsScreen({
         </section>
       ) : podium ? (
         <section className="mt-5" aria-label="Podio de ganadores">
-          {podium.podiumGroups.length > 0 && (
-            <>
-              <div className="grid grid-cols-3 items-end gap-1.5">
-                {/* 2nd place */}
-                <div className="flex flex-col items-center">
-                  {second && (
-                    <>
-                      <span
-                        className="flex h-13 w-13 items-center justify-center rounded-full border-2 border-ink font-display text-[20px] font-bold text-ink uppercase"
-                        style={{ backgroundColor: getAvatarColor(second.colorIndex) }}
-                      >
-                        {second.nickname.charAt(0)}
+          {podium.podiumGroups.length > 0 && (() => {
+            const firstColumn = (
+              <div className="flex flex-col items-center">
+                {first && (
+                  <>
+                    <svg
+                      width="34"
+                      height="24"
+                      viewBox="0 0 34 24"
+                      fill="none"
+                      className="mb-1"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M3 20L5.5 6L12 13L17 4L22 13L28.5 6L31 20H3Z"
+                        className="fill-sun"
+                        stroke="currentColor"
+                        strokeWidth="2.4"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                    <span
+                      className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-ink font-display text-[24px] font-bold text-ink uppercase"
+                      style={{ backgroundColor: getAvatarColor(first.colorIndex) }}
+                    >
+                      {first.nickname.charAt(0)}
+                    </span>
+                    <p className="mt-1.5 max-w-full truncate text-[15px] font-bold text-ink">
+                      {first.nickname}
+                      {first.id === currentPlayerId ? ' (tú)' : ''}
+                    </p>
+                    <div className="mt-2 flex h-38 w-full flex-col items-center justify-center rounded-t-[18px] border-2 border-b-0 border-ink bg-sun px-2">
+                      <span className="font-display text-[36px] leading-none font-bold text-ink">
+                        1
                       </span>
-                      <p className="mt-1.5 max-w-full truncate text-[14px] font-bold text-ink">
-                        {second.nickname}
-                        {second.id === currentPlayerId ? ' (tú)' : ''}
-                      </p>
-                      <div className="mt-2 flex h-28 w-full flex-col items-center justify-center rounded-t-[18px] border-2 border-b-0 border-ink bg-grape-soft px-2">
-                        <span className="font-display text-[30px] leading-none font-bold text-ink">
-                          2
-                        </span>
-                        <span className="mt-1.5 text-[13px] font-bold tabular-nums text-ink">
-                          {formatPoints(second.score)}
-                        </span>
-                      </div>
-                    </>
-                  )}
-                </div>
-
-                {/* 1st place */}
-                <div className="flex flex-col items-center">
-                  {first && (
-                    <>
-                      <svg
-                        width="34"
-                        height="24"
-                        viewBox="0 0 34 24"
-                        fill="none"
-                        className="mb-1"
-                        aria-hidden="true"
-                      >
-                        <path
-                          d="M3 20L5.5 6L12 13L17 4L22 13L28.5 6L31 20H3Z"
-                          className="fill-sun"
-                          stroke="currentColor"
-                          strokeWidth="2.4"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                      <span
-                        className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-ink font-display text-[24px] font-bold text-ink uppercase"
-                        style={{ backgroundColor: getAvatarColor(first.colorIndex) }}
-                      >
-                        {first.nickname.charAt(0)}
+                      <span className="mt-1.5 text-[13.5px] font-bold tabular-nums text-ink">
+                        {formatPoints(first.score)}
                       </span>
-                      <p className="mt-1.5 max-w-full truncate text-[15px] font-bold text-ink">
-                        {first.nickname}
-                        {first.id === currentPlayerId ? ' (tú)' : ''}
-                      </p>
-                      <div className="mt-2 flex h-38 w-full flex-col items-center justify-center rounded-t-[18px] border-2 border-b-0 border-ink bg-sun px-2">
-                        <span className="font-display text-[36px] leading-none font-bold text-ink">
-                          1
-                        </span>
-                        <span className="mt-1.5 text-[13.5px] font-bold tabular-nums text-ink">
-                          {formatPoints(first.score)}
-                        </span>
-                      </div>
-                    </>
-                  )}
-                </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            );
 
-                {/* 3rd place */}
-                <div className="flex flex-col items-center">
-                  {third && (
-                    <>
+            const secondColumn = (
+              <div className="flex flex-col items-center">
+                {second && (
+                  <>
+                    <span
+                      className="flex h-13 w-13 items-center justify-center rounded-full border-2 border-ink font-display text-[20px] font-bold text-ink uppercase"
+                      style={{ backgroundColor: getAvatarColor(second.colorIndex) }}
+                    >
+                      {second.nickname.charAt(0)}
+                    </span>
+                    <p className="mt-1.5 max-w-full truncate text-[14px] font-bold text-ink">
+                      {second.nickname}
+                      {second.id === currentPlayerId ? ' (tú)' : ''}
+                    </p>
+                    <div className="mt-2 flex h-28 w-full flex-col items-center justify-center rounded-t-[18px] border-2 border-b-0 border-ink bg-grape-soft px-2">
+                      <span className="font-display text-[30px] leading-none font-bold text-ink">
+                        2
+                      </span>
+                      <span className="mt-1.5 text-[13px] font-bold tabular-nums text-ink">
+                        {formatPoints(second.score)}
+                      </span>
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+
+            return (
+              <>
+                {third ? (
+                  <div className="grid grid-cols-3 items-end gap-1.5">
+                    {secondColumn}
+                    {firstColumn}
+                    <div className="flex flex-col items-center">
                       <span
                         className="flex h-12.5 w-12.5 items-center justify-center rounded-full border-2 border-ink font-display text-[19px] font-bold text-ink uppercase"
                         style={{ backgroundColor: getAvatarColor(third.colorIndex) }}
@@ -469,18 +472,25 @@ export function ResultsScreen({
                           {formatPoints(third.score)}
                         </span>
                       </div>
-                    </>
-                  )}
-                </div>
-              </div>
+                    </div>
+                  </div>
+                ) : second ? (
+                  <div className="grid grid-cols-2 items-end gap-2.5">
+                    {firstColumn}
+                    {secondColumn}
+                  </div>
+                ) : (
+                  <div className="mx-auto max-w-44">{firstColumn}</div>
+                )}
 
-              {podium.rest.length > 0 ? (
-                renderStandingsList(podium.rest, { roundedTop: false })
-              ) : (
-                <div className="h-0.5 w-full bg-ink" />
-              )}
-            </>
-          )}
+                {podium.rest.length > 0 ? (
+                  renderStandingsList(podium.rest, { roundedTop: false })
+                ) : (
+                  <div className="h-0.5 w-full bg-ink" />
+                )}
+              </>
+            );
+          })()}
         </section>
       ) : null}
 

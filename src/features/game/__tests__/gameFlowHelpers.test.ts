@@ -82,9 +82,10 @@ describe('gameFlowHelpers', () => {
 
   it('computes playAgainMode for host/guest in classic and team modes', () => {
     expect(computePlayAgainMode(false, false, 4)).toBe('waiting');
-    expect(computePlayAgainMode(true, false, 3)).toBe('restart');
-    expect(computePlayAgainMode(true, false, 2)).toBe('lobby');
+    expect(computePlayAgainMode(true, false, 2)).toBe('restart');
+    expect(computePlayAgainMode(true, false, 1)).toBe('lobby');
     expect(computePlayAgainMode(true, true, 4)).toBe('restart');
+    expect(computePlayAgainMode(true, true, 2)).toBe('lobby');
     expect(computePlayAgainMode(true, true, 3)).toBe('lobby');
     expect(computePlayAgainMode(true, true, 5)).toBe('lobby');
   });

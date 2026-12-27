@@ -4,6 +4,9 @@ import { SoundToggleButton } from '../../components/ui/SoundToggleButton';
 import { useScreenPaint } from '../../hooks/useScreenPaint';
 import type { SoundControls } from '../../hooks/useSound';
 import {
+  DEFAULT_TURN_DURATION,
+  MAX_PLAYERS,
+  MIN_PLAYERS,
   NICKNAME_MAX_LENGTH,
   NICKNAME_STORAGE_KEY,
   ROOM_CODE_COLORS,
@@ -374,7 +377,7 @@ export function HomeScreen({
       </button>
 
       <p className="mt-7 text-center text-[13px] font-medium text-ink">
-        De 3 a 12 jugadores · turnos de 90 s
+        De {MIN_PLAYERS} a {MAX_PLAYERS} jugadores · turnos de {DEFAULT_TURN_DURATION} s
       </p>
 
       <LazyHowToPlaySheet open={isHelpOpen} onClose={closeHelp} />

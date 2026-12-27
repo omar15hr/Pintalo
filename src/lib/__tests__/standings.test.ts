@@ -58,6 +58,18 @@ describe('buildPodiumModel & formatResultsHeadline', () => {
     expect(formatResultsHeadline(model)).toBe('¡Ganó Sofía!');
   });
 
+  it('builds classic-podium with two ranks for a non-tied 2-player match', () => {
+    const model = buildPodiumModel([
+      makePlayer('p1', 'Sofía', 540),
+      makePlayer('p2', 'Martina', 360),
+    ]);
+
+    expect(model.mode).toBe('classic-podium');
+    expect(model.podiumGroups.map((g) => g.rank)).toEqual([1, 2]);
+    expect(model.rest).toHaveLength(0);
+    expect(formatResultsHeadline(model)).toBe('¡Ganó Sofía!');
+  });
+
   it('builds tied-podium and formats 2-way and 3-way first-place ties', () => {
     const twoWay = buildPodiumModel([
       makePlayer('p1', 'Sofía', 1000),

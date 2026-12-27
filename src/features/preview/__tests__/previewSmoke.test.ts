@@ -72,8 +72,48 @@ describe('SSR render smoke tests (all 10 screens, game modes & 4 overlays)', () 
       }),
     );
     expect(homeHtml).toContain('Píntalo');
+    expect(homeHtml).toContain('De 2 a 12 jugadores');
     expect(homeHtml).toContain('La sala está llena');
     expect(homeHtml).toContain('Cómo se juega');
+
+    const lobbyOnePlayerHtml = renderToStaticMarkup(
+      createElement(LobbyScreen, {
+        code: 'KPLM',
+        players: PREVIEW_PLAYERS.slice(0, 1),
+        currentPlayerId: 'p-sofia',
+        hostId: 'p-sofia',
+        isHost: true,
+        canStartGame: false,
+        totalRounds: 3,
+        gameMode: 'classic',
+        onChangeTotalRounds: async () => {},
+        onChangeGameMode: async () => {},
+        onStartGame: async () => {},
+        onLeaveRoom: async () => {},
+        sound: mockSound,
+      }),
+    );
+    expect(lobbyOnePlayerHtml).toContain('Se necesitan al menos 2 jugadores (falta 1)');
+
+    const lobbyTwoPlayersHtml = renderToStaticMarkup(
+      createElement(LobbyScreen, {
+        code: 'KPLM',
+        players: PREVIEW_PLAYERS.slice(0, 2),
+        currentPlayerId: 'p-sofia',
+        hostId: 'p-sofia',
+        isHost: true,
+        canStartGame: true,
+        totalRounds: 3,
+        gameMode: 'classic',
+        onChangeTotalRounds: async () => {},
+        onChangeGameMode: async () => {},
+        onStartGame: async () => {},
+        onLeaveRoom: async () => {},
+        sound: mockSound,
+      }),
+    );
+    expect(lobbyTwoPlayersHtml).toContain('Cada jugador dibuja 3 veces · 3 rondas');
+    expect(lobbyTwoPlayersHtml).toContain('Equipos necesita cantidad par');
 
     const lobbyHostHtml = renderToStaticMarkup(
       createElement(LobbyScreen, {
@@ -285,6 +325,23 @@ describe('SSR render smoke tests (all 10 screens, game modes & 4 overlays)', () 
       expect(resultsHtml).toContain('Jugar otra vez');
     }
 
+    const twoPlayerResultsHtml = renderToStaticMarkup(
+      createElement(ResultsScreen, {
+        totalRounds: 3,
+        standings: PREVIEW_STANDINGS.slice(0, 2),
+        currentPlayerId: 'p-sofia',
+        fastestGuesserLabel: 'Sofía · 4 s',
+        fastestDrawingLabel: 'Martina · jirafa · 8 s',
+        playAgainMode: 'restart',
+        onPlayAgain: () => {},
+        onLeaveRoom: () => {},
+        sound: mockSound,
+      }),
+    );
+    expect(twoPlayerResultsHtml).toContain('¡Ganó Sofía!');
+    expect(twoPlayerResultsHtml).toContain('grid-cols-2 items-end');
+    expect(twoPlayerResultsHtml).not.toContain('grid-cols-3 items-end');
+
     const teamResultsHtml = renderToStaticMarkup(
       createElement(ResultsScreen, {
         totalRounds: 3,
@@ -341,6 +398,7 @@ describe('SSR render smoke tests (all 10 screens, game modes & 4 overlays)', () 
     expect(overlaysHtml).toContain('¿Salir de Píntalo?');
     expect(overlaysHtml).toContain('Menú de sala');
     expect(overlaysHtml).toContain('Cómo se juega');
+    expect(overlaysHtml).toContain('al menos 2 jugadores');
     expect(overlaysHtml).toContain('loading="lazy"');
     expect(overlaysHtml).toContain('decoding="async"');
   });
