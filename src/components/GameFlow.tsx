@@ -1305,6 +1305,7 @@ export function GameFlow({
   );
 
   const standings = useMemo<PlayerScore[]>(() => {
+    const connectedIds = new Set(players.map((p) => p.id));
     const ids = Array.from(
       new Set([...initialOrder, ...players.map((p) => p.id), ...Object.keys(scores)]),
     );
@@ -1315,6 +1316,7 @@ export function GameFlow({
         nickname: meta.nickname,
         score: scores[id] ?? 0,
         colorIndex: meta.colorIndex,
+        isDisconnected: !connectedIds.has(id),
       };
     });
   }, [initialOrder, players, getPlayerMeta, scores]);
@@ -1464,6 +1466,8 @@ export function GameFlow({
         winnerName={winnerName}
         secretWord={revealedWord}
         earnedPoints={turnEarnedPoints}
+        standings={standings}
+        currentPlayerId={currentPlayerId}
         nextDrawerName={nextDrawerMeta?.nickname ?? null}
         nextDrawerColorIndex={nextDrawerMeta?.colorIndex ?? 0}
         isFinalTurn={nextTurnCandidate === null}
@@ -1483,6 +1487,7 @@ export function GameFlow({
       <ResultsScreen
         totalRounds={totalRounds}
         standings={standings}
+        currentPlayerId={currentPlayerId}
         fastestGuesserLabel={
           fastestGuess ? `${fastestGuess.playerName} · ${fastestGuess.seconds} s` : 'Sin aciertos'
         }

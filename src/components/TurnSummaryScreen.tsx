@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useScreenPaint } from '../hooks/useScreenPaint';
 import { TURN_SUMMARY_SECONDS, getAvatarColor } from '../lib/constants';
+import { formatPoints, rankStandings, type PlayerScore } from '../lib/standings';
 import type { TurnEndReason } from '../types/room';
 import { RoomMenuButton } from './RoomMenuButton';
 import { TimeBar } from './TimeBar';
@@ -28,6 +29,8 @@ interface TurnSummaryScreenProps {
   winnerName?: string | null;
   secretWord: string | null;
   earnedPoints: TurnEarnedItem[];
+  standings: PlayerScore[];
+  currentPlayerId: string;
   nextDrawerName: string | null;
   nextDrawerColorIndex?: number;
   isFinalTurn: boolean;
@@ -44,6 +47,8 @@ export function TurnSummaryScreen({
   winnerName = null,
   secretWord,
   earnedPoints,
+  standings,
+  currentPlayerId,
   nextDrawerName,
   nextDrawerColorIndex = 0,
   isFinalTurn,
@@ -66,6 +71,12 @@ export function TurnSummaryScreen({
     }, 1000);
     return () => window.clearInterval(timer);
   }, [secondsLeft]);
+
+  const rankedStandings = rankStandings(standings);
+  const earnedByPlayerId = new Map<string, TurnEarnedItem>();
+  for (const item of earnedPoints) {
+    earnedByPlayerId.set(item.playerId, item);
+  }
 
   const headline =
     reason === 'word_guessed'
@@ -155,43 +166,85 @@ export function TurnSummaryScreen({
       )}
 
       <section
-        className="mt-5 rounded-[20px] border-2 border-ink bg-paper p-4"
-        aria-label="Puntos del turno"
+        className="mt-5 overflow-hidden rounded-[20px] border-2 border-ink bg-paper"
+        aria-label="Clasificación"
       >
-        <p className="mb-3 text-[13.5px] font-bold text-muted">Puntos de este turno</p>
+        <div
+          className={`px-4 py-3 ${rankedStandings.length > 0 ? 'border-b-2 border-ink/10' : ''}`}
+        >
+          <p className="text-[13.5px] font-bold text-muted">Clasificación</p>
+          {earnedPoints.length === 0 && (
+            <p className="mt-0.5 text-[13px] font-medium text-muted">
+              Nadie sumó puntos en este turno.
+            </p>
+          )}
+        </div>
 
-        {earnedPoints.length > 0 ? (
-          <ul className="space-y-2.5">
-            {earnedPoints.map((item) => (
-              <li key={`${item.playerId}-${item.role}`} className="flex items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <span
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-ink font-display text-[13px] font-bold text-ink uppercase"
-                    style={{ backgroundColor: getAvatarColor(item.colorIndex) }}
-                  >
-                    {item.playerName.charAt(0)}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-[14.5px] font-bold text-ink">
-                      {item.playerName}
-                    </p>
-                    <p className="text-[12px] text-muted">
-                      {ROLE_LABELS[item.role]}
-                    </p>
-                  </div>
-                </div>
-                <span
-                  className={`shrink-0 rounded-full border-2 border-ink px-2.5 py-0.5 text-[13px] font-bold text-ink ${
-                    item.role === 'near_miss' ? 'bg-tangerine' : 'bg-mint'
+        {rankedStandings.length > 0 && (
+          <ul className="divide-y-2 divide-ink/10">
+            {rankedStandings.map((player) => {
+              const isCurrent = player.id === currentPlayerId;
+              const earned = earnedByPlayerId.get(player.id);
+
+              return (
+                <li
+                  key={player.id}
+                  className={`flex items-center justify-between gap-2 px-3.5 py-2.5 ${
+                    isCurrent ? 'bg-sun-soft' : ''
                   }`}
                 >
-                  +{item.points}
-                </span>
-              </li>
-            ))}
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                    <span
+                      className={`w-5 shrink-0 text-center text-[13.5px] font-bold tabular-nums ${
+                        isCurrent ? 'text-ink' : 'text-muted'
+                      }`}
+                    >
+                      {player.rank}
+                    </span>
+                    <span
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-ink font-display text-[13px] font-bold text-ink uppercase"
+                      style={{ backgroundColor: getAvatarColor(player.colorIndex) }}
+                    >
+                      {player.nickname.charAt(0)}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <p className="truncate text-[14.5px] leading-tight font-bold text-ink">
+                          {player.nickname}
+                          {isCurrent ? ' (tú)' : ''}
+                        </p>
+                        {player.isDisconnected && (
+                          <span className="shrink-0 rounded-full bg-disabled px-2 py-0.5 text-[11px] leading-none font-bold text-disabled-ink">
+                            Salió
+                          </span>
+                        )}
+                      </div>
+                      {earned && (
+                        <p className="mt-0.5 truncate text-[12px] leading-tight font-medium text-muted">
+                          {ROLE_LABELS[earned.role]}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    {earned && (
+                      <span
+                        className={`shrink-0 rounded-full border-2 border-ink px-2 py-0.5 text-[12px] leading-tight font-bold text-ink ${
+                          earned.role === 'near_miss' ? 'bg-tangerine' : 'bg-mint'
+                        }`}
+                      >
+                        +{earned.points}
+                      </span>
+                    )}
+                    <span className="shrink-0 text-right text-[14px] font-bold tabular-nums text-ink">
+                      {formatPoints(player.score)}
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
-        ) : (
-          <p className="text-[14px] text-muted">Nadie sumó puntos en este turno.</p>
         )}
       </section>
 

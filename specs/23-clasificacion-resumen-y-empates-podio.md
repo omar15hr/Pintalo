@@ -1,6 +1,6 @@
 # SPEC 23 — Clasificación acumulada en el resumen de turno y empates en el podio
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 04, SPEC 09
 > **Fecha:** 2026-12-26
 > **Objetivo:** Mostrar la clasificación acumulada actualizada junto con los puntos del turno en `TurnSummaryScreen` y gestionar los empates con ranking olímpico en el titular y el podio de `ResultsScreen`, reutilizando el marcador autoritativo de SPEC 04.

@@ -24,7 +24,7 @@ export const TOTAL_ROUNDS_OPTIONS = [1, 2, 3] as const;
 export const DRAWS_PER_PLAYER = 3;
 export const DEFAULT_TOTAL_ROUNDS = DRAWS_PER_PLAYER;
 export const CHOOSE_WORD_SECONDS = 30;
-export const TURN_SUMMARY_SECONDS = 4;
+export const TURN_SUMMARY_SECONDS = 6;
 /** Pausa con el lienzo congelado tras un acierto o al acabarse el tiempo. */
 export const GUESS_REVEAL_MS = 2500;
 /** Puntuación del acertante según rapidez: 100..220 (SPEC 22). */

@@ -12,6 +12,7 @@ import { ResultsScreen, type PlayerScore } from './components/ResultsScreen';
 import { RoomMenuSheet } from './components/RoomMenuSheet';
 import { SecretWordScreen } from './components/SecretWordScreen';
 import type { Announcement } from './components/TurnAnnouncement';
+import { TurnSummaryScreen, type TurnEarnedItem } from './components/TurnSummaryScreen';
 import { useExitGuard, type ExitGuardStatus } from './hooks/useExitGuard';
 import { useRoom } from './hooks/useRoom';
 import { useWakeLock } from './hooks/useWakeLock';
@@ -53,6 +54,61 @@ const PREVIEW_STANDINGS: PlayerScore[] = [
   { id: 'p-diego', nickname: 'Diego', score: 980, colorIndex: 2 },
   { id: 'p-tomas', nickname: 'Tomás', score: 760, colorIndex: 3 },
   { id: 'p-camila', nickname: 'Camila', score: 615, colorIndex: 4 },
+];
+
+type PreviewTieMode = 'primero' | 'triple' | 'segundo' | 'tercero' | 'cero';
+
+const PREVIEW_TIE_STANDINGS: Record<PreviewTieMode, PlayerScore[]> = {
+  primero: [
+    { id: 'p-sofia', nickname: 'Sofía', score: 1510, colorIndex: 0 },
+    { id: 'p-martina', nickname: 'Martina', score: 1510, colorIndex: 1 },
+    { id: 'p-diego', nickname: 'Diego', score: 980, colorIndex: 2 },
+    { id: 'p-tomas', nickname: 'Tomás', score: 760, colorIndex: 3 },
+    { id: 'p-camila', nickname: 'Camila', score: 615, colorIndex: 4 },
+  ],
+  triple: [
+    { id: 'p-sofia', nickname: 'Sofía', score: 1510, colorIndex: 0 },
+    { id: 'p-martina', nickname: 'Martina', score: 1510, colorIndex: 1 },
+    { id: 'p-diego', nickname: 'Diego', score: 1510, colorIndex: 2 },
+    { id: 'p-tomas', nickname: 'Tomás', score: 760, colorIndex: 3 },
+    { id: 'p-camila', nickname: 'Camila', score: 615, colorIndex: 4 },
+  ],
+  segundo: [
+    { id: 'p-sofia', nickname: 'Sofía', score: 1510, colorIndex: 0 },
+    { id: 'p-martina', nickname: 'Martina', score: 1240, colorIndex: 1 },
+    { id: 'p-diego', nickname: 'Diego', score: 1240, colorIndex: 2 },
+    { id: 'p-tomas', nickname: 'Tomás', score: 760, colorIndex: 3 },
+    { id: 'p-camila', nickname: 'Camila', score: 760, colorIndex: 4 },
+  ],
+  tercero: [
+    { id: 'p-sofia', nickname: 'Sofía', score: 1510, colorIndex: 0 },
+    { id: 'p-martina', nickname: 'Martina', score: 1240, colorIndex: 1 },
+    { id: 'p-diego', nickname: 'Diego', score: 980, colorIndex: 2 },
+    { id: 'p-tomas', nickname: 'Tomás', score: 980, colorIndex: 3 },
+    { id: 'p-camila', nickname: 'Camila', score: 615, colorIndex: 4 },
+  ],
+  cero: [
+    { id: 'p-sofia', nickname: 'Sofía', score: 0, colorIndex: 0 },
+    { id: 'p-martina', nickname: 'Martina', score: 0, colorIndex: 1 },
+    { id: 'p-diego', nickname: 'Diego', score: 0, colorIndex: 2 },
+    { id: 'p-tomas', nickname: 'Tomás', score: 0, colorIndex: 3 },
+    { id: 'p-camila', nickname: 'Camila', score: 0, colorIndex: 4 },
+  ],
+};
+
+const PREVIEW_SUMMARY_STANDINGS: PlayerScore[] = [
+  { id: 'p-sofia', nickname: 'Sofía', score: 620, colorIndex: 0 },
+  { id: 'p-martina', nickname: 'Martina', score: 620, colorIndex: 1 },
+  { id: 'p-diego', nickname: 'Diego', score: 450, colorIndex: 2 },
+  { id: 'p-tomas', nickname: 'Tomás', score: 310, colorIndex: 3 },
+  { id: 'p-camila', nickname: 'Camila', score: 240, colorIndex: 4 },
+  { id: 'p-lucas', nickname: 'Lucas', score: 180, colorIndex: 5, isDisconnected: true },
+];
+
+const PREVIEW_SUMMARY_EARNED: TurnEarnedItem[] = [
+  { playerId: 'p-sofia', playerName: 'Sofía', colorIndex: 0, points: 185, role: 'guesser' },
+  { playerId: 'p-martina', playerName: 'Martina', colorIndex: 1, points: 150, role: 'drawer' },
+  { playerId: 'p-diego', playerName: 'Diego', colorIndex: 2, points: 10, role: 'near_miss' },
 ];
 
 function getInitialRoomCodeFromUrl(): string {
@@ -105,6 +161,28 @@ function getPreviewMenuOpenFromUrl(): boolean {
   return new URLSearchParams(window.location.search).get('menu') === '1';
 }
 
+/** `&empate=primero|triple|segundo|tercero|cero`: escenarios de empate en `?preview=6` (SPEC 23). */
+function getPreviewTieModeFromUrl(): PreviewTieMode | null {
+  const value = new URLSearchParams(window.location.search).get('empate');
+  if (
+    value === 'primero' ||
+    value === 'triple' ||
+    value === 'segundo' ||
+    value === 'tercero' ||
+    value === 'cero'
+  ) {
+    return value;
+  }
+  return null;
+}
+
+/** `&motivo=acierto|tiempo`: motivo del fin de turno en `?preview=9` (`TurnSummaryScreen`, SPEC 23). */
+function getPreviewSummaryReasonFromUrl(): 'word_guessed' | 'time_up' {
+  return new URLSearchParams(window.location.search).get('motivo') === 'tiempo'
+    ? 'time_up'
+    : 'word_guessed';
+}
+
 function updateRoomQueryParam(code: string | null): string {
   const url = new URL(window.location.href);
   if (code) {
@@ -127,6 +205,10 @@ function PreviewRouter({ screen }: { screen: string }) {
   const [keyboardOpen] = useState(() => getPreviewKeyboardOpenFromUrl());
   const [connectionLost] = useState(() => getPreviewConnectionLostFromUrl());
   const [rejoinFailed, setRejoinFailed] = useState(() => getPreviewRejoinFailedFromUrl());
+  const [tieMode] = useState<PreviewTieMode | null>(() => getPreviewTieModeFromUrl());
+  const [summaryReason] = useState<'word_guessed' | 'time_up'>(() =>
+    getPreviewSummaryReasonFromUrl(),
+  );
   const [exitDialogStatus, setExitDialogStatus] = useState<ExitGuardStatus>(() =>
     getPreviewExitDialogFromUrl() ? 'confirm' : 'closed',
   );
@@ -263,13 +345,36 @@ function PreviewRouter({ screen }: { screen: string }) {
         isRoomMenuOpen={isRoomMenuOpen}
       />
     );
+  } else if (step === '9') {
+    content = (
+      <TurnSummaryScreen
+        round={previewRound}
+        totalRounds={totalRounds}
+        drawerName="Martina"
+        reason={summaryReason}
+        winnerName={summaryReason === 'word_guessed' ? 'Sofía' : null}
+        secretWord="JIRAFA"
+        earnedPoints={summaryReason === 'word_guessed' ? PREVIEW_SUMMARY_EARNED : []}
+        standings={PREVIEW_SUMMARY_STANDINGS}
+        currentPlayerId="p-sofia"
+        nextDrawerName="Diego"
+        nextDrawerColorIndex={2}
+        isFinalTurn={false}
+        onOpenRoomMenu={handleOpenRoomMenu}
+        isRoomMenuOpen={isRoomMenuOpen}
+      />
+    );
   } else {
+    const resultsStandings = tieMode ? PREVIEW_TIE_STANDINGS[tieMode] : PREVIEW_STANDINGS;
     content = (
       <ResultsScreen
         totalRounds={totalRounds}
-        standings={PREVIEW_STANDINGS}
-        fastestGuesserLabel="Sofía · 4 s"
-        fastestDrawingLabel="Martina · jirafa · 8 s"
+        standings={resultsStandings}
+        currentPlayerId="p-sofia"
+        fastestGuesserLabel={tieMode === 'cero' ? 'Sin aciertos' : 'Sofía · 4 s'}
+        fastestDrawingLabel={
+          tieMode === 'cero' ? 'Sin dibujos adivinados' : 'Martina · jirafa · 8 s'
+        }
         playAgainMode="restart"
         onPlayAgain={() => setStep('2')}
         onLeaveRoom={() => setStep('1')}
@@ -348,7 +453,7 @@ export default function App() {
     }
   }, [previewScreen, room.isConnected, room.code]);
 
-  if (previewScreen && ['1', '2', '3', '4', '5', '6', '7', '8'].includes(previewScreen)) {
+  if (previewScreen && ['1', '2', '3', '4', '5', '6', '7', '8', '9'].includes(previewScreen)) {
     return <PreviewRouter screen={previewScreen} />;
   }
 
