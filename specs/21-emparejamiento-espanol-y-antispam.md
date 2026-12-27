@@ -1,6 +1,6 @@
 # SPEC 21 — Emparejamiento de respuestas en español, detección de «¡casi!» y anti-spam
 
-> **Estado:** Borrador
+> **Estado:** Aprobado
 > **Depende de:** SPEC 02, SPEC 09, SPEC 13
 > **Fecha:** 2026-12-26
 > **Objetivo:** Tolerar artículos iniciales y plurales regulares en español al evaluar respuestas, endurecer la detección de «¡casi!» en palabras cortas y aplicar un enfriamiento anti-spam de 1,2 s en el chat de intentos.
