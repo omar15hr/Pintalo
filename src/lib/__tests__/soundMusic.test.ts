@@ -467,4 +467,106 @@ describe('sound & background music Web Audio engine', () => {
       shouldUnlockOnGestureEvent({ type: 'click', target: toggleChildText }),
     ).toBe(false);
   });
+
+  it('unlocks audio on the first SoundToggleButton click when autoplay is blocked instead of muting', async () => {
+    const { resolveSoundToggleAction } = await import('../../hooks/useSound');
+
+    // Autoplay blocked on entry (muted=false, unlocked=false): 1st click unlocks & starts music
+    expect(
+      resolveSoundToggleAction({
+        muted: false,
+        unlocked: false,
+        visible: true,
+        musicPlaying: false,
+      }),
+    ).toBe('unlock');
+
+    // Audio unlocked while visible, but music not running yet: click starts music instead of muting
+    expect(
+      resolveSoundToggleAction({
+        muted: false,
+        unlocked: true,
+        visible: true,
+        musicPlaying: false,
+      }),
+    ).toBe('unlock');
+
+    // Music actively playing: click mutes
+    expect(
+      resolveSoundToggleAction({
+        muted: false,
+        unlocked: true,
+        visible: true,
+        musicPlaying: true,
+      }),
+    ).toBe('mute');
+
+    // Explicitly muted by user: click unmutes regardless of unlock state
+    expect(
+      resolveSoundToggleAction({
+        muted: true,
+        unlocked: false,
+        visible: true,
+        musicPlaying: false,
+      }),
+    ).toBe('unmute');
+    expect(
+      resolveSoundToggleAction({
+        muted: true,
+        unlocked: true,
+        visible: true,
+        musicPlaying: false,
+      }),
+    ).toBe('unmute');
+  });
+
+  it('notifies subscribers once when unlockSound creates an already-running AudioContext and reflects locked state in SoundToggleButton', async () => {
+    const { AudioContextCtor, env } = createMockAudioEnv('running');
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: { AudioContext: AudioContextCtor },
+    });
+
+    const sound = await import('../sound');
+    const states: AudioContextState[] = [];
+    sound.subscribeAudioStateChange((s) => states.push(s));
+
+    expect(await sound.unlockSound()).toBe(true);
+    expect(states).toEqual(['running']);
+
+    // Duplicate native 'running' statechange after unlock does not double-notify
+    env.instances[0].emitStateChange('running');
+    expect(states).toEqual(['running']);
+
+    const { createElement } = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { SoundToggleButton } = await import('../../components/ui/SoundToggleButton');
+
+    const blockedHtml = renderToStaticMarkup(
+      createElement(SoundToggleButton, {
+        sound: { supported: true, muted: false, unlocked: false, toggleMuted: () => {}, play: () => {} },
+      }),
+    );
+    expect(blockedHtml).toContain('aria-pressed="true"');
+    expect(blockedHtml).toContain('title="Activar audio"');
+    expect(blockedHtml).toContain('bg-disabled');
+
+    const activeHtml = renderToStaticMarkup(
+      createElement(SoundToggleButton, {
+        sound: { supported: true, muted: false, unlocked: true, toggleMuted: () => {}, play: () => {} },
+      }),
+    );
+    expect(activeHtml).toContain('aria-pressed="false"');
+    expect(activeHtml).toContain('title="Silenciar audio"');
+    expect(activeHtml).toContain('bg-paper');
+
+    const mutedHtml = renderToStaticMarkup(
+      createElement(SoundToggleButton, {
+        sound: { supported: true, muted: true, unlocked: true, toggleMuted: () => {}, play: () => {} },
+      }),
+    );
+    expect(mutedHtml).toContain('aria-pressed="true"');
+    expect(mutedHtml).toContain('title="Activar audio"');
+    expect(mutedHtml).toContain('bg-disabled');
+  });
 });

@@ -39,6 +39,7 @@ interface NavigatorWithAutoplay extends Navigator {
 
 let audioCtx: AudioContext | null = null;
 let stateChangeObservedCtx: AudioContext | null = null;
+let lastObservedAudioState: AudioContextState | null = null;
 const audioStateListeners = new Set<AudioStateChangeListener>();
 const lastPlayedAt = new Map<SoundEffect, number>();
 
@@ -80,6 +81,7 @@ function ensureAudioContext(Ctor: AudioContextConstructor): AudioContext {
   if (!audioCtx || audioCtx.state === 'closed') {
     audioCtx = new Ctor();
     stateChangeObservedCtx = null;
+    lastObservedAudioState = null;
   }
   if (
     stateChangeObservedCtx !== audioCtx &&
@@ -89,6 +91,8 @@ function ensureAudioContext(Ctor: AudioContextConstructor): AudioContext {
     stateChangeObservedCtx = observed;
     observed.addEventListener('statechange', () => {
       if (audioCtx !== observed) return;
+      if (lastObservedAudioState === observed.state) return;
+      lastObservedAudioState = observed.state;
       notifyAudioStateListeners(observed.state);
     });
   }
@@ -171,12 +175,17 @@ export async function unlockSound(): Promise<boolean> {
   const Ctor = getAudioContextCtor();
   if (!Ctor) return false;
   try {
+    const wasUnlocked = isSoundUnlocked();
     const ctx = ensureAudioContext(Ctor);
-    if (ctx.state === 'running') return true;
-    if (typeof ctx.resume === 'function') {
+    if (ctx.state !== 'running' && typeof ctx.resume === 'function') {
       await ctx.resume();
     }
-    return isSoundUnlocked();
+    const unlockedNow = isSoundUnlocked();
+    if (!wasUnlocked && unlockedNow && lastObservedAudioState !== 'running') {
+      lastObservedAudioState = 'running';
+      notifyAudioStateListeners('running');
+    }
+    return unlockedNow;
   } catch {
     return false;
   }

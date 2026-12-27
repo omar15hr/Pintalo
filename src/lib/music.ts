@@ -643,13 +643,14 @@ export function stopBackgroundMusic(immediate = false): void {
   try {
     const now = bus.ctx.currentTime;
     const musicParam = bus.musicGain.gain;
+    const currentMusic = clampGain(musicParam.value);
     musicParam.cancelScheduledValues(now);
     if (bus.ctx.state !== 'running') {
+      musicParam.value = 0;
       musicParam.setValueAtTime(0, now);
       return;
     }
     const fadeDuration = immediate ? IMMEDIATE_FADE_OUT_S : FADE_OUT_S;
-    const currentMusic = clampGain(musicParam.value);
     musicParam.setValueAtTime(currentMusic, now);
     musicParam.linearRampToValueAtTime(0, now + fadeDuration);
   } catch {

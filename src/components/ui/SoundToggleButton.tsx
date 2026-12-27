@@ -17,9 +17,10 @@ export function SoundToggleButton({
 }: SoundToggleButtonProps) {
   if (!sound?.supported) return null;
 
-  const { muted, toggleMuted } = sound;
+  const { muted, unlocked = true, toggleMuted } = sound;
+  const isSilenced = muted || !unlocked;
   const sizeClass = size === 'lg' ? 'h-11 w-11' : 'h-10 w-10';
-  const stateClass = muted
+  const stateClass = isSilenced
     ? 'bg-disabled text-disabled-ink hover:bg-paper'
     : 'bg-paper text-ink hover:bg-sun';
   const hudShadow = variant === 'hud' ? ' shadow-[3px_4px_0_var(--color-ink)]' : '';
@@ -30,11 +31,11 @@ export function SoundToggleButton({
       onClick={toggleMuted}
       data-sound-toggle="true"
       aria-label="Silenciar audio"
-      aria-pressed={muted}
-      title={muted ? 'Activar audio' : 'Silenciar audio'}
+      aria-pressed={isSilenced}
+      title={isSilenced ? 'Activar audio' : 'Silenciar audio'}
       className={`flex ${sizeClass} shrink-0 items-center justify-center rounded-full border-2 border-ink ${stateClass} transition active:translate-y-px focus:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2${hudShadow}${className ? ` ${className}` : ''}`}
     >
-      {muted ? (
+      {isSilenced ? (
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path
             d="M11 5L6 9H3V15H6L11 19V5Z"

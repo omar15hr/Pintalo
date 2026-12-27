@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   duckBackgroundMusic,
+  isBackgroundMusicPlaying,
   startBackgroundMusic,
   stopBackgroundMusic,
 } from '../lib/music';
@@ -20,8 +21,25 @@ import {
 export interface SoundControls {
   supported: boolean;
   muted: boolean;
+  /** Indica si el AudioContext está desbloqueado ('running') para emitir audio. */
+  unlocked?: boolean;
   toggleMuted: () => void;
   play: (effect: SoundEffect) => void;
+}
+
+export type SoundToggleAction = 'unlock' | 'mute' | 'unmute';
+
+export function resolveSoundToggleAction(params: {
+  muted: boolean;
+  unlocked: boolean;
+  visible: boolean;
+  musicPlaying: boolean;
+}): SoundToggleAction {
+  if (params.muted) return 'unmute';
+  if (!params.unlocked || (params.visible && !params.musicPlaying)) {
+    return 'unlock';
+  }
+  return 'mute';
 }
 
 const DUCK_HOLD_MS: Partial<Record<SoundEffect, number>> = {
@@ -73,6 +91,7 @@ export function shouldUnlockOnGestureEvent(event: Pick<Event, 'type' | 'target'>
 export function useSound(): SoundControls {
   const [supported] = useState<boolean>(() => isSoundSupported());
   const [muted, setMuted] = useState<boolean>(() => loadSoundMuted());
+  const [unlocked, setUnlocked] = useState<boolean>(() => isSoundUnlocked());
   const mutedRef = useRef<boolean>(muted);
   mutedRef.current = muted;
   const mountedRef = useRef<boolean>(true);
@@ -98,6 +117,7 @@ export function useSound(): SoundControls {
       }
 
       if (isSoundUnlocked()) {
+        setUnlocked(true);
         detachUnlockListeners();
         if (isActive && !mutedRef.current && isDocumentVisible()) {
           startBackgroundMusic();
@@ -105,8 +125,9 @@ export function useSound(): SoundControls {
         return;
       }
 
-      void unlockSound().then((unlocked) => {
-        if (!isActive || !unlocked) return;
+      void unlockSound().then((isUnlockedNow) => {
+        if (!isActive || !isUnlockedNow) return;
+        setUnlocked(true);
         detachUnlockListeners();
         if (!mutedRef.current && isDocumentVisible()) {
           startBackgroundMusic();
@@ -124,7 +145,9 @@ export function useSound(): SoundControls {
 
     const syncRunningState = () => {
       if (!isActive) return;
-      if (isSoundUnlocked()) {
+      const running = isSoundUnlocked();
+      setUnlocked(running);
+      if (running) {
         detachUnlockListeners();
         if (!mutedRef.current && isDocumentVisible()) {
           startBackgroundMusic();
@@ -139,6 +162,7 @@ export function useSound(): SoundControls {
       if (!isActive || !isDocumentVisible()) return;
 
       if (isSoundUnlocked()) {
+        setUnlocked(true);
         detachUnlockListeners();
         if (!mutedRef.current) {
           startBackgroundMusic();
@@ -146,6 +170,7 @@ export function useSound(): SoundControls {
         return;
       }
 
+      setUnlocked(false);
       // Re-engancha listeners antes de intentar resume() por si el navegador (p. ej. iOS Safari)
       // requiere un gesto de usuario y deja la promesa de resume() pendiente.
       attachUnlockListeners();
@@ -153,14 +178,16 @@ export function useSound(): SoundControls {
       if (mutedRef.current) return;
 
       if (getAudioContext() !== null) {
-        void unlockSound().then((unlocked) => {
-          if (!isActive || !unlocked) return;
+        void unlockSound().then((isUnlockedNow) => {
+          if (!isActive || !isUnlockedNow) return;
+          setUnlocked(true);
           detachUnlockListeners();
           if (!mutedRef.current && isDocumentVisible()) {
             startBackgroundMusic();
           }
         });
       } else if (tryAutoUnlockSound()) {
+        setUnlocked(true);
         detachUnlockListeners();
         startBackgroundMusic();
       }
@@ -191,12 +218,15 @@ export function useSound(): SoundControls {
     });
 
     if (isSoundUnlocked()) {
+      setUnlocked(true);
       if (!mutedRef.current && isDocumentVisible()) {
         startBackgroundMusic();
       }
     } else if (!mutedRef.current && isDocumentVisible() && tryAutoUnlockSound()) {
+      setUnlocked(true);
       startBackgroundMusic();
     } else {
+      setUnlocked(false);
       attachUnlockListeners();
     }
 
@@ -239,24 +269,39 @@ export function useSound(): SoundControls {
 
   const toggleMuted = useCallback(() => {
     if (!supported) return;
-    const nextMuted = !mutedRef.current;
-    mutedRef.current = nextMuted;
-    setMuted(nextMuted);
-    saveSoundMuted(nextMuted);
 
-    if (nextMuted) {
+    const action = resolveSoundToggleAction({
+      muted: mutedRef.current,
+      unlocked: isSoundUnlocked(),
+      visible: isDocumentVisible(),
+      musicPlaying: isBackgroundMusicPlaying(),
+    });
+
+    if (action === 'mute') {
+      mutedRef.current = true;
+      setMuted(true);
+      saveSoundMuted(true);
       stopBackgroundMusic();
       return;
     }
 
+    if (mutedRef.current) {
+      mutedRef.current = false;
+      setMuted(false);
+    }
+    saveSoundMuted(false);
+
     if (isSoundUnlocked()) {
+      setUnlocked(true);
       playSound('unmute_test');
       if (isDocumentVisible()) {
         startBackgroundMusic();
       }
     } else {
-      void unlockSound().then((unlocked) => {
-        if (unlocked && mountedRef.current && !mutedRef.current) {
+      void unlockSound().then((isUnlockedNow) => {
+        if (!mountedRef.current) return;
+        setUnlocked(isUnlockedNow);
+        if (isUnlockedNow && !mutedRef.current) {
           playSound('unmute_test');
           if (isDocumentVisible()) {
             startBackgroundMusic();
@@ -270,9 +315,10 @@ export function useSound(): SoundControls {
     () => ({
       supported,
       muted,
+      unlocked,
       toggleMuted,
       play,
     }),
-    [supported, muted, toggleMuted, play],
+    [supported, muted, unlocked, toggleMuted, play],
   );
 }
