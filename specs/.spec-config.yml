@@ -5,7 +5,12 @@
 #   false           → /spec-impl asks for [y/N] confirmation before creating the branch
 AutoCreateBranch: true
 
-# AutoCommitSteps — controls whether /spec-impl commits each finished step.
-#   false (default) → /spec-impl never commits; committing is up to you
-#   true            → /spec-impl commits each step as spec-NN-step-MM
-AutoCommitSteps: false
+# AutoCommitSteps — controls whether /spec-impl commits each finished step/milestone.
+#   true  → commits each step/milestone as spec-NN-step-MM for clean `git show HEAD` diffs
+#   false → never commits automatically; committing is up to you
+AutoCommitSteps: true
+
+# PauseMode — controls how often /spec-impl pauses for human diff review.
+#   milestones (default) → groups trivial setup steps and pauses at meaningful checkpoints
+#   each-step            → pauses after every single numbered step of the plan
+PauseMode: milestones

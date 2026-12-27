@@ -1,247 +1,103 @@
 ---
 name: spec-impl
-description: Implements an approved spec. Validates that the state means "Approved" (in any language), creates a git branch named after the spec, switches to it, and starts the implementation step by step with pauses to review diffs.
-disable-model-invocation: true
+description: Implements an approved spec step by step on a dedicated git branch, runs automated tests and build checks, verifies UI previews, and updates verified acceptance criteria.
 argument-hint: <NN-spec-name>
-allowed-tools: Read, Glob, Grep, Edit, Write, AskUserQuestion, Bash(git status:*), Bash(git branch:*), Bash(git checkout:*), Bash(git log:*), Bash(git diff:*), Bash(git stash:*), Bash(git add:*), Bash(git commit:*), Bash(git show:*), Bash(cat:*), Bash(ls:*)
 ---
 
 # /spec-impl — Implementer of approved specs
 
-## Session context
+Follow these **five phases in strict order**. Do not advance to the next phase if the previous one did not complete cleanly.
 
-Current repository state:
-!`git status --short`
-
-Current branch:
-!`git branch --show-current`
-
-Specs available in this folder:
-!`ls specs/ 2>/dev/null || echo "The specs/ folder does not exist"`
-
-Workflow config:
-!`cat specs/.spec-config.yml 2>/dev/null || echo "No config file — defaults apply: AutoCreateBranch: true, AutoCommitSteps: false"`
+Always reply in the same language as the user / spec.
 
 ---
 
-## Instructions
+## Phase 1 — Gather context and identify the spec
 
-Follow these four phases in strict order. **Do not advance to the next phase if the previous one did not complete correctly.**
-
----
-
-### Phase 1 — Identify the spec
-
-The received argument is: `$ARGUMENTS`
-
-If `$ARGUMENTS` is empty:
-
-- List the files available in `specs/` (you already have them above).
-- Ask the user to specify the exact name of the spec.
-- Stop and wait for an answer. Do not continue.
-
-If `$ARGUMENTS` has a value:
-
-- Look for the file in `specs/`. The user may have written the full name (`01-mvp-arkanoid`), only the number (`01`), or only the slug (`mvp-arkanoid`). Try to find the correct file in any of those cases.
-- If you do not find the file, show the available specs and ask the user to correct the name.
-- If you do find it, continue to Phase 2.
+1. Inspect repository status, current branch, `specs/` listing, and `specs/.spec-config.yml` using your normal file/shell tools (compatible with Windows PowerShell or POSIX shells).
+2. Read `CLAUDE.md` (and `design/system.md` if the spec changes UI) to keep project invariants fresh.
+3. Locate the requested spec in `specs/` (accept full name `29-slug`, number `29`, or slug `slug`).
+   - If no spec argument was provided, list available specs and ask which one to implement, then stop.
+   - If not found, show available specs and ask for correction, then stop.
 
 ---
 
-### Phase 2 — Validate the spec's state
+## Phase 2 — Validate the spec's state
 
-Read the spec file you located in Phase 1 using the Read tool or `cat`.
+Read the located spec and check its header status line (`**Estado:**` / `**Status:**`).
 
-In the file's contents, look for the line that contains the spec's state. The header label is typically `**Status:**` (English) or `**Estado:**` (Spanish), but it may use any language. Match by position (status line near the top of the spec) and by the surrounding state machine, not by the exact label.
+**Absolute rule:** Proceed **only** if the state means **Approved** (`Aprobado`, `Approved`, `Aprovado`, `Approuvé`, `Genehmigt`, `Approvato`, or clear equivalent).
 
-**Absolute rule:** You can only continue if the state **means "Approved"** — regardless of the language used.
+Any other state (`Borrador` / `Draft`, `En revisión` / `In review`, `Implementado` / `Implemented`, `Obsoleto` / `Obsolete`, or missing/unrecognized) **MUST STOP** immediately with:
 
-Treat any of the following (and their equivalents in other languages) as the **Approved** state and continue:
+```text
+❌ No puedo implementar esta spec.
 
-- English: `Approved`
-- Spanish: `Aprobado`
-- Portuguese: `Aprovado`
-- French: `Approuvé`
-- German: `Genehmigt`
-- Italian: `Approvato`
-- …or any other language's word that clearly means "approved"
+Estado actual: [ESTADO ENCONTRADO]
+Solo trabajo con specs en estado "Aprobado" / "Approved".
 
-Anything else (Draft / Borrador, In review / En revisión, Implemented / Implementado, Obsolete / Obsoleto, or any unrecognized value) means **stop** and show the error message below.
-
-| State category                            | Examples (any language)                           | Action                                                                     |
-| ----------------------------------------- | ------------------------------------------------- | -------------------------------------------------------------------------- |
-| Approved                                  | `Approved`, `Aprobado`, `Aprovado`, `Approuvé`, … | Continue to Phase 3.                                                       |
-| Draft                                     | `Draft`, `Borrador`, …                            | Stop. Show the error message below.                                        |
-| In review                                 | `In review`, `En revisión`, …                     | Stop. Show the error message below.                                        |
-| Implemented                               | `Implemented`, `Implementado`, …                  | Stop. Show the error message below.                                        |
-| Obsolete                                  | `Obsolete`, `Obsoleto`, …                         | Stop. Show the error message below.                                        |
-| State line not found / unrecognized value | —                                                 | Stop. The file does not follow the expected format. Tell this to the user. |
-
-If you are unsure whether a value means "approved", **do not assume**. Stop and ask the user to clarify or to update the spec to the canonical wording.
-
-**Standard error message when the state does not mean Approved:**
-
-```
-❌ I cannot implement this spec.
-
-Current state: [STATE FOUND]
-I only work with specs whose state means "Approved" (e.g. `Approved`, `Aprobado`,
-or the equivalent in another language).
-
-To continue you have two options:
-  1. If the spec is ready to be implemented, open it and change the state
-     to "Approved" (or the equivalent term your team uses) manually.
-     That change is made by the human, not the agent.
-  2. If the spec still needs work, use /spec [name] to resume it.
+Para continuar tienes dos opciones:
+  1. Si la spec está lista, cambia su estado a "Aprobado" manualmente (ese cambio lo hace el humano, no el agente).
+  2. Si aún necesita trabajo, usa /spec [nombre] para retomarla.
 ```
 
-Do not offer alternatives, do not suggest "I can still start if you want". The block is intentional.
+Do not offer to proceed anyway.
 
 ---
 
-### Phase 3 — Create the git branch and switch to it
+## Phase 3 — Branch setup and implementation overview
 
-Once you have confirmed the state means `Approved`:
+Read `specs/.spec-config.yml` (defaults if missing: `AutoCreateBranch: true`, `AutoCommitSteps: true`, `PauseMode: milestones`):
 
-0. **Check the working tree first.** Look at the `git status --short` output in the session context above. If it is **not empty**, stop and show the pending changes, then ask:
-
-   ```
-   ⚠️ There are uncommitted changes in the working tree.
-   Switching branches would carry them over. What do you want to do?
-     1. Commit or stash them yourself, then re-run this command  (recommended)
-     2. Continue anyway — the changes travel to the new branch
-   ```
-
-   Wait for the answer. **Do not stash or commit on the user's behalf** unless they explicitly ask for it. If the working tree is clean, skip straight to step 1 without mentioning it.
-
-1. Derive the branch name from the spec file's full name, without the extension. Format: `spec-NN-slug`. Examples:
-
-   - `01-mvp-arkanoid.md` → branch `spec-01-mvp-arkanoid`
-   - `02-powerups.md` → branch `spec-02-powerups`
-
-2. Read the `AutoCreateBranch` flag from the **Workflow config** shown in the session context above.
-
-   - If the config file does not exist, the value is missing, or the value is unrecognized → treat it as `true` (the default).
-   - Only an explicit `false` (in any capitalization) disables automatic branch creation.
-
-   **If `AutoCreateBranch` is `true` (default):** proceed without asking.
-
-   - If the branch **does not exist**: create it with `git checkout -b spec-NN-slug`.
-   - If it **already exists**: this means previous work is being resumed. Switch to it, read `git log --oneline` on the branch, and tell the user which steps of the plan already look done and which step you propose to resume from. Commits named `spec-NN-step-MM` (created when `AutoCommitSteps` is `true`) mark exactly which steps are finished. Wait for confirmation on the resume point before implementing anything.
-   - In both cases: switch to the branch with `git checkout spec-NN-slug` and confirm the change was successful before continuing.
-
-   **If `AutoCreateBranch` is `false`:** ask before touching git. Show:
-
-   ```
-   AutoCreateBranch is set to false.
-   Create and switch to the branch spec-NN-slug? [y/N]
-   ```
-
-   - If the user answers **yes**: create/switch to the branch exactly as in the `true` case above.
-   - If the user answers **no** or leaves it empty: **do not create any branch.** Tell the user you will implement on the current branch (the one shown in the session context above) and ask for explicit confirmation to continue there. Do not improvise — wait for the answer.
-
-3. Visually confirm to the user the spec is ready and which branch is active:
-
-   ```
-   ✅ Ready to implement.
-
-   Spec:   specs/NN-slug.md
-   Branch: spec-NN-slug  (active)   (← or the current branch, if no new branch was created)
-   State:  Approved   (← echo back the actual value found in the spec)
-   ```
-
-4. **Do not start implementing yet.** First show the spec summary to the user so they have it fresh. Extract and show:
-   - The **objective** (the line after `**Objective:**` / `**Objetivo:**` / equivalent label).
-   - The **scope** (the `## Scope` / `## Alcance` / equivalent section).
-   - The **implementation plan** (the section with the numbered steps — `## Implementation plan` / `## Plan de implementación` / equivalent).
-   - The **acceptance criteria** (the checklist — `## Acceptance criteria` / `## Criterios de aceptación` / equivalent).
-
-Match section headings by meaning, not by exact wording — the spec may be authored in any language.
+1. **Check working tree:** If `git status --short` is not empty, show pending changes and ask whether to stop so the user can commit/stash first (recommended) or continue carrying them to the new branch. Never commit or stash pending work on the user's behalf unless asked.
+2. **Branch name:** `spec-NN-slug` (e.g. `specs/30-refactor.md` → `spec-30-refactor`).
+   - If `AutoCreateBranch: true`:
+     - If branch does not exist: `git checkout -b spec-NN-slug`.
+     - If branch already exists: switch to it (`git checkout spec-NN-slug`), inspect `git log --oneline`, report completed steps (`spec-NN-step-MM`), and wait for confirmation on where to resume.
+   - If `AutoCreateBranch: false`: ask `[y/N]` before creating/switching branches; if declined, confirm working on the current branch before continuing.
+3. **Show concise summary:**
+   - Active branch, spec path, and verified state.
+   - Objective, scope (In / Out), implementation plan, and acceptance criteria.
+   - Active config (`AutoCommitSteps` and `PauseMode`).
+4. Ask for explicit confirmation (`¿Empezamos con la implementación?`) before editing any file.
 
 ---
 
-### Phase 4 — Implement step by step
+## Phase 4 — Implement cleanly with continuous quality gates
 
-After showing the spec summary, tell the user:
+Follow these engineering rules throughout implementation:
 
-```
-I am going to implement the spec following the implementation plan exactly.
-I will pause after each step so you can review the diff.
-Each step will be committed as spec-NN-step-MM.   (← only if AutoCommitSteps is true)
+- **Respect the contract, keep the code clean:** Implement the exact behavior, scope, and public contracts agreed in the spec. Do **not** add out-of-scope features. Internally, keep files modular and readable—extract pure helpers, sub-hooks, or sub-components instead of bloating large files (`GameFlow.tsx`, `useRoom.ts`, etc.). If something in the spec looks suboptimal at contract level, flag it and ask before changing the contract.
+- **Test-driven quality gate:** Whenever you add or modify pure logic (`src/lib/`, `src/hooks/room/`, `src/features/game/`, etc.), write or update Vitest unit tests (`*.test.ts`). Before pausing or committing, run `pnpm test` and `pnpm build` to verify zero test or type regressions.
+- **Ambiguities:** If you hit an unresolved ambiguity in the spec, stop, present 2–3 concrete options with a recommendation, and wait for the user's choice. Do not improvise.
+- **Out-of-scope requests mid-implementation:** Remind the user it is outside this spec's scope and suggest capturing it for a future spec instead of mixing it into this branch.
 
-Shall we start with Step 1?
-```
+### Rhythm (`PauseMode`) and Commits (`AutoCommitSteps`)
 
-Wait for explicit confirmation ("yes", "go ahead", "go", or equivalent). Do not start without it.
-
-Once confirmed, follow these rules during the entire implementation:
-
-**Committing is controlled by the `AutoCommitSteps` flag** in the **Workflow config** shown in the session context above. If the config file does not exist, the value is missing, or the value is unrecognized → treat it as `false` (the default). Only an explicit `true` (in any capitalization) enables per-step commits.
-
-- **`AutoCommitSteps: false` (default) — never commit automatically.** Not per step, not at the end. You write the code and show the diff; committing is the user's decision and the user's command. Only commit if they explicitly ask you to.
-- **`AutoCommitSteps: true` — commit each step as soon as it is finished**, before pausing for review:
-  - Stage only the files you created, modified or deleted in this step: `git add -- <file> <file> …`. Never use `git add -A` or `git add .` — they could sweep in changes that do not belong to the step.
-  - Commit with the message `spec-NN-step-MM` and nothing else (no description, no body). `NN` is the spec number and `MM` is the step number from the implementation plan, both zero-padded to two digits. Example: step 3 of `01-mvp-arkanoid.md` → `spec-01-step-03`.
-  - If the user asks for adjustments to the step while reviewing it, apply them and fold them into the same commit (`git add -- <files>` + `git commit --amend --no-edit`), so each step stays a single commit. Only ever amend the commit of the step currently under review, never an earlier one.
-  - If the commit fails (e.g. a pre-commit hook rejects it), stop and show the error. Never bypass hooks with `--no-verify`.
-  - Never push.
-
-**One rule above all:** implement what the spec says. If something in the spec looks suboptimal to you, mention it as an observation but implement what was agreed. Changes to the spec go into the spec, not into the code by surprise.
-
-**Work rhythm:**
-
-- Implement one step of the plan.
-- If `AutoCommitSteps` is `true`, commit the step as described above.
-- Show a summary of which files you touched and what you did. If you committed, add the commit line: `Committed as spec-NN-step-MM (<short hash>)` — the user can review it with `git show HEAD`.
-- Say: `Step N completed. Could you review the diff and let me know if I continue with Step N+1?`
-- Wait for confirmation before continuing.
-
-**If during the implementation you find an ambiguity** the spec does not resolve:
-
-- Stop.
-- Describe the ambiguity exactly.
-- Present two or three concrete options.
-- Wait for the user's decision.
-- Do not improvise.
-
-**If the user asks for something that is out of the spec's scope:**
-
-- Remind them that it is out of this spec's scope.
-- Suggest noting it down for the next spec.
-- Do not implement it on this branch.
-
-**When finishing the last step:**
-
-```
-✅ All steps of the plan are implemented.
-
-Next step: verify the spec's acceptance criteria one by one.
-If they all pass, update the spec's state to "Implemented" (or the equivalent
-in your repo's language) and make the final commit before merging this branch.
-```
+- **`PauseMode: milestones` (default):** Group small mechanical steps (e.g., constants + types + pure helpers + unit tests) into coherent checkpoints, and pause for diff review at meaningful milestones (e.g., domain logic + tests, network/state wiring, UI screens) rather than interrupting on every trivial 10-line step.
+- **`PauseMode: each-step`:** Pause after every single numbered step of the plan.
+- **`AutoCommitSteps: true`:** Before pausing at a finished step/milestone:
+  - Stage only files touched in that step (`git add -- <files>`, never `git add -A` or `git add .`).
+  - Commit with `spec-NN-step-MM` (or `spec-NN-step-MM-PP` when grouped) and report the short hash so the user can inspect cleanly with `git show HEAD`.
+  - If the user requests adjustments during review, amend only that step's commit (`git commit --amend --no-edit`). Never bypass hooks (`--no-verify`) and never push.
+- **`AutoCommitSteps: false`:** Never commit automatically; summarize touched files and diff for review.
 
 ---
 
-## Summary of expected behavior
+## Phase 5 — Verification & Closing
 
-```
-/spec-impl 01-mvp-arkanoid
+After implementing the final step, **do not finish without verifying**:
 
-  Phase 1  →  Finds specs/01-mvp-arkanoid.md
-  Phase 2  →  Reads the state → "Approved" (or "Aprobado", etc.) → ✅ continues
-  Phase 3  →  git checkout -b spec-01-mvp-arkanoid → git checkout spec-01-mvp-arkanoid
-              Shows objective, scope, plan and criteria
-  Phase 4  →  Implements step by step with pauses
-              Ends by reminding to verify the acceptance criteria
-
-/spec-impl 02-powerups  (state: Draft / Borrador)
-
-  Phase 1  →  Finds specs/02-powerups.md
-  Phase 2  →  Reads the state → "Draft" → ❌ stops
-              Shows the standard error message
-              Does not create branch, does not touch code
-```
-
-**Branch creation is controlled by the `AutoCreateBranch` flag** in `specs/.spec-config.yml`. It defaults to `true` (create the branch automatically, as shown above). Set it to `false` to make Phase 3 ask `[y/N]` before creating the branch.
-
-**Per-step commits are controlled by the `AutoCommitSteps` flag** in the same file. It defaults to `false` (never commit). Set it to `true` to make Phase 4 commit each finished step as `spec-NN-step-MM`.
+1. **Automated checks:** Run `pnpm test` and `pnpm build` and confirm everything passes with zero errors or warnings introduced.
+2. **Visual / UI verification (when the spec touches UI):**
+   - Check affected `?preview=` routes in the browser at mobile widths (`360 px` and `390 px`) when browser tools are available, confirming layout, interactions, and zero console errors.
+3. **Update acceptance criteria honestly:**
+   - Review the spec's `## Criterios de aceptación` checklist one by one.
+   - Mark `- [x]` **ONLY** on criteria you actually verified via tests, build, code inspection, or browser preview.
+   - Leave live multi-device / Supabase Realtime checks that require human testing as `- [ ]` and list them clearly in your closing summary.
+4. **Keep `CLAUDE.md` lean:**
+   - Update `CLAUDE.md` **only** if folder layout, commands, wire protocol, or core architectural invariants changed—do not append verbose prose summarizing every small feature detail.
+5. **Final message:**
+   - Report test & build results, verified criteria (`[x]`), and any remaining manual checks (`[ ]`).
+   - Remind the user: once manual checks pass, update the spec's state to `Implementado` (or `Implemented`) and merge (e.g. squash-merge) the `spec-NN-slug` branch.
+   - **Never change the spec's state to `Implementado` automatically** unless the user explicitly asks you to.

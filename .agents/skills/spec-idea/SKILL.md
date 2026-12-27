@@ -41,7 +41,8 @@ Antes de organizar las ideas, ubica el proyecto (solo lectura, rápido y puntual
 1. Si `$ARGUMENTS` llega vacío, pide al usuario que cuente en lenguaje natural todo lo que quiere añadir o mejorar (sin preocuparse por el orden) y detente a esperar.
 2. Lee el archivo de memoria del proyecto si existe (primera coincidencia en orden: `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `README.md`).
 3. Lista `specs/` para conocer qué specs ya existen, qué ya está implementado y qué número sigue.
-4. Solo si alguna idea menciona una pantalla, regla o flujo concreto del proyecto que podría solaparse o chocar con lo existente, revisa brevemente la spec o archivo relevante. No leas todo el repositorio sin necesidad.
+4. Solo si alguna idea menciona una pantalla, diseño visual (`design/system.md`), regla o flujo concreto del proyecto que podría solaparse o chocar con lo existente, revisa brevemente la spec o archivo relevante. No leas todo el repositorio sin necesidad.
+5. Ten en cuenta que también son válidas las **specs de refactorización o calidad** (sin nueva funcionalidad visible) cuando el usuario quiera limpiar deuda técnica o dividir módulos grandes.
 
 ---
 
