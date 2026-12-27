@@ -19,12 +19,13 @@ export const STATE_REQUEST_MAX_ATTEMPTS = 3;
 /** Margen máximo esperando `turn:sync` o `turn:next` tras recibir `game:state` antes de ofrecer reintento. */
 export const REJOIN_STUCK_FALLBACK_MS = 10000;
 
-export const TURN_DURATION_OPTIONS = [60, 75, 90] as const;
-export const DEFAULT_TURN_DURATION = 75;
+/** Duración fija de cada turno de dibujo en segundos. */
+export const DEFAULT_TURN_DURATION = 90;
 export const TOTAL_ROUNDS_OPTIONS = [1, 2, 3] as const;
 /** Valor por defecto de veces que dibuja cada jugador al crear una sala. */
 export const DRAWS_PER_PLAYER = 3;
 export const DEFAULT_TOTAL_ROUNDS = DRAWS_PER_PLAYER;
+/** Temática fija para sugerencias y palabras automáticas. */
 export const DEFAULT_WORD_CATEGORY = 'variado' as const;
 export const DEFAULT_GAME_MODE = 'classic' as const;
 /** Duración de la pantalla de presentación de equipos antes del turno 0. */

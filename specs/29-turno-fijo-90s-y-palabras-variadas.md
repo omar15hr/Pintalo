@@ -1,6 +1,6 @@
 # SPEC 29 — Turno fijo de 90 s y palabras siempre variadas
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01, SPEC 03, SPEC 18, SPEC 25, SPEC 26
 > **Fecha:** 2026-12-27
 > **Objetivo:** Simplificar la sala de espera eliminando los selectores de «Tiempo por turno» y «Temática de palabras» para fijar siempre los turnos de dibujo en 90 segundos y las recomendaciones de palabras en «Variado».

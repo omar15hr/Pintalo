@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import {
   CHOOSE_WORD_SECONDS,
   COUNTDOWN_TICK_SECONDS,
+  DEFAULT_TURN_DURATION,
+  DEFAULT_WORD_CATEGORY,
   GUESS_COOLDOWN_MS,
   GUESS_RECEIVE_MIN_INTERVAL_MS,
   GUESS_REVEAL_MS,
@@ -27,7 +29,6 @@ import type {
   TeamDrawers,
   TeamId,
   TeamScores,
-  TurnDuration,
   TurnEndReason,
   TurnWinner,
 } from '../types/room';
@@ -60,7 +61,7 @@ import {
   selectNextTeamTurn,
 } from '../lib/teams';
 import { isCloseGuess, isCorrectGuess, toWordKey } from '../lib/text';
-import { drawTeamWord, normalizeWordCategory } from '../lib/wordSuggestions';
+import { drawTeamWord } from '../lib/wordSuggestions';
 import { DrawerCanvasScreen } from './DrawerCanvasScreen';
 import { GuesserScreen, type GuessItem } from './GuesserScreen';
 import { HowToPlaySheet } from './HowToPlaySheet';
@@ -94,7 +95,6 @@ interface GameFlowProps {
   players: Player[];
   currentPlayerId: string;
   isHost: boolean;
-  turnDuration: TurnDuration;
   gameStartConfig: GameStartConfig | null;
   /** Entering or coming back to this game: ask the host for `game:state`. */
   isRejoining: boolean;
@@ -150,7 +150,6 @@ export function GameFlow({
   players,
   currentPlayerId,
   isHost,
-  turnDuration,
   gameStartConfig,
   isRejoining,
   rejoinMode,
@@ -164,7 +163,6 @@ export function GameFlow({
   sound,
 }: GameFlowProps) {
   const totalRounds = normalizeDrawsPerPlayer(gameStartConfig?.totalRounds);
-  const wordCategory = normalizeWordCategory(gameStartConfig?.wordCategory);
   const roundSeed = gameStartConfig?.startedAt ?? 1;
   const gameMode: GameMode =
     gameStartConfig?.gameMode === 'teams' && gameStartConfig.teams ? 'teams' : 'classic';
@@ -236,7 +234,7 @@ export function GameFlow({
   const [secretWord, setSecretWord] = useState<string>(
     isTeamMode ? (gameStartConfig?.initialWord ?? '') : '',
   );
-  const [drawingSecondsLeft, setDrawingSecondsLeft] = useState<number>(turnDuration);
+  const [drawingSecondsLeft, setDrawingSecondsLeft] = useState<number>(DEFAULT_TURN_DURATION);
 
   const [liveStrokes, setLiveStrokes] = useState<DrawStroke[]>([]);
   const [rivalLiveStrokes, setRivalLiveStrokes] = useState<DrawStroke[]>([]);
@@ -566,13 +564,13 @@ export function GameFlow({
         setGuesses([]);
         setRecentWrongAttempts([]);
         setTurnEarnedPoints([]);
-        setDrawingSecondsLeft(turnDuration);
+        setDrawingSecondsLeft(DEFAULT_TURN_DURATION);
         setPhase('drawing');
         stateRef.current = {
           ...current,
           phase: 'drawing',
           secretWord: event.word,
-          drawingSecondsLeft: turnDuration,
+          drawingSecondsLeft: DEFAULT_TURN_DURATION,
         };
         return;
       }
@@ -612,10 +610,13 @@ export function GameFlow({
             }
             const winnerTeam = teamAssignments?.[event.playerId] ?? event.teamId;
             if (!winnerTeam) return;
-            const points = computeGuesserPoints(current.drawingSecondsLeft, turnDuration);
+            const points = computeGuesserPoints(
+              current.drawingSecondsLeft,
+              DEFAULT_TURN_DURATION,
+            );
             const elapsedSeconds = computeElapsedSeconds(
               current.drawingSecondsLeft,
-              turnDuration,
+              DEFAULT_TURN_DURATION,
             );
             emitTurnEnd(current.turnIndex, 'word_guessed', current.secretWord || null, {
               playerId: event.playerId,
@@ -630,7 +631,7 @@ export function GameFlow({
           if (event.playerId === current.drawerId) return;
           const { guesserPoints, drawerPoints, elapsedSeconds } = computeTurnScores(
             current.drawingSecondsLeft,
-            turnDuration,
+            DEFAULT_TURN_DURATION,
           );
           emitTurnEnd(current.turnIndex, 'word_guessed', current.secretWord || null, {
             playerId: event.playerId,
@@ -928,7 +929,7 @@ export function GameFlow({
         setGuesses([]);
         setRecentWrongAttempts([]);
         setTurnEarnedPoints([]);
-        setDrawingSecondsLeft(turnDuration);
+        setDrawingSecondsLeft(DEFAULT_TURN_DURATION);
 
         if (isTeamMode && event.teamDrawers) {
           const nextWord = event.secretWord ?? '';
@@ -945,7 +946,7 @@ export function GameFlow({
             drawerId: event.teamDrawers.blue,
             teamDrawers: event.teamDrawers,
             secretWord: nextWord,
-            drawingSecondsLeft: turnDuration,
+            drawingSecondsLeft: DEFAULT_TURN_DURATION,
           };
           return;
         }
@@ -960,7 +961,7 @@ export function GameFlow({
           round: event.round,
           drawerId: event.drawerId,
           secretWord: '',
-          drawingSecondsLeft: turnDuration,
+          drawingSecondsLeft: DEFAULT_TURN_DURATION,
         };
         return;
       }
@@ -1161,21 +1162,21 @@ export function GameFlow({
               : TEAM_INTRO_SECONDS;
           setSecretWord(event.secretWord);
           setTeamIntroSecondsLeft(nextIntroSeconds);
-          setDrawingSecondsLeft(turnDuration);
+          setDrawingSecondsLeft(DEFAULT_TURN_DURATION);
           setPhase('team-intro');
           stateRef.current = {
             ...nextState,
             phase: 'team-intro',
             secretWord: event.secretWord,
             teamIntroSecondsLeft: nextIntroSeconds,
-            drawingSecondsLeft: turnDuration,
+            drawingSecondsLeft: DEFAULT_TURN_DURATION,
           };
           return;
         }
 
         if (event.phase === 'choosing') {
           setSecretWord('');
-          setDrawingSecondsLeft(turnDuration);
+          setDrawingSecondsLeft(DEFAULT_TURN_DURATION);
           setPhase('choosing');
           stateRef.current = { ...nextState, phase: 'choosing', secretWord: '' };
           return;
@@ -1186,10 +1187,10 @@ export function GameFlow({
             skipYourTurnSoundForTurnRef.current = event.turnIndex;
             const nextSecondsLeft =
               typeof event.secondsLeft === 'number' && Number.isFinite(event.secondsLeft)
-                ? Math.max(0, Math.min(turnDuration, Math.round(event.secondsLeft)))
+                ? Math.max(0, Math.min(DEFAULT_TURN_DURATION, Math.round(event.secondsLeft)))
                 : isSameTurn
                   ? current.drawingSecondsLeft
-                  : turnDuration;
+                  : DEFAULT_TURN_DURATION;
             const preservedStrokes = isSameTurn
               ? drawerStrokesRef.current.map((s) => ({
                   ...s,
@@ -1460,7 +1461,6 @@ export function GameFlow({
   }, [
     subscribeGameEvents,
     currentPlayerId,
-    turnDuration,
     isTeamMode,
     teamAssignments,
     myTeam,
@@ -1505,14 +1505,14 @@ export function GameFlow({
     setGuesses([]);
     setRecentWrongAttempts([]);
     setTurnEarnedPoints([]);
-    setDrawingSecondsLeft(turnDuration);
+    setDrawingSecondsLeft(DEFAULT_TURN_DURATION);
     setPhase('drawing');
     stateRef.current = {
       ...stateRef.current,
       phase: 'drawing',
-      drawingSecondsLeft: turnDuration,
+      drawingSecondsLeft: DEFAULT_TURN_DURATION,
     };
-  }, [isTeamMode, phase, teamIntroSecondsLeft, turnDuration]);
+  }, [isTeamMode, phase, teamIntroSecondsLeft]);
 
   // Coming back to the game (reload or socket drop): wait for the host's state
   useEffect(() => {
@@ -1695,7 +1695,7 @@ export function GameFlow({
         });
 
         if (nextTeam) {
-          const nextWord = drawTeamWord(usedWordsRef.current, wordCategory);
+          const nextWord = drawTeamWord(usedWordsRef.current, DEFAULT_WORD_CATEGORY);
           sendGameEvent({
             type: 'turn:next',
             turnIndex: turnIndex + 1,
@@ -1755,7 +1755,6 @@ export function GameFlow({
     isHost,
     isTeamMode,
     teamAssignments,
-    wordCategory,
     phase,
     turnIndex,
     initialOrder,
@@ -2010,9 +2009,9 @@ export function GameFlow({
     () =>
       hintPositions.slice(
         0,
-        getVisibleHintCount(getHintCount(secretWord), drawingSecondsLeft, turnDuration),
+        getVisibleHintCount(getHintCount(secretWord), drawingSecondsLeft, DEFAULT_TURN_DURATION),
       ),
-    [hintPositions, secretWord, drawingSecondsLeft, turnDuration],
+    [hintPositions, secretWord, drawingSecondsLeft],
   );
 
   // SPEC 24: aviso destacado cuando te toca dibujar (deduplicado por turnIndex)
@@ -2140,7 +2139,6 @@ export function GameFlow({
           drawNumber={currentDrawerDrawNumber}
           initialSeconds={CHOOSE_WORD_SECONDS}
           totalChooseSeconds={CHOOSE_WORD_SECONDS}
-          wordCategory={wordCategory}
           usedWords={usedWords}
           onSubmitWord={handleSubmitWord}
           onTimeout={handleChooseWordTimeout}
@@ -2177,7 +2175,7 @@ export function GameFlow({
           secretWord={secretWord}
           round={round}
           totalRounds={totalRounds}
-          totalSeconds={turnDuration}
+          totalSeconds={DEFAULT_TURN_DURATION}
           secondsLeft={drawingSecondsLeft}
           recentAttempts={recentWrongAttempts}
           chat={guesses}
@@ -2208,7 +2206,7 @@ export function GameFlow({
           round={round}
           totalRounds={totalRounds}
           secretWord={secretWord}
-          totalSeconds={turnDuration}
+          totalSeconds={DEFAULT_TURN_DURATION}
           secondsLeft={drawingSecondsLeft}
           liveStrokes={liveStrokes}
           guesses={guesses}

@@ -4,7 +4,6 @@ export type TeamId = 'blue' | 'pink';
 export type TeamAssignments = Record<string, TeamId>;
 export type TeamDrawers = Record<TeamId, string>;
 export type TeamScores = Record<TeamId, number>;
-export type TurnDuration = 60 | 75 | 90;
 export type TotalRounds = 1 | 2 | 3;
 export type WordCategory =
   | 'variado'
@@ -25,9 +24,7 @@ export interface PresencePayload {
   nickname: string;
   joinedAt: number;
   roomStatus: RoomStatus;
-  turnDuration?: TurnDuration;
   totalRounds?: TotalRounds;
-  wordCategory?: WordCategory;
   gameMode?: GameMode;
 }
 
@@ -72,7 +69,6 @@ export interface GameStartConfig {
   turnOrder: string[];
   totalRounds: number;
   startedAt: number;
-  wordCategory?: WordCategory;
   gameMode?: GameMode;
   /** Asignación autoritativa playerId -> equipo en modo equipos. */
   teams?: TeamAssignments;
@@ -88,10 +84,8 @@ export type RoomBroadcastEvent =
       type: 'game:start';
       startedBy: string;
       startedAt: number;
-      turnDuration?: TurnDuration;
       turnOrder?: string[];
       totalRounds?: number;
-      wordCategory?: WordCategory;
       gameMode?: GameMode;
       teams?: TeamAssignments;
       initialWord?: string;
@@ -99,9 +93,7 @@ export type RoomBroadcastEvent =
   | { type: 'game:return_to_lobby'; triggeredBy: string }
   | {
       type: 'room:settings';
-      turnDuration: TurnDuration;
       totalRounds?: TotalRounds;
-      wordCategory?: WordCategory;
       gameMode?: GameMode;
       updatedBy: string;
     }
@@ -110,7 +102,6 @@ export type RoomBroadcastEvent =
   | {
       type: 'room:rejoin_accept';
       targetId: string;
-      turnDuration: TurnDuration;
       gameStartConfig: GameStartConfig;
     }
   | {
@@ -257,9 +248,7 @@ export type RoomErrorCode =
 export interface RoomState {
   code: string | null;
   status: RoomStatus;
-  turnDuration: TurnDuration;
   totalRounds: TotalRounds;
-  wordCategory: WordCategory;
   gameMode: GameMode;
   players: Player[];
   currentPlayerId: string;

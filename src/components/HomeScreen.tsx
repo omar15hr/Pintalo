@@ -353,7 +353,7 @@ export function HomeScreen({
       </button>
 
       <p className="mt-7 text-center text-[13px] font-medium text-ink">
-        De 3 a 12 jugadores · turnos de 60 a 90 s
+        De 3 a 12 jugadores · turnos de 90 s
       </p>
 
       <HowToPlaySheet open={isHelpOpen} onClose={closeHelp} />

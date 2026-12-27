@@ -22,7 +22,7 @@ import {
   CHOOSE_WORD_SECONDS,
   DEFAULT_GAME_MODE,
   DEFAULT_TOTAL_ROUNDS,
-  DEFAULT_WORD_CATEGORY,
+  DEFAULT_TURN_DURATION,
   TEAM_INTRO_SECONDS,
 } from './lib/constants';
 import { normalizeRoomCode } from './lib/roomCode';
@@ -38,8 +38,6 @@ import type {
   TeamId,
   TeamScores,
   TotalRounds,
-  TurnDuration,
-  WordCategory,
 } from './types/room';
 
 const ERROR_MESSAGES: Record<RoomErrorCode, string> = {
@@ -411,9 +409,7 @@ function updateRoomQueryParam(code: string | null): string {
 
 function PreviewRouter({ screen, sound }: { screen: string; sound: SoundControls }) {
   const [step, setStep] = useState(screen);
-  const [turnDuration, setTurnDuration] = useState<TurnDuration>(75);
   const [totalRounds, setTotalRounds] = useState<TotalRounds>(DEFAULT_TOTAL_ROUNDS);
-  const [wordCategory, setWordCategory] = useState<WordCategory>(DEFAULT_WORD_CATEGORY);
   const [initialTeamsFlag] = useState(() => screen === '10' || getPreviewTeamsEnabledFromUrl());
   const [gameMode, setGameMode] = useState<GameMode>(() =>
     screen === '10' || getPreviewTeamsEnabledFromUrl() ? 'teams' : DEFAULT_GAME_MODE,
@@ -567,13 +563,9 @@ function PreviewRouter({ screen, sound }: { screen: string; sound: SoundControls
         hostId={isGuest ? 'p-martina' : 'p-sofia'}
         isHost={!isGuest}
         canStartGame={!isGuest}
-        turnDuration={turnDuration}
         totalRounds={totalRounds}
-        wordCategory={wordCategory}
         gameMode={gameMode}
-        onChangeTurnDuration={async (d) => setTurnDuration(d)}
         onChangeTotalRounds={async (r) => setTotalRounds(r)}
-        onChangeWordCategory={async (c) => setWordCategory(c)}
         onChangeGameMode={async (m) => {
           if (m === 'teams' && !canUseTeamMode(lobbyPlayers.length)) return;
           setGameMode(m);
@@ -605,7 +597,6 @@ function PreviewRouter({ screen, sound }: { screen: string; sound: SoundControls
         initialSeconds={CHOOSE_WORD_SECONDS}
         totalChooseSeconds={CHOOSE_WORD_SECONDS}
         initialWord="jirafa"
-        wordCategory={wordCategory}
         usedWords={PREVIEW_USED_WORDS}
         onSubmitWord={() => setStep('4')}
         onOpenRoomMenu={handleOpenRoomMenu}
@@ -619,7 +610,7 @@ function PreviewRouter({ screen, sound }: { screen: string; sound: SoundControls
         secretWord="JIRAFA"
         round={previewRound}
         totalRounds={totalRounds}
-        totalSeconds={75}
+        totalSeconds={DEFAULT_TURN_DURATION}
         initialSeconds={47}
         recentAttempts={['caballo', 'llama', 'dinosaurio']}
         chat={isTeamPreview ? PREVIEW_TEAM_GUESSES : undefined}
@@ -648,7 +639,7 @@ function PreviewRouter({ screen, sound }: { screen: string; sound: SoundControls
         round={previewRound}
         totalRounds={totalRounds}
         secretWord="jirafa"
-        totalSeconds={75}
+        totalSeconds={DEFAULT_TURN_DURATION}
         initialSeconds={32}
         liveStrokes={previewStrokes}
         initialGuesses={isTeamPreview ? PREVIEW_TEAM_GUESSES : PREVIEW_GUESSES}
@@ -852,7 +843,6 @@ export default function App() {
         players={room.players}
         currentPlayerId={room.currentPlayerId}
         isHost={room.isHost}
-        turnDuration={room.turnDuration}
         gameStartConfig={room.gameStartConfig}
         isRejoining={room.isRejoining}
         rejoinMode={room.rejoinMode}
@@ -875,13 +865,9 @@ export default function App() {
         hostId={room.hostId}
         isHost={room.isHost}
         canStartGame={room.canStartGame}
-        turnDuration={room.turnDuration}
         totalRounds={room.totalRounds}
-        wordCategory={room.wordCategory}
         gameMode={room.gameMode}
-        onChangeTurnDuration={room.setTurnDuration}
         onChangeTotalRounds={room.setTotalRounds}
-        onChangeWordCategory={room.setWordCategory}
         onChangeGameMode={room.setGameMode}
         onStartGame={room.startGame}
         onLeaveRoom={handleLeaveRoom}

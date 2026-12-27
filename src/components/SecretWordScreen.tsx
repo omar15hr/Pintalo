@@ -7,8 +7,7 @@ import {
   DEFAULT_WORD_CATEGORY,
 } from '../lib/constants';
 import { toWordKey } from '../lib/text';
-import { drawWordSuggestions, getWordCategoryLabel } from '../lib/wordSuggestions';
-import type { WordCategory } from '../types/room';
+import { drawWordSuggestions } from '../lib/wordSuggestions';
 import { RoomMenuButton } from './RoomMenuButton';
 import { SoundToggleButton } from './SoundToggleButton';
 import { TimeBar } from './TimeBar';
@@ -21,7 +20,6 @@ interface SecretWordScreenProps {
   initialSeconds?: number;
   totalChooseSeconds?: number;
   initialWord?: string;
-  wordCategory?: WordCategory;
   usedWords?: readonly string[];
   onSubmitWord: (word: string) => void;
   onTimeout?: () => void;
@@ -47,7 +45,6 @@ export function SecretWordScreen({
   initialSeconds = CHOOSE_WORD_SECONDS,
   totalChooseSeconds = CHOOSE_WORD_SECONDS,
   initialWord = '',
-  wordCategory = DEFAULT_WORD_CATEGORY,
   usedWords = [],
   onSubmitWord,
   onTimeout,
@@ -60,7 +57,7 @@ export function SecretWordScreen({
   const [word, setWord] = useState(initialWord);
   const [pickedSuggestion, setPickedSuggestion] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<string[]>(() =>
-    drawWordSuggestions({ category: wordCategory, excludeWords: usedWords }),
+    drawWordSuggestions({ category: DEFAULT_WORD_CATEGORY, excludeWords: usedWords }),
   );
   const [secondsLeft, setSecondsLeft] = useState(initialSeconds);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -164,12 +161,11 @@ export function SecretWordScreen({
   const displayedError = isAlreadyUsed
     ? 'Esa palabra ya se jugó en esta partida. Elige otra.'
     : validationError;
-  const categoryLabel = getWordCategoryLabel(wordCategory);
 
   const handleRefreshSuggestions = () => {
     setSuggestions((prev) =>
       drawWordSuggestions({
-        category: wordCategory,
+        category: DEFAULT_WORD_CATEGORY,
         excludeWords: usedWords,
         avoidWords: prev,
       }),
@@ -337,7 +333,7 @@ export function SecretWordScreen({
         <div className="mt-4" role="group" aria-labelledby="word-suggestions-label">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p id="word-suggestions-label" className="text-[13px] font-bold text-muted">
-              ¿Sin ideas? · {categoryLabel}
+              ¿Sin ideas?
             </p>
             <button
               type="button"

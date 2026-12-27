@@ -7,13 +7,11 @@ import {
   MIN_TEAM_PLAYERS,
   ROOM_CODE_COLORS,
   TOTAL_ROUNDS_OPTIONS,
-  TURN_DURATION_OPTIONS,
   getAvatarColor,
 } from '../lib/constants';
 import { copyTextToClipboard, shareRoomLink } from '../lib/share';
 import { canUseTeamMode } from '../lib/teams';
-import { WORD_CATEGORY_OPTIONS } from '../lib/wordSuggestions';
-import type { GameMode, Player, TotalRounds, TurnDuration, WordCategory } from '../types/room';
+import type { GameMode, Player, TotalRounds } from '../types/room';
 import { HowToPlaySheet } from './HowToPlaySheet';
 import { SoundToggleButton } from './SoundToggleButton';
 
@@ -24,13 +22,9 @@ interface LobbyScreenProps {
   hostId: string | null;
   isHost: boolean;
   canStartGame: boolean;
-  turnDuration: TurnDuration;
   totalRounds: TotalRounds;
-  wordCategory: WordCategory;
   gameMode: GameMode;
-  onChangeTurnDuration: (duration: TurnDuration) => Promise<void>;
   onChangeTotalRounds: (rounds: TotalRounds) => Promise<void>;
-  onChangeWordCategory: (category: WordCategory) => Promise<void>;
   onChangeGameMode: (mode: GameMode) => Promise<void>;
   onStartGame: () => Promise<void>;
   onLeaveRoom: () => Promise<void>;
@@ -44,13 +38,9 @@ export function LobbyScreen({
   hostId,
   isHost,
   canStartGame,
-  turnDuration,
   totalRounds,
-  wordCategory,
   gameMode,
-  onChangeTurnDuration,
   onChangeTotalRounds,
-  onChangeWordCategory,
   onChangeGameMode,
   onStartGame,
   onLeaveRoom,
@@ -246,29 +236,6 @@ export function LobbyScreen({
       </section>
 
       <section className="mt-5">
-        <p className="mb-2.5 text-[14px] font-bold text-ink">Tiempo por turno</p>
-        <div className="grid grid-cols-3 gap-2.5">
-          {TURN_DURATION_OPTIONS.map((seconds) => {
-            const selected = turnDuration === seconds;
-            return (
-              <button
-                key={seconds}
-                type="button"
-                disabled={!isHost}
-                aria-pressed={selected}
-                onClick={() => void onChangeTurnDuration(seconds)}
-                className={`h-11.5 rounded-[14px] border-2 border-ink text-[15px] font-bold text-ink transition ${
-                  selected ? 'bg-sun' : 'bg-paper enabled:hover:bg-paint-soft'
-                } disabled:cursor-default`}
-              >
-                {seconds} s
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      <section className="mt-4">
         <p className="mb-2.5 text-[14px] font-bold text-ink">Dibujos por jugador</p>
         <div className="grid grid-cols-3 gap-2.5">
           {TOTAL_ROUNDS_OPTIONS.map((rounds) => {
@@ -326,29 +293,6 @@ export function LobbyScreen({
             Equipos necesita cantidad par de jugadores (mín. {MIN_TEAM_PLAYERS})
           </p>
         )}
-      </section>
-
-      <section className="mt-4">
-        <p className="mb-2.5 text-[14px] font-bold text-ink">Temática de palabras</p>
-        <div className="grid grid-cols-2 gap-2.5">
-          {WORD_CATEGORY_OPTIONS.map((option) => {
-            const selected = wordCategory === option.id;
-            return (
-              <button
-                key={option.id}
-                type="button"
-                disabled={!isHost}
-                aria-pressed={selected}
-                onClick={() => void onChangeWordCategory(option.id)}
-                className={`min-h-11.5 rounded-[14px] border-2 border-ink px-2.5 py-2 text-center text-[14px] leading-tight font-bold text-ink transition ${
-                  selected ? 'bg-sun' : 'bg-paper enabled:hover:bg-paint-soft'
-                } disabled:cursor-default`}
-              >
-                {option.label}
-              </button>
-            );
-          })}
-        </div>
       </section>
 
       <footer className="mt-auto pt-6">
