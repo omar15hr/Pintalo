@@ -76,7 +76,7 @@ export function TurnAnnouncement({ announcement }: TurnAnnouncementProps) {
   return (
     <div
       role="status"
-      className="announcement-backdrop pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden bg-paper/70 [container-type:size]"
+      className="announcement-backdrop pointer-events-none absolute inset-0 z-20 flex items-center justify-center overflow-hidden bg-paper/70 [container-type:size]"
     >
       {showConfetti &&
         CONFETTI_STYLES.map((style, i) => (

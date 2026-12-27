@@ -70,6 +70,158 @@ const PREVIEW_TEAM_GUESSES: GuessItem[] = [
   { id: 't1', playerName: 'Tú', text: 'cebra', status: 'close', isOwn: true },
 ];
 
+/** Dibujo de ejemplo (casa + sol) en coordenadas normalizadas [0, 1] para la miniatura rival (SPEC 27). */
+const PREVIEW_RIVAL_STROKES: DrawStroke[] = [
+  {
+    id: 'rival-grass',
+    color: '#12B552',
+    sizeRatio: 0.032,
+    points: [
+      { x: 0.1, y: 0.82 },
+      { x: 0.36, y: 0.79 },
+      { x: 0.66, y: 0.8 },
+      { x: 0.9, y: 0.82 },
+    ],
+  },
+  {
+    id: 'rival-sun',
+    color: '#FFC400',
+    sizeRatio: 0.03,
+    points: [
+      { x: 0.28, y: 0.21 },
+      { x: 0.269, y: 0.25 },
+      { x: 0.24, y: 0.279 },
+      { x: 0.2, y: 0.29 },
+      { x: 0.16, y: 0.279 },
+      { x: 0.131, y: 0.25 },
+      { x: 0.12, y: 0.21 },
+      { x: 0.131, y: 0.17 },
+      { x: 0.16, y: 0.141 },
+      { x: 0.2, y: 0.13 },
+      { x: 0.24, y: 0.141 },
+      { x: 0.269, y: 0.17 },
+      { x: 0.28, y: 0.21 },
+    ],
+  },
+  {
+    id: 'rival-wall-left',
+    color: '#1D1B2E',
+    sizeRatio: 0.028,
+    points: [
+      { x: 0.31, y: 0.49 },
+      { x: 0.31, y: 0.8 },
+    ],
+  },
+  {
+    id: 'rival-wall-right',
+    color: '#1D1B2E',
+    sizeRatio: 0.028,
+    points: [
+      { x: 0.79, y: 0.49 },
+      { x: 0.79, y: 0.8 },
+    ],
+  },
+  {
+    id: 'rival-wall-bottom',
+    color: '#1D1B2E',
+    sizeRatio: 0.028,
+    points: [
+      { x: 0.31, y: 0.8 },
+      { x: 0.79, y: 0.8 },
+    ],
+  },
+  {
+    id: 'rival-roof-left',
+    color: '#F0263C',
+    sizeRatio: 0.032,
+    points: [
+      { x: 0.23, y: 0.49 },
+      { x: 0.55, y: 0.2 },
+    ],
+  },
+  {
+    id: 'rival-roof-right',
+    color: '#F0263C',
+    sizeRatio: 0.032,
+    points: [
+      { x: 0.55, y: 0.2 },
+      { x: 0.87, y: 0.49 },
+    ],
+  },
+  {
+    id: 'rival-roof-base',
+    color: '#F0263C',
+    sizeRatio: 0.032,
+    points: [
+      { x: 0.23, y: 0.49 },
+      { x: 0.87, y: 0.49 },
+    ],
+  },
+  {
+    id: 'rival-door-left',
+    color: '#9A5526',
+    sizeRatio: 0.028,
+    points: [
+      { x: 0.58, y: 0.8 },
+      { x: 0.58, y: 0.6 },
+    ],
+  },
+  {
+    id: 'rival-door-top',
+    color: '#9A5526',
+    sizeRatio: 0.028,
+    points: [
+      { x: 0.58, y: 0.6 },
+      { x: 0.71, y: 0.6 },
+    ],
+  },
+  {
+    id: 'rival-door-right',
+    color: '#9A5526',
+    sizeRatio: 0.028,
+    points: [
+      { x: 0.71, y: 0.6 },
+      { x: 0.71, y: 0.8 },
+    ],
+  },
+  {
+    id: 'rival-window-top',
+    color: '#1F6BFF',
+    sizeRatio: 0.026,
+    points: [
+      { x: 0.38, y: 0.56 },
+      { x: 0.5, y: 0.56 },
+    ],
+  },
+  {
+    id: 'rival-window-right',
+    color: '#1F6BFF',
+    sizeRatio: 0.026,
+    points: [
+      { x: 0.5, y: 0.56 },
+      { x: 0.5, y: 0.68 },
+    ],
+  },
+  {
+    id: 'rival-window-bottom',
+    color: '#1F6BFF',
+    sizeRatio: 0.026,
+    points: [
+      { x: 0.5, y: 0.68 },
+      { x: 0.38, y: 0.68 },
+    ],
+  },
+  {
+    id: 'rival-window-left',
+    color: '#1F6BFF',
+    sizeRatio: 0.026,
+    points: [
+      { x: 0.38, y: 0.68 },
+      { x: 0.38, y: 0.56 },
+    ],
+  },
+];
+
 const PREVIEW_GUESSES: GuessItem[] = [
   { id: '0', playerName: 'Camila', text: 'perro', status: 'normal' },
   { id: '1', playerName: 'Diego', text: 'caballo', status: 'normal' },
@@ -268,6 +420,7 @@ function PreviewRouter({ screen, sound }: { screen: string; sound: SoundControls
   );
   const [previewTeamId] = useState<TeamId>(() => getPreviewTeamIdFromUrl());
   const [previewStrokes, setPreviewStrokes] = useState<DrawStroke[] | undefined>(undefined);
+  const [rivalPipCollapsed, setRivalPipCollapsed] = useState<boolean>(false);
   const [isGuest] = useState(() => getPreviewGuestFromUrl());
   const [announcement] = useState<Announcement | null>(() =>
     getPreviewAnnouncementFromUrl(
@@ -293,6 +446,7 @@ function PreviewRouter({ screen, sound }: { screen: string; sound: SoundControls
 
   const previewRound = Math.min(2, totalRounds);
   const isTeamPreview = gameMode === 'teams';
+  const previewRivalTeamId = isTeamPreview ? getOpposingTeam(previewTeamId) : undefined;
   const isGamePreview = step !== '1' && step !== '2' && step !== '7';
   const exitContext: ExitDialogContext =
     step === '1' || step === '7' ? 'home' : step === '2' ? 'lobby' : 'game';
@@ -473,6 +627,10 @@ function PreviewRouter({ screen, sound }: { screen: string; sound: SoundControls
         locked={announcement !== null}
         announcement={announcement}
         teamId={isTeamPreview ? previewTeamId : undefined}
+        rivalTeamId={previewRivalTeamId}
+        rivalLiveStrokes={isTeamPreview ? PREVIEW_RIVAL_STROKES : undefined}
+        rivalPipCollapsed={rivalPipCollapsed}
+        onToggleRivalPip={() => setRivalPipCollapsed((prev) => !prev)}
         onViewAsGuesser={(_dataUrl, drawnStrokes) => {
           setPreviewStrokes(drawnStrokes.length > 0 ? drawnStrokes : undefined);
           setStep('5');
@@ -501,6 +659,10 @@ function PreviewRouter({ screen, sound }: { screen: string; sound: SoundControls
         announcement={announcement}
         previewKeyboardOpen={keyboardOpen}
         teamId={isTeamPreview ? previewTeamId : undefined}
+        rivalTeamId={previewRivalTeamId}
+        rivalLiveStrokes={isTeamPreview ? PREVIEW_RIVAL_STROKES : undefined}
+        rivalPipCollapsed={rivalPipCollapsed}
+        onToggleRivalPip={() => setRivalPipCollapsed((prev) => !prev)}
         onFinishGame={() => setStep('6')}
         onOpenRoomMenu={handleOpenRoomMenu}
         isRoomMenuOpen={isRoomMenuOpen}

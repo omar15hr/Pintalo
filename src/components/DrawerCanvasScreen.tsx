@@ -21,6 +21,7 @@ import type { DrawStroke, NormalizedPoint, TeamId } from '../types/room';
 import { ChatFeed } from './ChatFeed';
 import { CountdownRing } from './CountdownRing';
 import type { GuessItem } from './GuesserScreen';
+import { RivalBoardPip } from './RivalBoardPip';
 import { RoomMenuButton } from './RoomMenuButton';
 import { SoundToggleButton } from './SoundToggleButton';
 import { TimeBar } from './TimeBar';
@@ -57,6 +58,11 @@ interface DrawerCanvasScreenProps {
   initialStrokes?: DrawStroke[];
   /** Equipo del dibujante en modo por equipos (SPEC 26). */
   teamId?: TeamId;
+  /** Equipo contrario cuya pizarra se muestra en la miniatura (SPEC 27). */
+  rivalTeamId?: TeamId;
+  rivalLiveStrokes?: DrawStroke[];
+  rivalPipCollapsed?: boolean;
+  onToggleRivalPip?: () => void;
   onOpenRoomMenu?: () => void;
   isRoomMenuOpen?: boolean;
   sound?: SoundControls;
@@ -83,6 +89,10 @@ export function DrawerCanvasScreen({
   announcement = null,
   initialStrokes,
   teamId,
+  rivalTeamId,
+  rivalLiveStrokes = [],
+  rivalPipCollapsed = false,
+  onToggleRivalPip,
   onOpenRoomMenu,
   isRoomMenuOpen = false,
   sound,
@@ -484,7 +494,7 @@ export function DrawerCanvasScreen({
       >
         <div
           ref={containerRef}
-          className={`relative aspect-[1.06/1] w-full overflow-hidden border-2 border-ink bg-paper ${
+          className={`relative aspect-[1.06/1] w-full overflow-hidden border-2 border-ink bg-paper [container-type:inline-size] ${
             teamMeta
               ? 'rounded-[18px]'
               : 'rounded-[22px] shadow-[4px_5px_0_var(--color-ink)]'
@@ -531,6 +541,20 @@ export function DrawerCanvasScreen({
             aria-disabled={locked}
             className={`h-full w-full touch-none ${locked ? 'cursor-not-allowed' : ''} ${showPreviewIllustration ? 'opacity-0' : 'opacity-100'}`}
           />
+
+          {rivalTeamId && (
+            <RivalBoardPip
+              teamId={rivalTeamId}
+              strokes={rivalLiveStrokes}
+              collapsed={rivalPipCollapsed}
+              onToggleCollapsed={() => {
+                disarmClear();
+                onToggleRivalPip?.();
+              }}
+              dimmed={hasActiveStroke && !locked}
+              locked={locked}
+            />
+          )}
 
           {announcement && <TurnAnnouncement announcement={announcement} />}
         </div>

@@ -22,6 +22,7 @@ import { isCloseGuess, isCorrectGuess } from '../lib/text';
 import type { DrawStroke, TeamId } from '../types/room';
 import { ChatFeed } from './ChatFeed';
 import { CountdownRing } from './CountdownRing';
+import { RivalBoardPip } from './RivalBoardPip';
 import { RoomMenuButton } from './RoomMenuButton';
 import { SoundToggleButton } from './SoundToggleButton';
 import { TurnAnnouncement, type Announcement } from './TurnAnnouncement';
@@ -67,6 +68,11 @@ interface GuesserScreenProps {
   previewKeyboardOpen?: boolean;
   /** Equipo del adivinador en modo por equipos (SPEC 26). */
   teamId?: TeamId;
+  /** Equipo contrario cuya pizarra se muestra en la miniatura (SPEC 27). */
+  rivalTeamId?: TeamId;
+  rivalLiveStrokes?: DrawStroke[];
+  rivalPipCollapsed?: boolean;
+  onToggleRivalPip?: () => void;
   onOpenRoomMenu?: () => void;
   isRoomMenuOpen?: boolean;
   sound?: SoundControls;
@@ -98,6 +104,10 @@ export function GuesserScreen({
   announcement = null,
   previewKeyboardOpen = false,
   teamId,
+  rivalTeamId,
+  rivalLiveStrokes = [],
+  rivalPipCollapsed = false,
+  onToggleRivalPip,
   onOpenRoomMenu,
   isRoomMenuOpen = false,
   sound,
@@ -456,6 +466,17 @@ export function GuesserScreen({
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-[14px] font-medium text-muted">
           Esperando trazos de {drawerName}...
         </div>
+      )}
+
+      {rivalTeamId && (
+        <RivalBoardPip
+          teamId={rivalTeamId}
+          strokes={rivalLiveStrokes}
+          collapsed={rivalPipCollapsed}
+          onToggleCollapsed={() => onToggleRivalPip?.()}
+          compact={keyboardUi}
+          locked={locked}
+        />
       )}
 
       {announcement && <TurnAnnouncement announcement={announcement} />}

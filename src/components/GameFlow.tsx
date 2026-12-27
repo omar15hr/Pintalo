@@ -55,6 +55,7 @@ import {
   applyTeamTurnDrawCounts,
   canUseTeamMode,
   createInitialTeamScores,
+  getOpposingTeam,
   getTeamMemberIds,
   selectNextTeamTurn,
 } from '../lib/teams';
@@ -173,6 +174,7 @@ export function GameFlow({
     : null;
   const myTeam: TeamId | null =
     isTeamMode && teamAssignments ? (teamAssignments[currentPlayerId] ?? null) : null;
+  const opposingTeam: TeamId | null = isTeamMode && myTeam ? getOpposingTeam(myTeam) : null;
 
   const [initialOrder] = useState<string[]>(() =>
     normalizeTurnOrder(
@@ -237,6 +239,8 @@ export function GameFlow({
   const [drawingSecondsLeft, setDrawingSecondsLeft] = useState<number>(turnDuration);
 
   const [liveStrokes, setLiveStrokes] = useState<DrawStroke[]>([]);
+  const [rivalLiveStrokes, setRivalLiveStrokes] = useState<DrawStroke[]>([]);
+  const [rivalPipCollapsed, setRivalPipCollapsed] = useState<boolean>(false);
   const [restoredDrawerStrokes, setRestoredDrawerStrokes] = useState<DrawStroke[]>([]);
   const [guesses, setGuesses] = useState<GuessItem[]>([]);
   const [recentWrongAttempts, setRecentWrongAttempts] = useState<string[]>([]);
@@ -361,6 +365,9 @@ export function GameFlow({
   // Guessers: synchronously-updated stroke count / ids (state may not be rendered yet)
   const liveStrokeIdsRef = useRef<string[]>([]);
   const lastSyncRequestRef = useRef<number>(0);
+  // Team mode: independent live tracking and sync throttle for the opposing team's board (SPEC 27)
+  const rivalLiveStrokeIdsRef = useRef<string[]>([]);
+  const lastRivalSyncRequestRef = useRef<number>(0);
   /** Coming back to the game: whether the host's `game:state` already arrived. */
   const gameStateReceivedRef = useRef(!isRejoining);
   /** Evita disparar `'your_turn'` de forma retroactiva al reconectarse en mitad de `drawing`. */
@@ -433,6 +440,26 @@ export function GameFlow({
     },
     [sendGameEvent, currentPlayerId, isTeamMode, myTeam],
   );
+
+  const requestRivalSync = useCallback(
+    (forTurnIndex: number, force = false) => {
+      if (!isTeamMode || !opposingTeam) return;
+      const now = Date.now();
+      if (!force && now - lastRivalSyncRequestRef.current < SYNC_REQUEST_THROTTLE_MS) return;
+      lastRivalSyncRequestRef.current = now;
+      sendGameEvent({
+        type: 'turn:sync_request',
+        turnIndex: forTurnIndex,
+        requesterId: currentPlayerId,
+        teamId: opposingTeam,
+      });
+    },
+    [sendGameEvent, currentPlayerId, isTeamMode, opposingTeam],
+  );
+
+  const handleToggleRivalPip = useCallback(() => {
+    setRivalPipCollapsed((prev) => !prev);
+  }, []);
 
   const sendSync = useCallback(
     (targetId?: string) => {
@@ -878,6 +905,7 @@ export function GameFlow({
         lastWrongGuessAtByPlayerRef.current.clear();
         drawerStrokesRef.current = [];
         liveStrokeIdsRef.current = [];
+        rivalLiveStrokeIdsRef.current = [];
         scoresRef.current = event.scores;
         drawCountsRef.current = event.drawCounts;
         if (isTeamMode && event.teamScores) {
@@ -895,6 +923,7 @@ export function GameFlow({
         setLeftDrawerName(null);
         setAnnouncement(null);
         setLiveStrokes([]);
+        setRivalLiveStrokes([]);
         setRestoredDrawerStrokes([]);
         setGuesses([]);
         setRecentWrongAttempts([]);
@@ -947,6 +976,8 @@ export function GameFlow({
           teamScoresRef.current = event.teamScores;
           setTeamScores(event.teamScores);
         }
+        rivalLiveStrokeIdsRef.current = [];
+        setRivalLiveStrokes([]);
         setRestoredDrawerStrokes([]);
         setPhase('results');
         stateRef.current = { ...current, phase: 'results' };
@@ -1074,7 +1105,9 @@ export function GameFlow({
 
         if (event.phase === 'results') {
           drawerStrokesRef.current = [];
+          rivalLiveStrokeIdsRef.current = [];
           setRestoredDrawerStrokes([]);
+          setRivalLiveStrokes([]);
           setPhase('results');
           stateRef.current = { ...current, phase: 'results', teamDrawers: nextTeamDrawers };
           return;
@@ -1099,7 +1132,9 @@ export function GameFlow({
           setRestoredDrawerStrokes([]);
         }
         liveStrokeIdsRef.current = [];
+        rivalLiveStrokeIdsRef.current = [];
         setLiveStrokes([]);
+        setRivalLiveStrokes([]);
         setTurnIndex(event.turnIndex);
         setRound(event.round);
         setDrawerId(event.drawerId);
@@ -1172,6 +1207,9 @@ export function GameFlow({
               drawingSecondsLeft: nextSecondsLeft,
             };
             sendSync();
+            if (isTeamMode && opposingTeam) {
+              requestRivalSync(event.turnIndex, true);
+            }
             return;
           }
 
@@ -1181,6 +1219,9 @@ export function GameFlow({
           setRejoinAwaitingFollowUp(true);
           stateRef.current = { ...nextState, secretWord: event.secretWord };
           requestSync(event.turnIndex, true);
+          if (isTeamMode && opposingTeam) {
+            requestRivalSync(event.turnIndex, true);
+          }
           return;
         }
 
@@ -1206,6 +1247,33 @@ export function GameFlow({
 
       if (event.type === 'turn:sync') {
         if (event.senderId === currentPlayerId) return;
+
+        // SPEC 27: trazos del equipo contrario — nunca altera fase, reloj, palabra ni lienzo propio.
+        if (isTeamMode && opposingTeam && event.teamId === opposingTeam) {
+          if (event.turnIndex !== current.turnIndex) return;
+          const isForMe = !event.targetId || event.targetId === currentPlayerId;
+          const canAcceptDuringRejoin =
+            current.phase === 'rejoining' &&
+            gameStateReceivedRef.current &&
+            turnEndAppliedRef.current < event.turnIndex &&
+            Boolean(event.strokes && isForMe);
+          if (current.phase !== 'drawing' && !canAcceptDuringRejoin) return;
+
+          if (event.strokes) {
+            if (!isForMe) return;
+            rivalLiveStrokeIdsRef.current = event.strokes.map((s) => s.id);
+            setRivalLiveStrokes(event.strokes);
+            return;
+          }
+          if (
+            current.phase === 'drawing' &&
+            event.strokeCount !== rivalLiveStrokeIdsRef.current.length
+          ) {
+            requestRivalSync(event.turnIndex);
+          }
+          return;
+        }
+
         if (isTeamMode && event.teamId !== myTeam) return;
         if (event.turnIndex < current.turnIndex) return;
         const sameTurn = event.turnIndex === current.turnIndex;
@@ -1233,6 +1301,8 @@ export function GameFlow({
             nearMissIdsRef.current.clear();
             lastSubmittedGuessAtRef.current = 0;
             lastWrongGuessAtByPlayerRef.current.clear();
+            rivalLiveStrokeIdsRef.current = [];
+            setRivalLiveStrokes([]);
             setGuesses([]);
             setRecentWrongAttempts([]);
             setTurnEarnedPoints([]);
@@ -1270,6 +1340,9 @@ export function GameFlow({
           if (strokes.length !== event.strokeCount) {
             requestSync(event.turnIndex, true);
           }
+          if (isTeamMode && opposingTeam && rivalLiveStrokeIdsRef.current.length === 0) {
+            requestRivalSync(event.turnIndex);
+          }
           return;
         }
 
@@ -1292,6 +1365,50 @@ export function GameFlow({
 
       // Live drawing events (ignore our own broadcasts; drawer renders locally)
       if (event.senderId === currentPlayerId) return;
+
+      // SPEC 27: trazos en vivo del equipo contrario (tanto para adivinadores como para el dibujante).
+      if (isTeamMode && opposingTeam && event.teamId === opposingTeam) {
+        if (current.phase !== 'drawing' || event.turnIndex !== current.turnIndex) return;
+        if (event.type === 'draw:stroke_start') {
+          if (rivalLiveStrokeIdsRef.current.includes(event.strokeId)) return;
+          rivalLiveStrokeIdsRef.current = [...rivalLiveStrokeIdsRef.current, event.strokeId];
+          setRivalLiveStrokes((prev) => {
+            if (prev.some((s) => s.id === event.strokeId)) return prev;
+            return [
+              ...prev,
+              {
+                id: event.strokeId,
+                color: event.color,
+                sizeRatio: event.sizeRatio,
+                points: [event.point],
+              },
+            ];
+          });
+        } else if (event.type === 'draw:stroke_points') {
+          if (!rivalLiveStrokeIdsRef.current.includes(event.strokeId)) {
+            requestRivalSync(event.turnIndex);
+            return;
+          }
+          setRivalLiveStrokes((prev) => {
+            const idx = prev.findIndex((s) => s.id === event.strokeId);
+            if (idx === -1) return prev;
+            const next = [...prev];
+            next[idx] = {
+              ...next[idx],
+              points: [...next[idx].points, ...event.points],
+            };
+            return next;
+          });
+        } else if (event.type === 'draw:undo') {
+          rivalLiveStrokeIdsRef.current = rivalLiveStrokeIdsRef.current.slice(0, -1);
+          setRivalLiveStrokes((prev) => prev.slice(0, -1));
+        } else if (event.type === 'draw:clear') {
+          rivalLiveStrokeIdsRef.current = [];
+          setRivalLiveStrokes([]);
+        }
+        return;
+      }
+
       if (isTeamMode && event.teamId !== myTeam) return;
       if (event.turnIndex < current.turnIndex) return;
       if (event.turnIndex > current.turnIndex || current.phase !== 'drawing') {
@@ -1347,9 +1464,11 @@ export function GameFlow({
     isTeamMode,
     teamAssignments,
     myTeam,
+    opposingTeam,
     getMyActiveDrawerId,
     getPlayerMeta,
     requestSync,
+    requestRivalSync,
     sendSync,
     emitTurnEnd,
     ensureLateJoinersInitialized,
@@ -1376,10 +1495,12 @@ export function GameFlow({
     if (!isTeamMode || phase !== 'team-intro' || teamIntroSecondsLeft > 0) return;
     drawerStrokesRef.current = [];
     liveStrokeIdsRef.current = [];
+    rivalLiveStrokeIdsRef.current = [];
     nearMissIdsRef.current.clear();
     lastSubmittedGuessAtRef.current = 0;
     lastWrongGuessAtByPlayerRef.current.clear();
     setLiveStrokes([]);
+    setRivalLiveStrokes([]);
     setRestoredDrawerStrokes([]);
     setGuesses([]);
     setRecentWrongAttempts([]);
@@ -1469,14 +1590,17 @@ export function GameFlow({
     return () => window.clearInterval(timer);
   }, [isCurrentDrawer, isTeamMode, phase, turnIndex, sendSync]);
 
-  // Guessers: when the tab/app comes back to the foreground, ask for a fresh snapshot
+  // When the tab/app comes back to the foreground, ask for fresh canvas snapshots
   useEffect(() => {
-    if (isCurrentDrawer) return;
+    if (isCurrentDrawer && !(isTeamMode && opposingTeam)) return;
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return;
       const current = stateRef.current;
-      if (current.phase === 'choosing' || current.phase === 'drawing') {
+      if (!isCurrentDrawer && (current.phase === 'choosing' || current.phase === 'drawing')) {
         requestSync(current.turnIndex, true);
+      }
+      if (isTeamMode && opposingTeam && current.phase === 'drawing') {
+        requestRivalSync(current.turnIndex, true);
       }
     };
     document.addEventListener('visibilitychange', onVisible);
@@ -1485,7 +1609,7 @@ export function GameFlow({
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('online', onVisible);
     };
-  }, [isCurrentDrawer, requestSync]);
+  }, [isCurrentDrawer, isTeamMode, opposingTeam, requestSync, requestRivalSync]);
 
   // Countdown timer during drawing phase
   useEffect(() => {
@@ -2066,6 +2190,10 @@ export function GameFlow({
           announcement={locked ? announcement : null}
           initialStrokes={restoredDrawerStrokes}
           teamId={isTeamMode ? (myTeam ?? undefined) : undefined}
+          rivalTeamId={isTeamMode ? (opposingTeam ?? undefined) : undefined}
+          rivalLiveStrokes={isTeamMode && opposingTeam ? rivalLiveStrokes : undefined}
+          rivalPipCollapsed={rivalPipCollapsed}
+          onToggleRivalPip={handleToggleRivalPip}
           onOpenRoomMenu={handleOpenRoomMenu}
           isRoomMenuOpen={isRoomMenuOpen}
           sound={sound}
@@ -2090,6 +2218,10 @@ export function GameFlow({
           revealedPositions={revealedPositions}
           announcement={locked ? announcement : null}
           teamId={isTeamMode ? (myTeam ?? undefined) : undefined}
+          rivalTeamId={isTeamMode ? (opposingTeam ?? undefined) : undefined}
+          rivalLiveStrokes={isTeamMode && opposingTeam ? rivalLiveStrokes : undefined}
+          rivalPipCollapsed={rivalPipCollapsed}
+          onToggleRivalPip={handleToggleRivalPip}
           onOpenRoomMenu={handleOpenRoomMenu}
           isRoomMenuOpen={isRoomMenuOpen}
           sound={sound}

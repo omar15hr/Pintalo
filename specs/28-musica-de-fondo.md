@@ -1,6 +1,6 @@
 # SPEC 28 — Música de fondo estilo ascensor
 
-> **Estado:** Borrador
+> **Estado:** Aprobado
 > **Depende de:** SPEC 24
 > **Fecha:** 2026-12-26
 > **Objetivo:** Añadir música de fondo continua estilo ascensor/bossa nova sintetizada con Web Audio API en todas las pantallas de Pintalo, integrada con el botón maestro de silencio, pausa automática en segundo plano y atenuación breve ante los avisos principales de SPEC 24.

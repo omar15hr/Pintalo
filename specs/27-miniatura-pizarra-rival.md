@@ -1,9 +1,9 @@
 # SPEC 27 — Miniatura en vivo de la pizarra rival
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 05, SPEC 07, SPEC 12, SPEC 13, SPEC 16, SPEC 17, SPEC 20, SPEC 26
 > **Fecha:** 2026-12-26
-> **Objetivo:** Mostrar en la esquina superior derecha de la pizarra una miniatura plegable en vivo del lienzo del equipo contrario durante las partidas por equipos, reutilizando el renderizado y la sincronización de trazos existentes sin bloquear el dibujo ni el teclado móvil.
+> **Objetivo:** Mostrar en la esquina inferior derecha de la pizarra una miniatura plegable en vivo del lienzo del equipo contrario durante las partidas por equipos, reutilizando el renderizado y la sincronización de trazos existentes sin bloquear el dibujo ni el teclado móvil.
 
 ## Por qué existe esta spec
 
@@ -19,20 +19,20 @@ En pantallas móviles pequeñas (`360–390 px`), cualquier superposición sobre
   - Renderiza en vivo un arreglo `strokes: DrawStroke[]` del equipo contrario usando `createCanvasLayerCache` y `renderCanvasFrame` de `src/lib/canvas.ts` (SPEC 20), con `ResizeObserver` y composición acotada a `requestAnimationFrame` (idéntico al suavizado cuadrático de la pizarra principal).
   - **Estado desplegado:** tarjeta compacta tipo pegatina con el marco del color del equipo contrario (`TEAM_META[teamId].bgClass` de `src/lib/teams.ts`: `bg-sky` para Azul, `bg-pink` para Rosa), contorno `border-2 border-ink`, sombra dura pequeña (`shadow-[2px_3px_0_var(--color-ink)]`), cabecera micro con la etiqueta corta del equipo (`Azul` / `Rosa`) e icono de plegar, y lienzo interior blanco `bg-paper` en proporción `1,06:1` con contorno `border border-ink`.
   - **Estado vacío inicial:** mientras `strokes.length === 0`, muestra el lienzo blanco con micro-texto discreto `Esperando…` (`text-muted`, `pointer-events-none`) centrado hasta recibir el primer trazo rival.
-  - **Estado plegado:** un toque sobre la miniatura la minimiza a una píldora compacta del color del equipo rival (`border-2 border-ink`, sombra dura pequeña, icono de ojo + `Azul` / `Rosa`) anclada en la misma esquina superior derecha; tocar la píldora la vuelve a desplegar al instante con el dibujo rival actualizado. Mientras está plegada, el `<canvas>` no se monta para evitar trabajo de renderizado innecesario.
+  - **Estado plegado:** un toque sobre la miniatura la minimiza a una píldora compacta del color del equipo rival (`border-2 border-ink`, sombra dura pequeña, icono de ojo + `Azul` / `Rosa`) anclada en la misma esquina inferior derecha; tocar la píldora la vuelve a desplegar al instante con el dibujo rival actualizado. Mientras está plegada, el `<canvas>` no se monta para evitar trabajo de renderizado innecesario.
   - **Protección táctil y de foco:** todo el control es un único `<button type="button">` con `aria-expanded` y `aria-label` descriptivo; usa `onPointerDown={(e) => e.stopPropagation()}` para no iniciar trazos en `DrawerCanvasScreen` y `onMouseDown={(e) => e.preventDefault()}` para no robar el foco al campo de respuesta ni cerrar el teclado móvil en `GuesserScreen`.
-  - **Modo translúcido al dibujar (`dimmed`):** cuando el dibujante mantiene un trazo activo sobre su propio lienzo, la miniatura baja su opacidad (`opacity-35`) y aplica `pointer-events-none` para no cortar ni ocultar el trazo si el dedo cruza la esquina superior derecha.
+  - **Modo translúcido al dibujar (`dimmed`):** cuando el dibujante mantiene un trazo activo sobre su propio lienzo, la miniatura baja su opacidad (`opacity-35`) y aplica `pointer-events-none` para no cortar ni ocultar el trazo si el dedo cruza la esquina inferior derecha.
   - **Modo compacto (`compact`):** reduce anchura, padding y tipografía cuando el teclado móvil está abierto en `GuesserScreen` (SPEC 13), limitando también su altura en función del contenedor (`cqh`) para conservar la proporción `1,06:1` sin recortarse en pizarras bajas.
   - **Bloqueo en `reveal` (`locked`):** deshabilita el botón de plegar/desplegar mientras el turno está congelado.
 - **Integración en la pantalla de quien dibuja (`src/components/DrawerCanvasScreen.tsx`):**
   - Acepta props opcionales `rivalTeamId?: TeamId`, `rivalLiveStrokes?: DrawStroke[]`, `rivalPipCollapsed?: boolean` y `onToggleRivalPip?: () => void`.
   - Solo renderiza `RivalBoardPip` cuando `rivalTeamId` está definido (en modo individual no aparece nada).
-  - Monta `RivalBoardPip` dentro del lienzo blanco (`containerRef`, añadiendo `[container-type:inline-size]` sin usar `container-type: size` para no romper `aspect-[1.06/1]`), anclado en `absolute top-2 right-2 z-10`, por encima del `<canvas>` y por debajo de `TurnAnnouncement` (`z-20`).
+  - Monta `RivalBoardPip` dentro del lienzo blanco (`containerRef`, añadiendo `[container-type:inline-size]` sin usar `container-type: size` para no romper `aspect-[1.06/1]`), anclado en `absolute bottom-2 right-2 z-10`, por encima del `<canvas>` y por debajo de `TurnAnnouncement` (`z-20`).
   - Pasa `dimmed={hasActiveStroke && !locked}` y `locked={locked}`. Al ser un hermano DOM del `<canvas>`, nunca aparece en `canvas.toDataURL` (`onCanvasSnapshot` / `onViewAsGuesser`).
   - Tocar la miniatura desarma la confirmación de «Limpiar lienzo» (`disarmClear()`) si estaba armada.
 - **Integración en la pantalla de quien adivina (`src/components/GuesserScreen.tsx`):**
   - Acepta las mismas props opcionales `rivalTeamId`, `rivalLiveStrokes`, `rivalPipCollapsed` y `onToggleRivalPip`.
-  - Monta `RivalBoardPip` dentro del marco exterior `<section>` a ancho completo de SPEC 16 (no dentro del `containerRef` interno `1,06:1`), anclado en `absolute top-2 right-2 z-10`, por debajo de `TurnAnnouncement` (`z-20`). Así, cuando falta altura (teclado móvil abierto o historial «Ver todos»), la miniatura aprovecha la franja blanca derecha generada por SPEC 16 en lugar de tapar el dibujo centrado.
+  - Monta `RivalBoardPip` dentro del marco exterior `<section>` a ancho completo de SPEC 16 (no dentro del `containerRef` interno `1,06:1`), anclado en `absolute bottom-2 right-2 z-10`, por debajo de `TurnAnnouncement` (`z-20`). Así, cuando falta altura (teclado móvil abierto o historial «Ver todos»), la miniatura aprovecha la franja blanca derecha generada por SPEC 16 en lugar de tapar el dibujo centrado.
   - Pasa `compact={keyboardUi}` y `locked={locked}`.
 - **Orden de capas en revelación (`src/components/TurnAnnouncement.tsx`):**
   - Añadir `z-20` al contenedor raíz de `TurnAnnouncement` para garantizar en ambas pantallas que el velo translúcido y la tarjeta de resultado cubran la miniatura congelada durante `reveal`.
@@ -122,11 +122,11 @@ Convenciones:
 2. **Integrar `RivalBoardPip` en `src/components/DrawerCanvasScreen.tsx`.**
    - Añadir props opcionales `rivalTeamId`, `rivalLiveStrokes`, `rivalPipCollapsed` y `onToggleRivalPip`.
    - Añadir `[container-type:inline-size]` al `containerRef` interior del lienzo (preservando `aspect-[1.06/1]`).
-   - Renderizar `<RivalBoardPip>` en `absolute top-2 right-2 z-10` cuando `rivalTeamId` está presente, pasando `dimmed={hasActiveStroke && !locked}`, `locked={locked}` y un wrapper de `onToggleRivalPip` que también llame a `disarmClear()`.
+   - Renderizar `<RivalBoardPip>` en `absolute bottom-2 right-2 z-10` cuando `rivalTeamId` está presente, pasando `dimmed={hasActiveStroke && !locked}`, `locked={locked}` y un wrapper de `onToggleRivalPip` que también llame a `disarmClear()`.
    - Verificación: `pnpm build` pasa; en modo individual (sin `rivalTeamId`) no se renderiza ningún nodo adicional.
 3. **Integrar `RivalBoardPip` en `src/components/GuesserScreen.tsx`.**
    - Añadir props opcionales `rivalTeamId`, `rivalLiveStrokes`, `rivalPipCollapsed` y `onToggleRivalPip`.
-   - Renderizar `<RivalBoardPip>` dentro del `<section>` exterior a ancho completo (SPEC 16), en `absolute top-2 right-2 z-10` antes de `TurnAnnouncement`, pasando `compact={keyboardUi}` y `locked={locked}`.
+   - Renderizar `<RivalBoardPip>` dentro del `<section>` exterior a ancho completo (SPEC 16), en `absolute bottom-2 right-2 z-10` antes de `TurnAnnouncement`, pasando `compact={keyboardUi}` y `locked={locked}`.
    - Verificación: `pnpm build` pasa; en modo individual no cambia nada.
 4. **Conectar la sincronización en vivo y recuperación de trazos rivales en `src/components/GameFlow.tsx`.**
    - Añadir `rivalLiveStrokes`, `rivalPipCollapsed`, `rivalLiveStrokeIdsRef`, `lastRivalSyncRequestRef` y `requestRivalSync(forTurnIndex, force)` enviando `turn:sync_request` con `teamId: opposingTeam`.
@@ -146,14 +146,14 @@ Convenciones:
 
 - [ ] `pnpm build` termina sin errores.
 - [ ] En modo individual (`gameMode === 'classic'`), ni `DrawerCanvasScreen` ni `GuesserScreen` muestran la miniatura rival ni emiten solicitudes `turn:sync_request` adicionales.
-- [ ] En una partida por equipos (`gameMode === 'teams'`), tanto los dos dibujantes (`DrawerCanvasScreen`) como los adivinadores (`GuesserScreen`) ven la miniatura del equipo contrario en la esquina superior derecha de la pizarra.
+- [ ] En una partida por equipos (`gameMode === 'teams'`), tanto los dos dibujantes (`DrawerCanvasScreen`) como los adivinadores (`GuesserScreen`) ven la miniatura del equipo contrario en la esquina inferior derecha de la pizarra.
 - [ ] Un jugador del Equipo Azul ve la miniatura con marco rosa (`bg-pink`, etiqueta `Rosa`) mostrando los trazos del dibujante rosa, y un jugador del Equipo Rosa ve la miniatura con marco azul (`bg-sky`, etiqueta `Azul`) mostrando los trazos del dibujante azul.
 - [ ] Antes de que el dibujante rival haga su primer trazo del turno, la miniatura muestra fondo blanco con el texto centrado `Esperando…`; al llegar el primer trazo, desaparece el texto y se dibujan en vivo trazos, «Deshacer» y «Limpiar lienzo» con el mismo suavizado cuadrático de SPEC 20.
-- [ ] Tocar la miniatura la minimiza a una píldora compacta del color rival (`Azul` / `Rosa`) en la esquina superior derecha; tocar la píldora la vuelve a desplegar mostrando inmediatamente el estado actual del dibujo rival.
+- [ ] Tocar la miniatura la minimiza a una píldora compacta del color rival (`Azul` / `Rosa`) en la esquina inferior derecha; tocar la píldora la vuelve a desplegar mostrando inmediatamente el estado actual del dibujo rival.
 - [ ] Si un jugador minimiza (o despliega) la miniatura en un turno, esa preferencia se conserva en los siguientes turnos de la misma partida y vuelve a mostrarse desplegada al empezar una nueva partida o revancha.
 - [ ] En `DrawerCanvasScreen`, tocar la miniatura para plegarla o desplegarla no crea ningún trazo accidental en el lienzo propio y desarma «Limpiar lienzo» si estaba armado.
-- [ ] En `DrawerCanvasScreen`, mientras el dibujante mantiene un trazo activo sobre su pizarra, la miniatura baja su opacidad (`opacity-35`) y pasa a `pointer-events-none` para que el trazo pueda atravesar la esquina superior derecha sin interrumpirse ni quedar tapado; además, las capturas `toDataURL` del lienzo nunca incluyen la miniatura.
-- [ ] En `GuesserScreen` con el teclado móvil abierto (SPEC 13, o `?preview=5&equipos=1&teclado=1` en `375×380 px`), la miniatura sigue visible en formato compacto en la esquina superior derecha del marco ancho (SPEC 16) sin recortarse verticalmente, y tocarla para plegarla o desplegarla no cierra el teclado ni quita el foco del campo de respuesta.
+- [ ] En `DrawerCanvasScreen`, mientras el dibujante mantiene un trazo activo sobre su pizarra, la miniatura baja su opacidad (`opacity-35`) y pasa a `pointer-events-none` para que el trazo pueda atravesar la esquina inferior derecha sin interrumpirse ni quedar tapado; además, las capturas `toDataURL` del lienzo nunca incluyen la miniatura.
+- [ ] En `GuesserScreen` con el teclado móvil abierto (SPEC 13, o `?preview=5&equipos=1&teclado=1` en `375×380 px`), la miniatura sigue visible en formato compacto en la esquina inferior derecha del marco ancho (SPEC 16) sin recortarse verticalmente, y tocarla para plegarla o desplegarla no cierra el teclado ni quita el foco del campo de respuesta.
 - [ ] Al entrar en `reveal` (`word_guessed` o `time_up`), la miniatura congela sus trazos, deshabilita el plegado y queda visualmente por debajo del velo y la tarjeta de `TurnAnnouncement` (`z-20`).
 - [ ] Al terminar un turno y pasar al siguiente (`turn:next`), el lienzo de la miniatura rival se limpia a cero y vuelve al estado `Esperando…`.
 - [ ] Si un jugador (dibujante o adivinador) pierde un paquete de trazo rival, vuelve de segundo plano (`visibilitychange` / `online`) o recarga y se reconecta a mitad de turno (SPEC 05 / SPEC 17), recibe un snapshot `turn:sync` del dibujante contrario y la miniatura se actualiza completa sin alterar el reloj, la fase ni la pizarra del propio equipo.
@@ -162,9 +162,9 @@ Convenciones:
 
 ## Decisiones
 
-- **Sí:** ubicar la miniatura en la esquina superior derecha dentro del marco de la pizarra, visible tanto en `DrawerCanvasScreen` como en `GuesserScreen`. Elegido por el usuario: añade tensión competitiva para todos los jugadores y, en `GuesserScreen`, aprovecha la franja blanca derecha de SPEC 16 cuando falta altura.
-- **No:** ubicarla en la esquina inferior derecha (quedaría cerca de la píldora flotante `¿Borrar?` de `DrawerCanvasScreen`), ocultarla para el dibujante o fijarla fuera de la pizarra sobre el viewport. Descartado por el usuario.
-- **Sí:** plegable con un toque a una píldora compacta y translúcida (`pointer-events-none`) mientras el dibujante mantiene un trazo activo. Elegido por el usuario: resuelve sin complejidad el conflicto táctil de dibujar en la esquina superior derecha.
+- **Sí:** ubicar la miniatura en la esquina inferior derecha dentro del marco de la pizarra, visible tanto en `DrawerCanvasScreen` como en `GuesserScreen`. Elegido por el usuario: despeja la parte superior del dibujo, queda separada de la fila de herramientas por la paleta de colores en `DrawerCanvasScreen` y, en `GuesserScreen`, aprovecha la franja blanca derecha de SPEC 16 cuando falta altura.
+- **No:** ubicarla en la esquina superior derecha (tapa la parte alta de muchos dibujos), ocultarla para el dibujante o fijarla fuera de la pizarra sobre el viewport. Descartado por el usuario.
+- **Sí:** plegable con un toque a una píldora compacta y translúcida (`pointer-events-none`) mientras el dibujante mantiene un trazo activo. Elegido por el usuario: resuelve sin complejidad el conflicto táctil de dibujar en la esquina inferior derecha.
 - **No:** solo lectura pasiva sin opción de ocultarla, overlay ampliable a pantalla grande o arrastre entre esquinas. Descartado por el usuario.
 - **Sí:** mantenerla visible en formato más compacto con el teclado móvil abierto en `GuesserScreen` y congelada debajo de `TurnAnnouncement` durante `reveal`. Elegido por el usuario: conserva la visibilidad competitiva incluso al escribir, sin quitar protagonismo al anuncio final del turno.
 - **No:** ocultarla automáticamente al abrir el teclado o durante `reveal`. Descartado por el usuario.
