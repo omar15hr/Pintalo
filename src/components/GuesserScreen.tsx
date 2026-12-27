@@ -15,6 +15,7 @@ import {
 } from '../lib/canvas';
 import { CLOSE_HINT_MS, GUESS_COOLDOWN_MS, getAvatarColor } from '../lib/constants';
 import { createId } from '../lib/id';
+import { computeGuesserPoints } from '../lib/scoring';
 import { isCloseGuess, isCorrectGuess } from '../lib/text';
 import type { DrawStroke } from '../types/room';
 import { ChatFeed } from './ChatFeed';
@@ -335,7 +336,7 @@ export function GuesserScreen({
     startCooldown(now);
     const isCorrect = isCorrectGuess(text, trimmedWord);
     if (isCorrect) {
-      const earned = Math.max(80, Math.round(100 + (secondsLeft / Math.max(1, totalSeconds)) * 120));
+      const earned = computeGuesserPoints(secondsLeft, totalSeconds);
       setInternalGuesses((prev) => [
         ...prev,
         {

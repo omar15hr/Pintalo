@@ -37,6 +37,7 @@ import {
   projectDrawCountsAfterCurrentTurn,
   selectNextTurn,
 } from '../lib/rounds';
+import { computeTurnScores } from '../lib/scoring';
 import { isCloseGuess, isCorrectGuess } from '../lib/text';
 import { DrawerCanvasScreen } from './DrawerCanvasScreen';
 import { GuesserScreen, type GuessItem } from './GuesserScreen';
@@ -73,14 +74,13 @@ interface GameFlowProps {
   onLeaveRoom: () => Promise<void>;
 }
 
-const DRAWER_BONUS = 50;
 /** How often the drawer broadcasts a `turn:sync` heartbeat while drawing. */
 const SYNC_INTERVAL_MS = 2500;
 /** Minimum delay between two `turn:sync_request` sent by the same client. */
 const SYNC_REQUEST_THROTTLE_MS = 2000;
 
 /**
- * Scoreboard after a turn: the winner's points plus the drawer bonus, and the
+ * Scoreboard after a turn: the winner's and drawer's points, plus the
  * near-miss prize (SPEC 09), which applies with or without a winner.
  */
 function applyTurnPoints(
@@ -92,7 +92,7 @@ function applyTurnPoints(
   const next: ScoreBoard = { ...scores };
   if (winner) {
     next[winner.playerId] = (next[winner.playerId] ?? 0) + winner.points;
-    next[drawerId] = (next[drawerId] ?? 0) + DRAWER_BONUS;
+    next[drawerId] = (next[drawerId] ?? 0) + winner.drawerPoints;
   }
   for (const id of nearMissIds) {
     next[id] = (next[id] ?? 0) + NEAR_MISS_POINTS;
@@ -427,11 +427,17 @@ export function GameFlow({
           // Only the host arbitrates correct guesses: the first one it receives wins
           // the turn. Everyone else waits for the host's `turn:end`.
           if (!isHostRef.current) return;
+          if (event.playerId === current.drawerId) return;
+          const { guesserPoints, drawerPoints, elapsedSeconds } = computeTurnScores(
+            current.drawingSecondsLeft,
+            turnDuration,
+          );
           emitTurnEnd(current.turnIndex, 'word_guessed', current.secretWord || null, {
             playerId: event.playerId,
             playerName: event.playerName,
-            points: event.points,
-            elapsedSeconds: event.elapsedSeconds,
+            points: guesserPoints,
+            drawerPoints,
+            elapsedSeconds,
           });
         } else {
           const now = Date.now();
@@ -544,7 +550,7 @@ export function GameFlow({
             playerId: activeDrawerId,
             playerName: drawerMeta.nickname,
             colorIndex: drawerMeta.colorIndex,
-            points: DRAWER_BONUS,
+            points: winner.drawerPoints,
             role: 'drawer',
           },
           ...nearMissItems,
@@ -882,6 +888,7 @@ export function GameFlow({
         // Same turn, already drawing: correct drift
         if (Math.abs(event.secondsLeft - current.drawingSecondsLeft) > 2) {
           setDrawingSecondsLeft(event.secondsLeft);
+          stateRef.current = { ...current, drawingSecondsLeft: event.secondsLeft };
         }
         if (event.strokes) {
           if (!isForMe) return;
@@ -1267,10 +1274,6 @@ export function GameFlow({
 
       const myMeta = getPlayerMeta(currentPlayerId);
       const isCorrect = isCorrectGuess(rawText, secretWord);
-      const elapsedSeconds = Math.max(1, turnDuration - drawingSecondsLeft);
-      const points = isCorrect
-        ? Math.max(80, Math.round(100 + (drawingSecondsLeft / Math.max(1, turnDuration)) * 120))
-        : 0;
 
       sendGameEvent({
         type: 'turn:guess',
@@ -1280,19 +1283,9 @@ export function GameFlow({
         playerName: myMeta.nickname,
         text: isCorrect ? '' : rawText,
         isCorrect,
-        points,
-        elapsedSeconds,
       });
     },
-    [
-      currentPlayerId,
-      getPlayerMeta,
-      secretWord,
-      turnDuration,
-      drawingSecondsLeft,
-      sendGameEvent,
-      turnIndex,
-    ],
+    [currentPlayerId, getPlayerMeta, secretWord, sendGameEvent, turnIndex],
   );
 
   const waitingPlayerRows = useMemo<WaitingPlayerRow[]>(

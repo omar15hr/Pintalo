@@ -44,9 +44,11 @@ export type DrawCounts = Record<string, number>;
 export interface TurnWinner {
   playerId: string;
   playerName: string;
-  /** Computed by the guesser's own client, from its remaining time. */
+  /** Puntos del acertante, calculados por el anfitrión con su reloj del turno. */
   points: number;
-  /** Seconds elapsed since the drawing phase started. */
+  /** Puntos del dibujante, calculados por el anfitrión según la rapidez del acierto. */
+  drawerPoints: number;
+  /** Segundos transcurridos desde el inicio del dibujo según el reloj del anfitrión. */
   elapsedSeconds: number;
 }
 
@@ -104,8 +106,6 @@ export type GameBroadcastEvent =
       playerName: string;
       text: string;
       isCorrect: boolean;
-      points: number;
-      elapsedSeconds: number;
     }
   | {
       type: 'turn:end';

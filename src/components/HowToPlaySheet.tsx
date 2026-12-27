@@ -113,7 +113,7 @@ const SECTIONS: HelpSection[] = [
     title: 'Puntos',
     paragraphs: [
       'Cuanto antes aciertes, más puntos ganas.',
-      'El dibujante también suma si adivinan su dibujo.',
+      'El dibujante también gana más puntos cuanto más rápido adivinen su dibujo.',
       'Si te quedas muy cerca de la palabra, también sumas algunos puntos.',
       'Gana quien tenga más puntos al final.',
     ],

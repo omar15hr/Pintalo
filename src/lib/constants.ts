@@ -27,6 +27,12 @@ export const CHOOSE_WORD_SECONDS = 30;
 export const TURN_SUMMARY_SECONDS = 4;
 /** Pausa con el lienzo congelado tras un acierto o al acabarse el tiempo. */
 export const GUESS_REVEAL_MS = 2500;
+/** Puntuación del acertante según rapidez: 100..220 (SPEC 22). */
+export const GUESSER_BASE_POINTS = 100;
+export const GUESSER_SPEED_BONUS = 120;
+/** Puntuación del dibujante según rapidez del acierto: 80..180 (SPEC 22). */
+export const DRAWER_BASE_POINTS = 80;
+export const DRAWER_SPEED_BONUS = 100;
 /** Premio por quedarse cerca sin ganar el turno (SPEC 09). */
 export const NEAR_MISS_POINTS = 10;
 
