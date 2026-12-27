@@ -1,6 +1,6 @@
 # SPEC 22 — Puntuación autoritativa en el anfitrión y reequilibrio del dibujante
 
-> **Estado:** Borrador
+> **Estado:** Aprobado
 > **Depende de:** SPEC 02, SPEC 03, SPEC 04
 > **Fecha:** 2026-12-26
 > **Objetivo:** Trasladar al anfitrión el cálculo de los puntos y del tiempo transcurrido al arbitrar el primer acierto válido, reequilibrar la puntuación del dibujante en función de la rapidez (80–180 pts) y reflejar el cambio en la ayuda del juego.
