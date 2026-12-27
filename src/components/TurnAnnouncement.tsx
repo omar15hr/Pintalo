@@ -1,7 +1,16 @@
 import type { CSSProperties } from 'react';
+import { TEAM_META } from '../lib/teams';
+import type { TeamId } from '../types/room';
 
 export type Announcement =
-  | { kind: 'guessed'; winnerName: string; isOwn: boolean; word: string }
+  | {
+      kind: 'guessed';
+      winnerName: string;
+      isOwn: boolean;
+      word: string;
+      winnerTeamId?: TeamId;
+      isOwnTeam?: boolean;
+    }
   | { kind: 'time_up'; word: string };
 
 interface TurnAnnouncementProps {
@@ -36,28 +45,52 @@ const CONFETTI_STYLES = Array.from({ length: CONFETTI_COUNT }, (_, i) => {
  */
 export function TurnAnnouncement({ announcement }: TurnAnnouncementProps) {
   const guessed = announcement.kind === 'guessed';
+  const hasTeam = guessed && announcement.winnerTeamId !== undefined;
+  const isOpposingTeamWin = hasTeam && announcement.isOwnTeam === false;
+  const showConfetti = guessed && !isOpposingTeamWin;
+
   const title =
     announcement.kind === 'time_up'
       ? '¡Se acabó el tiempo!'
-      : announcement.isOwn
-        ? '¡Adivinaste!'
-        : `${announcement.winnerName} adivinó`;
+      : hasTeam && announcement.winnerTeamId
+        ? announcement.isOwnTeam
+          ? '¡Tu equipo adivinó!'
+          : `¡Ganó ${TEAM_META[announcement.winnerTeamId].name}!`
+        : announcement.isOwn
+          ? '¡Adivinaste!'
+          : `${announcement.winnerName} adivinó`;
+
+  const authorLabel = hasTeam
+    ? announcement.isOwn
+      ? 'Acertaste tú'
+      : `Acertó ${announcement.winnerName}`
+    : null;
+
+  const cardBgClass =
+    announcement.kind === 'time_up'
+      ? 'bg-sun'
+      : isOpposingTeamWin && announcement.winnerTeamId
+        ? TEAM_META[announcement.winnerTeamId].bgClass
+        : 'bg-mint';
 
   return (
     <div
       role="status"
       className="announcement-backdrop pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden bg-paper/70 [container-type:size]"
     >
-      {guessed &&
+      {showConfetti &&
         CONFETTI_STYLES.map((style, i) => (
           <span key={i} aria-hidden="true" className="announcement-confetti" style={style} />
         ))}
       <div
-        className={`announcement-card relative max-w-[84cqw] rounded-[5cqmin] border-2 border-ink px-[5cqmin] py-[4cqmin] text-center font-display text-ink shadow-[4px_5px_0_var(--color-ink)] [overflow-wrap:anywhere] ${
-          guessed ? 'bg-mint' : 'bg-sun'
-        }`}
+        className={`announcement-card relative max-w-[84cqw] rounded-[5cqmin] border-2 border-ink px-[5cqmin] py-[4cqmin] text-center font-display text-ink shadow-[4px_5px_0_var(--color-ink)] [overflow-wrap:anywhere] ${cardBgClass}`}
       >
         <p className="text-[7cqmin] leading-tight font-semibold">{title}</p>
+        {authorLabel && (
+          <p className="mt-[0.8cqmin] font-sans text-[4.5cqmin] leading-tight font-bold">
+            {authorLabel}
+          </p>
+        )}
         {announcement.word && (
           <p className="mt-[1cqmin] text-[10cqmin] leading-tight font-bold">
             {announcement.word.toLocaleUpperCase('es')}

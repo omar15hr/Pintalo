@@ -8,9 +8,10 @@ import { HomeScreen } from './components/HomeScreen';
 import { HowToPlaySheet } from './components/HowToPlaySheet';
 import { LobbyScreen } from './components/LobbyScreen';
 import { RejoiningScreen } from './components/RejoiningScreen';
-import { ResultsScreen, type PlayerScore } from './components/ResultsScreen';
+import { ResultsScreen, type PlayerScore, type TeamResultEntry } from './components/ResultsScreen';
 import { RoomMenuSheet } from './components/RoomMenuSheet';
 import { SecretWordScreen } from './components/SecretWordScreen';
+import { TeamIntroScreen, type TeamIntroMember } from './components/TeamIntroScreen';
 import type { Announcement } from './components/TurnAnnouncement';
 import { TurnSummaryScreen, type TurnEarnedItem } from './components/TurnSummaryScreen';
 import { useExitGuard, type ExitGuardStatus } from './hooks/useExitGuard';
@@ -19,15 +20,23 @@ import { useSound, type SoundControls } from './hooks/useSound';
 import { useWakeLock } from './hooks/useWakeLock';
 import {
   CHOOSE_WORD_SECONDS,
+  DEFAULT_GAME_MODE,
   DEFAULT_TOTAL_ROUNDS,
   DEFAULT_WORD_CATEGORY,
+  TEAM_INTRO_SECONDS,
 } from './lib/constants';
 import { normalizeRoomCode } from './lib/roomCode';
 import { loadSession } from './lib/session';
+import { canUseTeamMode, getOpposingTeam } from './lib/teams';
 import type {
   DrawStroke,
+  GameMode,
   Player,
   RoomErrorCode,
+  TeamAssignments,
+  TeamDrawers,
+  TeamId,
+  TeamScores,
   TotalRounds,
   TurnDuration,
   WordCategory,
@@ -52,6 +61,13 @@ const PREVIEW_PLAYERS: Player[] = [
   { id: 'p-diego', nickname: 'Diego', joinedAt: 3 },
   { id: 'p-tomas', nickname: 'Tomás', joinedAt: 4 },
   { id: 'p-camila', nickname: 'Camila', joinedAt: 5 },
+];
+
+const PREVIEW_TEAM_PLAYERS: Player[] = PREVIEW_PLAYERS.slice(0, 4);
+
+const PREVIEW_TEAM_GUESSES: GuessItem[] = [
+  { id: 't0', playerName: 'Diego', text: 'caballo', status: 'normal' },
+  { id: 't1', playerName: 'Tú', text: 'cebra', status: 'close', isOwn: true },
 ];
 
 const PREVIEW_GUESSES: GuessItem[] = [
@@ -135,11 +151,43 @@ function getPreviewScreenFromUrl(): string | null {
   return params.get('preview');
 }
 
-/** `&anuncio=acierto|tiempo`: tarjeta de fin de turno en las vistas previas 4 y 5. */
-function getPreviewAnnouncementFromUrl(): Announcement | null {
+/** `&equipos=1`: vista previa en modo por equipos (SPEC 26). */
+function getPreviewTeamsEnabledFromUrl(): boolean {
+  return new URLSearchParams(window.location.search).get('equipos') === '1';
+}
+
+/** `&equipo=azul|rosa`: equipo del jugador actual en vista previa por equipos (por defecto `azul`). */
+function getPreviewTeamIdFromUrl(): TeamId {
+  return new URLSearchParams(window.location.search).get('equipo') === 'rosa' ? 'pink' : 'blue';
+}
+
+/** `&anuncio=acierto|rival|tiempo`: tarjeta de fin de turno en las vistas previas 4 y 5. */
+function getPreviewAnnouncementFromUrl(
+  teamsEnabled: boolean,
+  teamId: TeamId,
+): Announcement | null {
   const kind = new URLSearchParams(window.location.search).get('anuncio');
   if (kind === 'acierto') {
-    return { kind: 'guessed', winnerName: 'Diego', isOwn: false, word: 'jirafa' };
+    return teamsEnabled
+      ? {
+          kind: 'guessed',
+          winnerName: 'Diego',
+          isOwn: false,
+          word: 'jirafa',
+          winnerTeamId: teamId,
+          isOwnTeam: true,
+        }
+      : { kind: 'guessed', winnerName: 'Diego', isOwn: false, word: 'jirafa' };
+  }
+  if (kind === 'rival' && teamsEnabled) {
+    return {
+      kind: 'guessed',
+      winnerName: 'Tomás',
+      isOwn: false,
+      word: 'jirafa',
+      winnerTeamId: getOpposingTeam(teamId),
+      isOwnTeam: false,
+    };
   }
   if (kind === 'tiempo') return { kind: 'time_up', word: 'jirafa' };
   return null;
@@ -214,9 +262,19 @@ function PreviewRouter({ screen, sound }: { screen: string; sound: SoundControls
   const [turnDuration, setTurnDuration] = useState<TurnDuration>(75);
   const [totalRounds, setTotalRounds] = useState<TotalRounds>(DEFAULT_TOTAL_ROUNDS);
   const [wordCategory, setWordCategory] = useState<WordCategory>(DEFAULT_WORD_CATEGORY);
+  const [initialTeamsFlag] = useState(() => screen === '10' || getPreviewTeamsEnabledFromUrl());
+  const [gameMode, setGameMode] = useState<GameMode>(() =>
+    screen === '10' || getPreviewTeamsEnabledFromUrl() ? 'teams' : DEFAULT_GAME_MODE,
+  );
+  const [previewTeamId] = useState<TeamId>(() => getPreviewTeamIdFromUrl());
   const [previewStrokes, setPreviewStrokes] = useState<DrawStroke[] | undefined>(undefined);
   const [isGuest] = useState(() => getPreviewGuestFromUrl());
-  const [announcement] = useState<Announcement | null>(() => getPreviewAnnouncementFromUrl());
+  const [announcement] = useState<Announcement | null>(() =>
+    getPreviewAnnouncementFromUrl(
+      screen === '10' || getPreviewTeamsEnabledFromUrl(),
+      getPreviewTeamIdFromUrl(),
+    ),
+  );
   const [keyboardOpen] = useState(() => getPreviewKeyboardOpenFromUrl());
   const [connectionLost] = useState(() => getPreviewConnectionLostFromUrl());
   const [rejoinFailed, setRejoinFailed] = useState(() => getPreviewRejoinFailedFromUrl());
@@ -234,9 +292,79 @@ function PreviewRouter({ screen, sound }: { screen: string; sound: SoundControls
   );
 
   const previewRound = Math.min(2, totalRounds);
+  const isTeamPreview = gameMode === 'teams';
   const isGamePreview = step !== '1' && step !== '2' && step !== '7';
   const exitContext: ExitDialogContext =
     step === '1' || step === '7' ? 'home' : step === '2' ? 'lobby' : 'game';
+
+  const previewTeamsMap: TeamAssignments =
+    previewTeamId === 'pink'
+      ? {
+          'p-martina': 'blue',
+          'p-tomas': 'blue',
+          'p-sofia': 'pink',
+          'p-diego': 'pink',
+        }
+      : {
+          'p-sofia': 'blue',
+          'p-diego': 'blue',
+          'p-martina': 'pink',
+          'p-tomas': 'pink',
+        };
+
+  const previewTeamBlueIntro: TeamIntroMember[] =
+    previewTeamId === 'pink'
+      ? [
+          { id: 'p-martina', nickname: 'Martina', colorIndex: 1, isDrawer: true },
+          { id: 'p-tomas', nickname: 'Tomás', colorIndex: 3, isDrawer: false },
+        ]
+      : [
+          { id: 'p-sofia', nickname: 'Sofía', colorIndex: 0, isDrawer: true },
+          { id: 'p-diego', nickname: 'Diego', colorIndex: 2, isDrawer: false },
+        ];
+
+  const previewTeamPinkIntro: TeamIntroMember[] =
+    previewTeamId === 'pink'
+      ? [
+          { id: 'p-sofia', nickname: 'Sofía', colorIndex: 0, isDrawer: true },
+          { id: 'p-diego', nickname: 'Diego', colorIndex: 2, isDrawer: false },
+        ]
+      : [
+          { id: 'p-martina', nickname: 'Martina', colorIndex: 1, isDrawer: true },
+          { id: 'p-tomas', nickname: 'Tomás', colorIndex: 3, isDrawer: false },
+        ];
+
+  const previewTeamStandings: PlayerScore[] = PREVIEW_STANDINGS.slice(0, 4);
+  const previewTeamResults: TeamResultEntry[] = (() => {
+    const blueMembers = previewTeamStandings.filter((p) => previewTeamsMap[p.id] === 'blue');
+    const pinkMembers = previewTeamStandings.filter((p) => previewTeamsMap[p.id] === 'pink');
+    if (tieMode === 'cero') {
+      return [
+        { teamId: 'blue', score: 0, members: blueMembers },
+        { teamId: 'pink', score: 0, members: pinkMembers },
+      ];
+    }
+    if (tieMode === 'primero') {
+      return [
+        { teamId: 'blue', score: 620, members: blueMembers },
+        { teamId: 'pink', score: 620, members: pinkMembers },
+      ];
+    }
+    return [
+      { teamId: 'blue', score: previewTeamId === 'pink' ? 540 : 720, members: blueMembers },
+      { teamId: 'pink', score: previewTeamId === 'pink' ? 720 : 540, members: pinkMembers },
+    ];
+  })();
+  const previewTeamSummaryScores: TeamScores =
+    summaryReason === 'word_guessed'
+      ? previewTeamId === 'pink'
+        ? { blue: 320, pink: 495 }
+        : { blue: 495, pink: 320 }
+      : { blue: 320, pink: 320 };
+  const previewNextTeamDrawers: TeamDrawers =
+    previewTeamId === 'pink'
+      ? { blue: 'p-tomas', pink: 'p-diego' }
+      : { blue: 'p-diego', pink: 'p-tomas' };
 
   const handleOpenRoomMenu = () => {
     const active = document.activeElement;
@@ -276,10 +404,11 @@ function PreviewRouter({ screen, sound }: { screen: string; sound: SoundControls
       />
     );
   } else if (step === '2') {
+    const lobbyPlayers = initialTeamsFlag ? PREVIEW_TEAM_PLAYERS : PREVIEW_PLAYERS;
     content = (
       <LobbyScreen
         code="KPLM"
-        players={PREVIEW_PLAYERS}
+        players={lobbyPlayers}
         currentPlayerId="p-sofia"
         hostId={isGuest ? 'p-martina' : 'p-sofia'}
         isHost={!isGuest}
@@ -287,11 +416,30 @@ function PreviewRouter({ screen, sound }: { screen: string; sound: SoundControls
         turnDuration={turnDuration}
         totalRounds={totalRounds}
         wordCategory={wordCategory}
+        gameMode={gameMode}
         onChangeTurnDuration={async (d) => setTurnDuration(d)}
         onChangeTotalRounds={async (r) => setTotalRounds(r)}
         onChangeWordCategory={async (c) => setWordCategory(c)}
-        onStartGame={async () => setStep('3')}
+        onChangeGameMode={async (m) => {
+          if (m === 'teams' && !canUseTeamMode(lobbyPlayers.length)) return;
+          setGameMode(m);
+        }}
+        onStartGame={async () => setStep(gameMode === 'teams' ? '10' : '3')}
         onLeaveRoom={async () => setStep('1')}
+        sound={sound}
+      />
+    );
+  } else if (step === '10') {
+    content = (
+      <TeamIntroScreen
+        totalRounds={totalRounds}
+        blueMembers={previewTeamBlueIntro}
+        pinkMembers={previewTeamPinkIntro}
+        currentPlayerId="p-sofia"
+        initialSeconds={TEAM_INTRO_SECONDS}
+        onContinuePreview={() => setStep('4')}
+        onOpenRoomMenu={handleOpenRoomMenu}
+        isRoomMenuOpen={isRoomMenuOpen}
         sound={sound}
       />
     );
@@ -320,9 +468,11 @@ function PreviewRouter({ screen, sound }: { screen: string; sound: SoundControls
         totalSeconds={75}
         initialSeconds={47}
         recentAttempts={['caballo', 'llama', 'dinosaurio']}
+        chat={isTeamPreview ? PREVIEW_TEAM_GUESSES : undefined}
         previewIllustration={true}
         locked={announcement !== null}
         announcement={announcement}
+        teamId={isTeamPreview ? previewTeamId : undefined}
         onViewAsGuesser={(_dataUrl, drawnStrokes) => {
           setPreviewStrokes(drawnStrokes.length > 0 ? drawnStrokes : undefined);
           setStep('5');
@@ -335,21 +485,22 @@ function PreviewRouter({ screen, sound }: { screen: string; sound: SoundControls
   } else if (step === '5') {
     content = (
       <GuesserScreen
-        drawerName="Martina"
-        drawerColorIndex={1}
+        drawerName={isTeamPreview ? 'Diego' : 'Martina'}
+        drawerColorIndex={isTeamPreview ? 2 : 1}
         round={previewRound}
         totalRounds={totalRounds}
         secretWord="jirafa"
         totalSeconds={75}
         initialSeconds={32}
         liveStrokes={previewStrokes}
-        initialGuesses={PREVIEW_GUESSES}
+        initialGuesses={isTeamPreview ? PREVIEW_TEAM_GUESSES : PREVIEW_GUESSES}
         previewIllustration={true}
         revealedPositions={[2]}
         locked={announcement !== null}
         winnerName={announcement?.kind === 'guessed' ? announcement.winnerName : null}
         announcement={announcement}
         previewKeyboardOpen={keyboardOpen}
+        teamId={isTeamPreview ? previewTeamId : undefined}
         onFinishGame={() => setStep('6')}
         onOpenRoomMenu={handleOpenRoomMenu}
         isRoomMenuOpen={isRoomMenuOpen}
@@ -379,12 +530,26 @@ function PreviewRouter({ screen, sound }: { screen: string; sound: SoundControls
         reason={summaryReason}
         winnerName={summaryReason === 'word_guessed' ? 'Sofía' : null}
         secretWord="JIRAFA"
-        earnedPoints={summaryReason === 'word_guessed' ? PREVIEW_SUMMARY_EARNED : []}
-        standings={PREVIEW_SUMMARY_STANDINGS}
+        earnedPoints={
+          isTeamPreview
+            ? []
+            : summaryReason === 'word_guessed'
+              ? PREVIEW_SUMMARY_EARNED
+              : []
+        }
+        standings={isTeamPreview ? previewTeamStandings : PREVIEW_SUMMARY_STANDINGS}
         currentPlayerId="p-sofia"
         nextDrawerName="Diego"
         nextDrawerColorIndex={2}
         isFinalTurn={false}
+        teamScores={isTeamPreview ? previewTeamSummaryScores : undefined}
+        winnerTeamId={
+          isTeamPreview && summaryReason === 'word_guessed' ? previewTeamId : undefined
+        }
+        winnerTeamPoints={isTeamPreview && summaryReason === 'word_guessed' ? 175 : undefined}
+        teams={isTeamPreview ? previewTeamsMap : undefined}
+        nextTeamDrawers={isTeamPreview ? previewNextTeamDrawers : undefined}
+        currentTeamId={isTeamPreview ? previewTeamId : undefined}
         onOpenRoomMenu={handleOpenRoomMenu}
         isRoomMenuOpen={isRoomMenuOpen}
         sound={sound}
@@ -396,6 +561,7 @@ function PreviewRouter({ screen, sound }: { screen: string; sound: SoundControls
       <ResultsScreen
         totalRounds={totalRounds}
         standings={resultsStandings}
+        teamResults={isTeamPreview ? previewTeamResults : undefined}
         currentPlayerId="p-sofia"
         fastestGuesserLabel={tieMode === 'cero' ? 'Sin aciertos' : 'Sofía · 4 s'}
         fastestDrawingLabel={
@@ -481,7 +647,10 @@ export default function App() {
     }
   }, [previewScreen, room.isConnected, room.code]);
 
-  if (previewScreen && ['1', '2', '3', '4', '5', '6', '7', '8', '9'].includes(previewScreen)) {
+  if (
+    previewScreen &&
+    ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'].includes(previewScreen)
+  ) {
     return <PreviewRouter screen={previewScreen} sound={sound} />;
   }
 
@@ -547,9 +716,11 @@ export default function App() {
         turnDuration={room.turnDuration}
         totalRounds={room.totalRounds}
         wordCategory={room.wordCategory}
+        gameMode={room.gameMode}
         onChangeTurnDuration={room.setTurnDuration}
         onChangeTotalRounds={room.setTotalRounds}
         onChangeWordCategory={room.setWordCategory}
+        onChangeGameMode={room.setGameMode}
         onStartGame={room.startGame}
         onLeaveRoom={handleLeaveRoom}
         sound={sound}

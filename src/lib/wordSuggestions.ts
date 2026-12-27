@@ -471,3 +471,25 @@ export function drawWordSuggestions(options: DrawWordSuggestionsOptions = {}): s
 
   return picked;
 }
+
+/**
+ * Elige automáticamente una palabra del diccionario (respetando la temática activa)
+ * evitando las palabras ya jugadas en la partida (`excludeWords`, normalizadas con
+ * `toWordKey` / `normalizeWord`), reciclando la baraja solo si se agota el catálogo.
+ */
+export function drawTeamWord(
+  excludeWords?: readonly string[],
+  category?: WordCategory,
+): string {
+  const avoidLast =
+    excludeWords && excludeWords.length > 0
+      ? [excludeWords[excludeWords.length - 1]]
+      : undefined;
+  const picked = drawWordSuggestions({
+    category,
+    count: 1,
+    excludeWords,
+    avoidWords: avoidLast,
+  });
+  return picked[0] ?? ALL_WORDS[0];
+}

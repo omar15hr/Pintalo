@@ -9,10 +9,19 @@ import {
   type PlayerScore,
   type RankedPlayerScore,
 } from '../lib/standings';
+import { TEAM_META } from '../lib/teams';
+import type { TeamId } from '../types/room';
 import { RoomMenuButton } from './RoomMenuButton';
 import { SoundToggleButton } from './SoundToggleButton';
 
 export type { PlayerScore } from '../lib/standings';
+
+/** Resultado agregado de un equipo en el podio final (SPEC 26). */
+export interface TeamResultEntry {
+  teamId: TeamId;
+  score: number;
+  members: PlayerScore[];
+}
 
 /** What the host can do from the podium; guests only wait (SPEC 11). */
 export type PlayAgainMode = 'restart' | 'lobby' | 'waiting';
@@ -20,6 +29,8 @@ export type PlayAgainMode = 'restart' | 'lobby' | 'waiting';
 interface ResultsScreenProps {
   totalRounds: number;
   standings: PlayerScore[];
+  /** Si se pasa, renderiza el podio por equipos en lugar del podio individual (SPEC 26). */
+  teamResults?: readonly TeamResultEntry[];
   currentPlayerId: string;
   fastestGuesserLabel: string;
   fastestDrawingLabel: string;
@@ -40,6 +51,7 @@ const PODIUM_RANK_BG: Record<number, string> = {
 export function ResultsScreen({
   totalRounds,
   standings,
+  teamResults,
   currentPlayerId,
   fastestGuesserLabel,
   fastestDrawingLabel,
@@ -65,15 +77,50 @@ export function ResultsScreen({
     }
   };
 
+  const isTeamResults = Boolean(teamResults && teamResults.length > 0);
+  const blueTeamResult = teamResults?.find((entry) => entry.teamId === 'blue') ?? {
+    teamId: 'blue' as const,
+    score: 0,
+    members: [],
+  };
+  const pinkTeamResult = teamResults?.find((entry) => entry.teamId === 'pink') ?? {
+    teamId: 'pink' as const,
+    score: 0,
+    members: [],
+  };
+  const teamAllZero = blueTeamResult.score <= 0 && pinkTeamResult.score <= 0;
+  const teamIsTie = !teamAllZero && blueTeamResult.score === pinkTeamResult.score;
+  const teamWinnerId: TeamId | null =
+    teamAllZero || teamIsTie
+      ? null
+      : blueTeamResult.score > pinkTeamResult.score
+        ? 'blue'
+        : 'pink';
+  const orderedTeamResults: TeamResultEntry[] =
+    teamWinnerId === 'pink'
+      ? [pinkTeamResult, blueTeamResult]
+      : [blueTeamResult, pinkTeamResult];
+
   const podium = buildPodiumModel(standings);
-  const headline = formatResultsHeadline(podium);
+  const headline = isTeamResults
+    ? teamAllZero
+      ? '¡Nadie sumó puntos!'
+      : teamIsTie
+        ? '¡Empate entre Equipo Azul y Equipo Rosa!'
+        : `¡Ganó ${TEAM_META[teamWinnerId!].name}!`
+    : formatResultsHeadline(podium);
   const firstGroup = podium.podiumGroups.find((group) => group.rank === 1);
   const first = firstGroup?.players[0];
   const second = podium.podiumGroups.find((group) => group.rank === 2)?.players[0];
   const third = podium.podiumGroups.find((group) => group.rank === 3)?.players[0];
 
-  const headlineSizeClass =
-    firstGroup && firstGroup.players.length === 2
+  const headlineSizeClass = isTeamResults
+    ? teamIsTie
+      ? 'text-[28px]'
+      : teamAllZero
+        ? 'text-[34px]'
+        : 'text-[36px]'
+    : firstGroup && firstGroup.players.length === 2
       ? 'text-[30px]'
       : podium.mode === 'all-zero' || (firstGroup && firstGroup.players.length >= 3)
         ? 'text-[34px]'
@@ -147,7 +194,95 @@ export function ResultsScreen({
         </h1>
       </header>
 
-      {podium.mode === 'all-zero' ? (
+      {isTeamResults ? (
+        <section className="mt-5 space-y-3" aria-label="Resultados por equipos">
+          {orderedTeamResults.map((entry) => {
+            const meta = TEAM_META[entry.teamId];
+            const isWinnerCard = !teamAllZero && (teamIsTie || teamWinnerId === entry.teamId);
+            const isMyTeam = entry.members.some((member) => member.id === currentPlayerId);
+
+            return (
+              <div
+                key={entry.teamId}
+                className={`overflow-hidden rounded-[22px] border-2 border-ink shadow-[4px_5px_0_var(--color-ink)] ${meta.softBgClass}`}
+              >
+                <div
+                  className={`flex items-center justify-between gap-2 border-b-2 border-ink px-3 py-2.5 ${meta.bgClass}`}
+                >
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    {isWinnerCard && (
+                      <svg
+                        width="22"
+                        height="16"
+                        viewBox="0 0 34 24"
+                        fill="none"
+                        className="shrink-0 text-ink"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M3 20L5.5 6L12 13L17 4L22 13L28.5 6L31 20H3Z"
+                          className="fill-sun"
+                          stroke="currentColor"
+                          strokeWidth="2.6"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    )}
+                    <h2 className="truncate font-display text-[17.5px] leading-tight font-bold text-ink">
+                      {meta.name}
+                    </h2>
+                    {teamIsTie ? (
+                      <span className="shrink-0 rounded-full border-2 border-ink bg-paper px-1.5 py-0.5 text-[10.5px] leading-none font-bold text-ink">
+                        Empate
+                      </span>
+                    ) : isMyTeam ? (
+                      <span className="shrink-0 rounded-full border-2 border-ink bg-sun px-1.5 py-0.5 text-[10.5px] leading-none font-bold text-ink">
+                        Tu equipo
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <span className="shrink-0 font-display text-[17.5px] leading-none font-bold tabular-nums text-ink">
+                    {formatPoints(entry.score)}
+                  </span>
+                </div>
+
+                <ul className="divide-y-2 divide-ink/10 bg-paper">
+                  {entry.members.map((member) => {
+                    const isCurrent = member.id === currentPlayerId;
+                    return (
+                      <li
+                        key={member.id}
+                        className={`flex items-center justify-between gap-2 px-3.5 py-2.5 ${
+                          isCurrent ? 'bg-sun-soft' : ''
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-ink font-display text-[13.5px] font-bold text-ink uppercase"
+                            style={{ backgroundColor: getAvatarColor(member.colorIndex) }}
+                          >
+                            {member.nickname.charAt(0)}
+                          </span>
+                          <span className="truncate text-[14.5px] font-bold text-ink">
+                            {member.nickname}
+                            {isCurrent ? ' (tú)' : ''}
+                          </span>
+                        </div>
+                        {member.isDisconnected && (
+                          <span className="shrink-0 rounded-full bg-disabled px-2 py-0.5 text-[11px] leading-none font-bold text-disabled-ink">
+                            Salió
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            );
+          })}
+        </section>
+      ) : podium.mode === 'all-zero' ? (
         <section className="mt-5" aria-label="Clasificación final">
           {renderStandingsList(podium.rest, { dashRank: true, roundedTop: true })}
         </section>

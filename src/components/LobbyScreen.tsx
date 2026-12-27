@@ -4,14 +4,16 @@ import type { SoundControls } from '../hooks/useSound';
 import {
   MAX_PLAYERS,
   MIN_PLAYERS,
+  MIN_TEAM_PLAYERS,
   ROOM_CODE_COLORS,
   TOTAL_ROUNDS_OPTIONS,
   TURN_DURATION_OPTIONS,
   getAvatarColor,
 } from '../lib/constants';
 import { copyTextToClipboard, shareRoomLink } from '../lib/share';
+import { canUseTeamMode } from '../lib/teams';
 import { WORD_CATEGORY_OPTIONS } from '../lib/wordSuggestions';
-import type { Player, TotalRounds, TurnDuration, WordCategory } from '../types/room';
+import type { GameMode, Player, TotalRounds, TurnDuration, WordCategory } from '../types/room';
 import { HowToPlaySheet } from './HowToPlaySheet';
 import { SoundToggleButton } from './SoundToggleButton';
 
@@ -25,9 +27,11 @@ interface LobbyScreenProps {
   turnDuration: TurnDuration;
   totalRounds: TotalRounds;
   wordCategory: WordCategory;
+  gameMode: GameMode;
   onChangeTurnDuration: (duration: TurnDuration) => Promise<void>;
   onChangeTotalRounds: (rounds: TotalRounds) => Promise<void>;
   onChangeWordCategory: (category: WordCategory) => Promise<void>;
+  onChangeGameMode: (mode: GameMode) => Promise<void>;
   onStartGame: () => Promise<void>;
   onLeaveRoom: () => Promise<void>;
   sound?: SoundControls;
@@ -43,9 +47,11 @@ export function LobbyScreen({
   turnDuration,
   totalRounds,
   wordCategory,
+  gameMode,
   onChangeTurnDuration,
   onChangeTotalRounds,
   onChangeWordCategory,
+  onChangeGameMode,
   onStartGame,
   onLeaveRoom,
   sound,
@@ -71,6 +77,7 @@ export function LobbyScreen({
   };
 
   const missingPlayers = Math.max(0, MIN_PLAYERS - players.length);
+  const teamModeAllowed = canUseTeamMode(players.length);
   const drawsLabel = totalRounds === 1 ? '1 vez' : `${totalRounds} veces`;
   const roundsLabel = totalRounds === 1 ? '1 ronda' : `${totalRounds} rondas`;
 
@@ -285,6 +292,43 @@ export function LobbyScreen({
       </section>
 
       <section className="mt-4">
+        <p className="mb-2.5 text-[14px] font-bold text-ink">Modo de juego</p>
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            disabled={!isHost}
+            aria-pressed={gameMode === 'classic'}
+            onClick={() => void onChangeGameMode('classic')}
+            className={`h-11.5 rounded-[14px] border-2 border-ink text-[15px] font-bold text-ink transition ${
+              gameMode === 'classic' ? 'bg-sun' : 'bg-paper enabled:hover:bg-paint-soft'
+            } disabled:cursor-default`}
+          >
+            Individual
+          </button>
+          <button
+            type="button"
+            disabled={!isHost || !teamModeAllowed}
+            aria-pressed={gameMode === 'teams'}
+            onClick={() => void onChangeGameMode('teams')}
+            className={`h-11.5 rounded-[14px] border-2 text-[15px] font-bold transition ${
+              !teamModeAllowed
+                ? 'cursor-not-allowed border-disabled-ink bg-disabled text-disabled-ink'
+                : gameMode === 'teams'
+                  ? 'border-ink bg-sun text-ink disabled:cursor-default'
+                  : 'border-ink bg-paper text-ink enabled:hover:bg-paint-soft disabled:cursor-default'
+            }`}
+          >
+            Equipos
+          </button>
+        </div>
+        {!teamModeAllowed && (
+          <p className="mt-2 text-[12.5px] font-semibold text-ink">
+            Equipos necesita cantidad par de jugadores (mín. {MIN_TEAM_PLAYERS})
+          </p>
+        )}
+      </section>
+
+      <section className="mt-4">
         <p className="mb-2.5 text-[14px] font-bold text-ink">Temática de palabras</p>
         <div className="grid grid-cols-2 gap-2.5">
           {WORD_CATEGORY_OPTIONS.map((option) => {
@@ -311,7 +355,9 @@ export function LobbyScreen({
         <p className="mb-3 text-center text-[13px] font-medium text-ink">
           {missingPlayers > 0
             ? `Se necesitan al menos ${MIN_PLAYERS} jugadores (faltan ${missingPlayers}) · cada jugador dibuja ${drawsLabel}`
-            : `Cada jugador dibuja ${drawsLabel} · ${roundsLabel}`}
+            : gameMode === 'teams'
+              ? `2 equipos aleatorios · cada jugador dibuja ${drawsLabel} · ${roundsLabel}`
+              : `Cada jugador dibuja ${drawsLabel} · ${roundsLabel}`}
         </p>
 
         {isHost ? (

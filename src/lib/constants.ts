@@ -1,4 +1,5 @@
 export const MIN_PLAYERS = 3;
+export const MIN_TEAM_PLAYERS = 4;
 export const MAX_PLAYERS = 12;
 export const NICKNAME_MAX_LENGTH = 20;
 export const NICKNAME_STORAGE_KEY = 'pintalo:nickname:v1';
@@ -25,6 +26,9 @@ export const TOTAL_ROUNDS_OPTIONS = [1, 2, 3] as const;
 export const DRAWS_PER_PLAYER = 3;
 export const DEFAULT_TOTAL_ROUNDS = DRAWS_PER_PLAYER;
 export const DEFAULT_WORD_CATEGORY = 'variado' as const;
+export const DEFAULT_GAME_MODE = 'classic' as const;
+/** Duración de la pantalla de presentación de equipos antes del turno 0. */
+export const TEAM_INTRO_SECONDS = 4;
 export const CHOOSE_WORD_SECONDS = 30;
 export const TURN_SUMMARY_SECONDS = 6;
 /** Pausa con el lienzo congelado tras un acierto o al acabarse el tiempo. */

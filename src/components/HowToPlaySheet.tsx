@@ -126,6 +126,15 @@ const SECTIONS: HelpSection[] = [
       },
     ],
   },
+  {
+    title: 'Modo por equipos',
+    paragraphs: [
+      'Cuando haya una cantidad par de jugadores (mínimo 4), el anfitrión puede activar «Equipos» en el lobby.',
+      'Al empezar, la sala se reparte al azar en Equipo Azul y Equipo Rosa. Ambos dibujantes reciben automáticamente la misma palabra secreta y dibujan en paralelo.',
+      'Cada equipo ve solo su propia pizarra (identificada con el borde de su color) y escribe en su chat separado.',
+      'El primer equipo en adivinar suma puntos por rapidez y cierra el turno para todos; después rotan los dos dibujantes. Si se acaba el tiempo, nadie suma y también cambian ambos dibujantes.',
+    ],
+  },
 ];
 
 const TITLE_ID = 'how-to-play-title';

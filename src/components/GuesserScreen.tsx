@@ -17,8 +17,9 @@ import {
 import { CLOSE_HINT_MS, GUESS_COOLDOWN_MS, getAvatarColor } from '../lib/constants';
 import { createId } from '../lib/id';
 import { computeGuesserPoints } from '../lib/scoring';
+import { TEAM_META } from '../lib/teams';
 import { isCloseGuess, isCorrectGuess } from '../lib/text';
-import type { DrawStroke } from '../types/room';
+import type { DrawStroke, TeamId } from '../types/room';
 import { ChatFeed } from './ChatFeed';
 import { CountdownRing } from './CountdownRing';
 import { RoomMenuButton } from './RoomMenuButton';
@@ -33,6 +34,9 @@ export interface GuessItem {
   status: 'normal' | 'correct' | 'close' | 'timeout';
   points?: number;
   isOwn?: boolean;
+  /** Equipo ganador cuando el mensaje cierra un turno en modo equipos (SPEC 26). */
+  winnerTeamId?: TeamId;
+  isOwnTeam?: boolean;
 }
 
 interface GuesserScreenProps {
@@ -61,6 +65,8 @@ interface GuesserScreenProps {
   announcement?: Announcement | null;
   /** Solo vista previa: fuerza el estado de teclado abierto y la etiqueta `¡casi!`. */
   previewKeyboardOpen?: boolean;
+  /** Equipo del adivinador en modo por equipos (SPEC 26). */
+  teamId?: TeamId;
   onOpenRoomMenu?: () => void;
   isRoomMenuOpen?: boolean;
   sound?: SoundControls;
@@ -91,6 +97,7 @@ export function GuesserScreen({
   revealedPositions = [],
   announcement = null,
   previewKeyboardOpen = false,
+  teamId,
   onOpenRoomMenu,
   isRoomMenuOpen = false,
   sound,
@@ -351,6 +358,7 @@ export function GuesserScreen({
           status: 'correct',
           points: earned,
           isOwn: true,
+          ...(teamId ? { winnerTeamId: teamId, isOwnTeam: true } : {}),
         },
       ]);
     } else {
@@ -387,6 +395,72 @@ export function GuesserScreen({
 
   const hudPill =
     'flex items-center gap-2 rounded-full border-2 border-ink bg-paper shadow-[3px_4px_0_var(--color-ink)]';
+  const teamMeta = teamId ? TEAM_META[teamId] : null;
+  const lockedPlaceholder =
+    announcement?.kind === 'guessed' && announcement.winnerTeamId
+      ? announcement.isOwnTeam
+        ? '¡Tu equipo adivinó!'
+        : `¡Ganó ${TEAM_META[announcement.winnerTeamId].name}!`
+      : winnerName
+        ? `¡${winnerName} adivinó!`
+        : '¡Se acabó el tiempo!';
+
+  const boardInnerContent = (
+    <>
+      {(liveStrokes !== undefined || drawingDataUrl || previewIllustration) && (
+        <div
+          ref={containerRef}
+          className="relative aspect-[1.06/1] w-[min(100cqw,calc(100cqh*1.06))] shrink-0"
+        >
+          {liveStrokes !== undefined ? (
+            <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
+          ) : drawingDataUrl ? (
+            <img
+              src={drawingDataUrl}
+              alt="Dibujo en vivo"
+              className="absolute inset-0 h-full w-full object-contain"
+            />
+          ) : (
+            <svg viewBox="0 0 340 320" className="absolute inset-0 h-full w-full" aria-hidden="true">
+              <circle cx="72" cy="70" r="22" fill="none" stroke="#FFC400" strokeWidth="4.5" />
+              <path d="M46 276 Q170 268 294 278" stroke="#12B552" strokeWidth="4.5" strokeLinecap="round" fill="none" />
+              <path d="M112 204 Q94 210 92 230" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" fill="none" />
+              <line x1="124" y1="218" x2="120" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
+              <line x1="147" y1="220" x2="145" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
+              <line x1="198" y1="219" x2="201" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
+              <line x1="218" y1="216" x2="224" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
+              <ellipse cx="168" cy="204" rx="58" ry="20" fill="white" stroke="#1D1B2E" strokeWidth="4.5" />
+              <path
+                d="M206 190 L242 86 Q240 78 250 74 Q274 70 284 84 Q286 100 264 99 L258 98 L224 194"
+                fill="white"
+                stroke="#1D1B2E"
+                strokeWidth="4.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <line x1="246" y1="75" x2="242" y2="60" stroke="#1D1B2E" strokeWidth="4" strokeLinecap="round" />
+              <line x1="260" y1="72" x2="262" y2="57" stroke="#1D1B2E" strokeWidth="4" strokeLinecap="round" />
+              <circle cx="269" cy="83" r="3.2" fill="#1D1B2E" />
+              <circle cx="145" cy="203" r="9" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
+              <circle cx="178" cy="199" r="6.8" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
+              <circle cx="201" cy="210" r="6.2" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
+              <circle cx="235" cy="140" r="5.8" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
+            </svg>
+          )}
+        </div>
+      )}
+
+      {(liveStrokes !== undefined
+        ? liveStrokes.length === 0
+        : !drawingDataUrl && !previewIllustration) && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-[14px] font-medium text-muted">
+          Esperando trazos de {drawerName}...
+        </div>
+      )}
+
+      {announcement && <TurnAnnouncement announcement={announcement} />}
+    </>
+  );
 
   return (
     // Con el teclado abierto la pantalla ocupa justo la zona visible sobre el teclado
@@ -419,9 +493,22 @@ export function GuesserScreen({
           </span>
         </div>
 
-        <p className={`${hudPill} ml-auto shrink-0 px-2 py-2 text-[12px] font-bold`}>
-          Ronda {round}/{totalRounds}
-        </p>
+        {teamMeta ? (
+          <div
+            className={`ml-auto shrink-0 rounded-[16px] border-2 border-ink px-2.5 py-1 text-center shadow-[3px_4px_0_var(--color-ink)] ${teamMeta.bgClass}`}
+          >
+            <span className="block text-[11px] leading-tight font-bold text-ink">
+              {teamMeta.name}
+            </span>
+            <span className="block text-[10.5px] leading-tight font-semibold text-ink">
+              Ronda {round}/{totalRounds}
+            </span>
+          </div>
+        ) : (
+          <p className={`${hudPill} ml-auto shrink-0 px-2 py-2 text-[12px] font-bold`}>
+            Ronda {round}/{totalRounds}
+          </p>
+        )}
 
         <SoundToggleButton variant="hud" sound={sound} />
 
@@ -465,66 +552,29 @@ export function GuesserScreen({
           normalizados) se mantiene centrado en proporción 1,06:1 dentro. */}
       <div className="flex min-h-0 flex-1 items-center justify-center px-1.5 pt-3 pb-2 [container-type:size]">
         <section
-          aria-label={`Dibujo de ${drawerName} en vivo`}
-          className="relative flex h-[min(100cqh,calc(100cqw/1.06))] w-full items-center justify-center overflow-hidden rounded-[20px] border-2 border-ink bg-paper shadow-[4px_5px_0_var(--color-ink)] [container-type:size]"
+          aria-label={
+            teamMeta
+              ? `Dibujo de ${drawerName} (${teamMeta.name}) en vivo`
+              : `Dibujo de ${drawerName} en vivo`
+          }
+          className={
+            teamMeta
+              ? `flex h-[min(100cqh,calc(100cqw/1.06))] w-full items-center justify-center rounded-[22px] border-2 border-ink p-1.5 shadow-[4px_5px_0_var(--color-ink)] ${teamMeta.bgClass}`
+              : 'relative flex h-[min(100cqh,calc(100cqw/1.06))] w-full items-center justify-center overflow-hidden rounded-[20px] border-2 border-ink bg-paper shadow-[4px_5px_0_var(--color-ink)] [container-type:size]'
+          }
         >
-          {(liveStrokes !== undefined || drawingDataUrl || previewIllustration) && (
-            <div
-              ref={containerRef}
-              className="relative aspect-[1.06/1] w-[min(100cqw,calc(100cqh*1.06))] shrink-0"
-            >
-              {liveStrokes !== undefined ? (
-                <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
-              ) : drawingDataUrl ? (
-                <img
-                  src={drawingDataUrl}
-                  alt="Dibujo en vivo"
-                  className="absolute inset-0 h-full w-full object-contain"
-                />
-              ) : (
-                <svg viewBox="0 0 340 320" className="absolute inset-0 h-full w-full" aria-hidden="true">
-                  <circle cx="72" cy="70" r="22" fill="none" stroke="#FFC400" strokeWidth="4.5" />
-                  <path d="M46 276 Q170 268 294 278" stroke="#12B552" strokeWidth="4.5" strokeLinecap="round" fill="none" />
-                  <path d="M112 204 Q94 210 92 230" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" fill="none" />
-                  <line x1="124" y1="218" x2="120" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
-                  <line x1="147" y1="220" x2="145" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
-                  <line x1="198" y1="219" x2="201" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
-                  <line x1="218" y1="216" x2="224" y2="272" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
-                  <ellipse cx="168" cy="204" rx="58" ry="20" fill="white" stroke="#1D1B2E" strokeWidth="4.5" />
-                  <path
-                    d="M206 190 L242 86 Q240 78 250 74 Q274 70 284 84 Q286 100 264 99 L258 98 L224 194"
-                    fill="white"
-                    stroke="#1D1B2E"
-                    strokeWidth="4.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <line x1="246" y1="75" x2="242" y2="60" stroke="#1D1B2E" strokeWidth="4" strokeLinecap="round" />
-                  <line x1="260" y1="72" x2="262" y2="57" stroke="#1D1B2E" strokeWidth="4" strokeLinecap="round" />
-                  <circle cx="269" cy="83" r="3.2" fill="#1D1B2E" />
-                  <circle cx="145" cy="203" r="9" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
-                  <circle cx="178" cy="199" r="6.8" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
-                  <circle cx="201" cy="210" r="6.2" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
-                  <circle cx="235" cy="140" r="5.8" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
-                </svg>
-              )}
+          {teamMeta ? (
+            <div className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-[14px] border-2 border-ink bg-paper [container-type:size]">
+              {boardInnerContent}
             </div>
+          ) : (
+            boardInnerContent
           )}
-
-          {(liveStrokes !== undefined
-            ? liveStrokes.length === 0
-            : !drawingDataUrl && !previewIllustration) && (
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-[14px] font-medium text-muted">
-              Esperando trazos de {drawerName}...
-            </div>
-          )}
-
-          {announcement && <TurnAnnouncement announcement={announcement} />}
         </section>
       </div>
 
       <section
-        aria-label="Intentos"
+        aria-label={teamMeta ? `Chat del ${teamMeta.name}` : 'Intentos'}
         className="card-ink z-10 mx-1.5 mb-1.5 shrink-0 px-3 pt-2 pb-3"
       >
         {/* Con el teclado abierto solo queda el campo: el chat vuelve al cerrarlo,
@@ -532,7 +582,8 @@ export function GuesserScreen({
         {!keyboardUi && (
           <>
             <div className="mb-1.5 flex h-4 items-center justify-between gap-2">
-              <span className="text-[12px] font-semibold text-muted">
+              <span className="min-w-0 truncate text-[12px] font-semibold text-muted">
+                {teamMeta ? `Chat del ${teamMeta.name} · ` : ''}
                 {guesses.length} {guesses.length === 1 ? 'intento' : 'intentos'}
               </span>
               {hasHistory && (
@@ -541,7 +592,7 @@ export function GuesserScreen({
                   aria-expanded={showHistory}
                   aria-controls="guess-history"
                   onClick={() => setHistoryOpen((open) => !open)}
-                  className="rounded-md text-[12px] leading-4 font-bold text-ink underline underline-offset-2 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                  className="shrink-0 rounded-md text-[12px] leading-4 font-bold text-ink underline underline-offset-2 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink"
                 >
                   {showHistory ? 'Ocultar' : 'Ver todos'}
                 </button>
@@ -551,7 +602,11 @@ export function GuesserScreen({
             <div id="guess-history">
               <ChatFeed
                 items={visibleGuesses}
-                emptyText="Aún nadie ha escrito. ¡Sé el primero en adivinar!"
+                emptyText={
+                  teamMeta
+                    ? 'Aún nadie de tu equipo ha escrito. ¡Sé el primero en adivinar!'
+                    : 'Aún nadie ha escrito. ¡Sé el primero en adivinar!'
+                }
                 className={showHistory ? 'max-h-[min(45dvh,360px)] pb-1' : 'h-26.5'}
               />
             </div>
@@ -578,13 +633,7 @@ export function GuesserScreen({
               autoCapitalize="off"
               spellCheck={false}
               enterKeyHint="send"
-              placeholder={
-                locked
-                  ? winnerName
-                    ? `¡${winnerName} adivinó!`
-                    : '¡Se acabó el tiempo!'
-                  : 'Escribe tu respuesta…'
-              }
+              placeholder={locked ? lockedPlaceholder : 'Escribe tu respuesta…'}
               onChange={(e) => setGuessInput(e.target.value)}
               onKeyDown={handleInputKeyDown}
               onFocus={() => setInputFocused(true)}

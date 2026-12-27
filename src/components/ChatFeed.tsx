@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { TEAM_META } from '../lib/teams';
 import type { GuessItem } from './GuesserScreen';
 
 interface ChatFeedProps {
@@ -39,16 +40,29 @@ export function ChatFeed({ items, emptyText, className = '', compact = false }: 
       ) : (
         items.map((item) => {
           if (item.status === 'correct') {
+            const hasTeam = item.winnerTeamId !== undefined;
+            const isOwnTeam = hasTeam ? item.isOwnTeam !== false : true;
+            const bgClass =
+              hasTeam && !isOwnTeam && item.winnerTeamId
+                ? TEAM_META[item.winnerTeamId].softBgClass
+                : 'bg-mint';
+            const message =
+              hasTeam && item.winnerTeamId
+                ? isOwnTeam
+                  ? item.isOwn
+                    ? `¡Tu equipo adivinó! (Tú): ${item.text.toUpperCase()}`
+                    : `¡Tu equipo adivinó! (${item.playerName}): ${item.text.toUpperCase()}`
+                  : `Ganó ${TEAM_META[item.winnerTeamId].name} (${item.playerName}): ${item.text.toUpperCase()}`
+                : item.isOwn
+                  ? `¡Adivinaste! ${item.text.toUpperCase()}`
+                  : `${item.playerName} adivinó: ${item.text.toUpperCase()}`;
+
             return (
               <div
                 key={item.id}
-                className={`flex shrink-0 items-center justify-between gap-2 rounded-xl border-2 border-ink bg-mint px-3 py-2 ${textSize} font-bold text-ink`}
+                className={`flex shrink-0 items-center justify-between gap-2 rounded-xl border-2 border-ink ${bgClass} px-3 py-2 ${textSize} font-bold text-ink`}
               >
-                <span className="min-w-0 truncate">
-                  {item.isOwn
-                    ? `¡Adivinaste! ${item.text.toUpperCase()}`
-                    : `${item.playerName} adivinó: ${item.text.toUpperCase()}`}
-                </span>
+                <span className="min-w-0 truncate">{message}</span>
                 {item.points !== undefined && <span className="shrink-0">+{item.points}</span>}
               </div>
             );

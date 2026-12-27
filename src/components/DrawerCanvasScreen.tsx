@@ -16,7 +16,8 @@ import {
   STROKE_STREAM_FLUSH_MS,
 } from '../lib/constants';
 import { createId } from '../lib/id';
-import type { DrawStroke, NormalizedPoint } from '../types/room';
+import { TEAM_META } from '../lib/teams';
+import type { DrawStroke, NormalizedPoint, TeamId } from '../types/room';
 import { ChatFeed } from './ChatFeed';
 import { CountdownRing } from './CountdownRing';
 import type { GuessItem } from './GuesserScreen';
@@ -54,6 +55,8 @@ interface DrawerCanvasScreenProps {
   announcement?: Announcement | null;
   /** Trazos locales preservados si el dibujante retomó el turno tras un microcorte. */
   initialStrokes?: DrawStroke[];
+  /** Equipo del dibujante en modo por equipos (SPEC 26). */
+  teamId?: TeamId;
   onOpenRoomMenu?: () => void;
   isRoomMenuOpen?: boolean;
   sound?: SoundControls;
@@ -79,6 +82,7 @@ export function DrawerCanvasScreen({
   locked = false,
   announcement = null,
   initialStrokes,
+  teamId,
   onOpenRoomMenu,
   isRoomMenuOpen = false,
   sound,
@@ -425,17 +429,29 @@ export function DrawerCanvasScreen({
   };
 
   const showPreviewIllustration = previewIllustration && strokes.length === 0 && !hasActiveStroke;
+  const teamMeta = teamId ? TEAM_META[teamId] : null;
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-97.5 flex-col px-5 py-4">
       <header>
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <p className="truncate text-[12px] font-bold tracking-[0.06em] text-ink uppercase">
-              {round !== undefined && totalRounds !== undefined
-                ? `Estás dibujando · Ronda ${round}/${totalRounds}`
-                : 'Estás dibujando'}
-            </p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {teamMeta && (
+                <span
+                  className={`inline-flex shrink-0 items-center rounded-full border-2 border-ink px-2 py-0.5 text-[11px] leading-none font-bold text-ink ${teamMeta.bgClass}`}
+                >
+                  {teamMeta.name}
+                </span>
+              )}
+              <p className="truncate text-[12px] font-bold tracking-[0.06em] text-ink uppercase">
+                {round !== undefined && totalRounds !== undefined
+                  ? teamMeta
+                    ? `Ronda ${round}/${totalRounds}`
+                    : `Estás dibujando · Ronda ${round}/${totalRounds}`
+                  : 'Estás dibujando'}
+              </p>
+            </div>
             <h1 className="truncate font-display text-[26px] leading-tight font-bold text-ink uppercase">
               {secretWord}
             </h1>
@@ -460,52 +476,64 @@ export function DrawerCanvasScreen({
       </header>
 
       <div
-        ref={containerRef}
-        className="relative mt-3 aspect-[1.06/1] w-full shrink-0 overflow-hidden rounded-[22px] border-2 border-ink bg-paper shadow-[4px_5px_0_var(--color-ink)]"
+        className={
+          teamMeta
+            ? `mt-3 w-full shrink-0 rounded-[26px] border-2 border-ink p-2 shadow-[4px_5px_0_var(--color-ink)] ${teamMeta.bgClass}`
+            : 'mt-3 w-full shrink-0'
+        }
       >
-        {showPreviewIllustration && (
-          <svg
-            viewBox="0 0 340 340"
-            className="pointer-events-none absolute inset-0 h-full w-full"
-            aria-hidden="true"
-          >
-            <circle cx="66" cy="74" r="22" fill="none" stroke="#FFC400" strokeWidth="4.5" />
-            <path d="M40 286 Q170 278 300 288" stroke="#12B552" strokeWidth="4.5" strokeLinecap="round" fill="none" />
-            <path d="M110 212 Q92 218 90 238" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" fill="none" />
-            <line x1="122" y1="226" x2="118" y2="282" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
-            <line x1="145" y1="228" x2="143" y2="282" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
-            <line x1="198" y1="227" x2="201" y2="282" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
-            <line x1="219" y1="224" x2="225" y2="282" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
-            <ellipse cx="168" cy="212" rx="60" ry="20" fill="white" stroke="#1D1B2E" strokeWidth="4.5" />
-            <path
-              d="M206 198 L244 92 Q242 84 252 80 Q276 76 286 90 Q288 106 266 105 L260 104 L224 202"
-              fill="white"
-              stroke="#1D1B2E"
-              strokeWidth="4.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <line x1="248" y1="81" x2="244" y2="66" stroke="#1D1B2E" strokeWidth="4" strokeLinecap="round" />
-            <line x1="262" y1="78" x2="264" y2="63" stroke="#1D1B2E" strokeWidth="4" strokeLinecap="round" />
-            <circle cx="271" cy="89" r="3.2" fill="#1D1B2E" />
-            <circle cx="144" cy="211" r="9.5" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
-            <circle cx="178" cy="207" r="7" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
-            <circle cx="202" cy="218" r="6.5" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
-            <circle cx="236" cy="147" r="6" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
-          </svg>
-        )}
+        <div
+          ref={containerRef}
+          className={`relative aspect-[1.06/1] w-full overflow-hidden border-2 border-ink bg-paper ${
+            teamMeta
+              ? 'rounded-[18px]'
+              : 'rounded-[22px] shadow-[4px_5px_0_var(--color-ink)]'
+          }`}
+        >
+          {showPreviewIllustration && (
+            <svg
+              viewBox="0 0 340 340"
+              className="pointer-events-none absolute inset-0 h-full w-full"
+              aria-hidden="true"
+            >
+              <circle cx="66" cy="74" r="22" fill="none" stroke="#FFC400" strokeWidth="4.5" />
+              <path d="M40 286 Q170 278 300 288" stroke="#12B552" strokeWidth="4.5" strokeLinecap="round" fill="none" />
+              <path d="M110 212 Q92 218 90 238" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" fill="none" />
+              <line x1="122" y1="226" x2="118" y2="282" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
+              <line x1="145" y1="228" x2="143" y2="282" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
+              <line x1="198" y1="227" x2="201" y2="282" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
+              <line x1="219" y1="224" x2="225" y2="282" stroke="#1D1B2E" strokeWidth="4.5" strokeLinecap="round" />
+              <ellipse cx="168" cy="212" rx="60" ry="20" fill="white" stroke="#1D1B2E" strokeWidth="4.5" />
+              <path
+                d="M206 198 L244 92 Q242 84 252 80 Q276 76 286 90 Q288 106 266 105 L260 104 L224 202"
+                fill="white"
+                stroke="#1D1B2E"
+                strokeWidth="4.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <line x1="248" y1="81" x2="244" y2="66" stroke="#1D1B2E" strokeWidth="4" strokeLinecap="round" />
+              <line x1="262" y1="78" x2="264" y2="63" stroke="#1D1B2E" strokeWidth="4" strokeLinecap="round" />
+              <circle cx="271" cy="89" r="3.2" fill="#1D1B2E" />
+              <circle cx="144" cy="211" r="9.5" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
+              <circle cx="178" cy="207" r="7" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
+              <circle cx="202" cy="218" r="6.5" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
+              <circle cx="236" cy="147" r="6" fill="#FFC400" stroke="#9A5526" strokeWidth="3.2" />
+            </svg>
+          )}
 
-        <canvas
-          ref={canvasRef}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={(e) => finishStroke(e, true)}
-          onPointerCancel={(e) => finishStroke(e, false)}
-          aria-disabled={locked}
-          className={`h-full w-full touch-none ${locked ? 'cursor-not-allowed' : ''} ${showPreviewIllustration ? 'opacity-0' : 'opacity-100'}`}
-        />
+          <canvas
+            ref={canvasRef}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={(e) => finishStroke(e, true)}
+            onPointerCancel={(e) => finishStroke(e, false)}
+            aria-disabled={locked}
+            className={`h-full w-full touch-none ${locked ? 'cursor-not-allowed' : ''} ${showPreviewIllustration ? 'opacity-0' : 'opacity-100'}`}
+          />
 
-        {announcement && <TurnAnnouncement announcement={announcement} />}
+          {announcement && <TurnAnnouncement announcement={announcement} />}
+        </div>
       </div>
 
       <section
@@ -653,21 +681,34 @@ export function DrawerCanvasScreen({
         {chat ? (
           <>
             <p className="text-[12px] font-bold tracking-[0.06em] text-muted uppercase">
-              Chat en vivo
+              {teamMeta ? `Chat del ${teamMeta.name}` : 'Chat en vivo'}
             </p>
             <ChatFeed
               items={chat}
               compact
-              emptyText="Esperando los primeros intentos del grupo..."
+              emptyText={
+                teamMeta
+                  ? 'Esperando intentos de tu equipo...'
+                  : 'Esperando los primeros intentos del grupo...'
+              }
               className="mt-2 h-33 border-t-2 border-ink/10 pt-2"
             />
           </>
         ) : (
-          <p className="truncate text-[13px] text-muted">
-            {recentAttempts.length > 0
-              ? `Últimos intentos: ${recentAttempts.map((a) => `«${a}»`).join(', ')}`
-              : 'Esperando los primeros intentos del grupo...'}
-          </p>
+          <>
+            {teamMeta && (
+              <p className="mb-1 text-[11.5px] font-bold tracking-[0.06em] text-muted uppercase">
+                Chat del {teamMeta.name}
+              </p>
+            )}
+            <p className="truncate text-[13px] text-muted">
+              {recentAttempts.length > 0
+                ? `Últimos intentos: ${recentAttempts.map((a) => `«${a}»`).join(', ')}`
+                : teamMeta
+                  ? 'Esperando intentos de tu equipo...'
+                  : 'Esperando los primeros intentos del grupo...'}
+            </p>
+          </>
         )}
       </section>
 

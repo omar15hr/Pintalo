@@ -1,4 +1,9 @@
 export type RoomStatus = 'lobby' | 'playing';
+export type GameMode = 'classic' | 'teams';
+export type TeamId = 'blue' | 'pink';
+export type TeamAssignments = Record<string, TeamId>;
+export type TeamDrawers = Record<TeamId, string>;
+export type TeamScores = Record<TeamId, number>;
 export type TurnDuration = 60 | 75 | 90;
 export type TotalRounds = 1 | 2 | 3;
 export type WordCategory =
@@ -23,6 +28,7 @@ export interface PresencePayload {
   turnDuration?: TurnDuration;
   totalRounds?: TotalRounds;
   wordCategory?: WordCategory;
+  gameMode?: GameMode;
 }
 
 export interface NormalizedPoint {
@@ -58,6 +64,8 @@ export interface TurnWinner {
   drawerPoints: number;
   /** Segundos transcurridos desde el inicio del dibujo según el reloj del anfitrión. */
   elapsedSeconds: number;
+  /** Presente solo en `gameMode === 'teams'`. */
+  teamId?: TeamId;
 }
 
 export interface GameStartConfig {
@@ -65,6 +73,11 @@ export interface GameStartConfig {
   totalRounds: number;
   startedAt: number;
   wordCategory?: WordCategory;
+  gameMode?: GameMode;
+  /** Asignación autoritativa playerId -> equipo en modo equipos. */
+  teams?: TeamAssignments;
+  /** Palabra automática del turno 0 en modo equipos. */
+  initialWord?: string;
 }
 
 /** Origen de la sincronización al entrar a una partida en curso. */
@@ -79,6 +92,9 @@ export type RoomBroadcastEvent =
       turnOrder?: string[];
       totalRounds?: number;
       wordCategory?: WordCategory;
+      gameMode?: GameMode;
+      teams?: TeamAssignments;
+      initialWord?: string;
     }
   | { type: 'game:return_to_lobby'; triggeredBy: string }
   | {
@@ -86,6 +102,7 @@ export type RoomBroadcastEvent =
       turnDuration: TurnDuration;
       totalRounds?: TotalRounds;
       wordCategory?: WordCategory;
+      gameMode?: GameMode;
       updatedBy: string;
     }
   /** A player asks the host to enter a game in progress (rejoining or late join). */
@@ -103,7 +120,13 @@ export type RoomBroadcastEvent =
     };
 
 /** Phases of a game as the host reports them in `game:state`. */
-export type GameStatePhase = 'choosing' | 'drawing' | 'reveal' | 'turn-end' | 'results';
+export type GameStatePhase =
+  | 'team-intro'
+  | 'choosing'
+  | 'drawing'
+  | 'reveal'
+  | 'turn-end'
+  | 'results';
 
 export type GameBroadcastEvent =
   | { type: 'turn:word_selected'; turnIndex: number; drawerId: string; word: string }
@@ -117,6 +140,7 @@ export type GameBroadcastEvent =
       playerName: string;
       text: string;
       isCorrect: boolean;
+      teamId?: TeamId;
     }
   | {
       type: 'turn:end';
@@ -131,6 +155,8 @@ export type GameBroadcastEvent =
       drawCounts: DrawCounts;
       /** Who came close without winning; only with `word_guessed` or `time_up`. */
       nearMissIds?: string[];
+      /** Host's authoritative team scores in `gameMode === 'teams'`. */
+      teamScores?: TeamScores;
     }
   | {
       type: 'turn:next';
@@ -139,8 +165,17 @@ export type GameBroadcastEvent =
       drawerId: string;
       scores: ScoreBoard;
       drawCounts: DrawCounts;
+      teamDrawers?: TeamDrawers;
+      secretWord?: string;
+      teamScores?: TeamScores;
     }
-  | { type: 'game:finish'; turnIndex: number; scores: ScoreBoard; drawCounts: DrawCounts }
+  | {
+      type: 'game:finish';
+      turnIndex: number;
+      scores: ScoreBoard;
+      drawCounts: DrawCounts;
+      teamScores?: TeamScores;
+    }
   | {
       /**
        * Periodic heartbeat sent by the drawer during the drawing phase so that
@@ -158,8 +193,9 @@ export type GameBroadcastEvent =
       strokeCount: number;
       targetId?: string;
       strokes?: DrawStroke[];
+      teamId?: TeamId;
     }
-  | { type: 'turn:sync_request'; turnIndex: number; requesterId: string }
+  | { type: 'turn:sync_request'; turnIndex: number; requesterId: string; teamId?: TeamId }
   /** Sent by a player coming back to the game; only the host answers. */
   | { type: 'game:state_request'; requesterId: string }
   | {
@@ -171,7 +207,7 @@ export type GameBroadcastEvent =
       drawerId: string;
       phase: GameStatePhase;
       secretWord: string;
-      /** Segundos restantes del reloj de dibujo en el anfitrión (presente en `drawing`). */
+      /** Segundos restantes del reloj de dibujo en el anfitrión (presente en `drawing` o `team-intro`). */
       secondsLeft?: number;
       scores: ScoreBoard;
       drawCounts: DrawCounts;
@@ -179,6 +215,8 @@ export type GameBroadcastEvent =
       fastestDrawing: { drawerName: string; word: string; seconds: number } | null;
       /** Claves normalizadas (`toWordKey`) de palabras ya jugadas en esta partida. */
       usedWords?: string[];
+      teamDrawers?: TeamDrawers;
+      teamScores?: TeamScores;
     }
   | {
       type: 'draw:stroke_start';
@@ -188,6 +226,7 @@ export type GameBroadcastEvent =
       color: string;
       sizeRatio: number;
       point: NormalizedPoint;
+      teamId?: TeamId;
     }
   | {
       type: 'draw:stroke_points';
@@ -195,10 +234,17 @@ export type GameBroadcastEvent =
       senderId: string;
       strokeId: string;
       points: NormalizedPoint[];
+      teamId?: TeamId;
     }
-  | { type: 'draw:stroke_end'; turnIndex: number; senderId: string; strokeId: string }
-  | { type: 'draw:undo'; turnIndex: number; senderId: string }
-  | { type: 'draw:clear'; turnIndex: number; senderId: string };
+  | {
+      type: 'draw:stroke_end';
+      turnIndex: number;
+      senderId: string;
+      strokeId: string;
+      teamId?: TeamId;
+    }
+  | { type: 'draw:undo'; turnIndex: number; senderId: string; teamId?: TeamId }
+  | { type: 'draw:clear'; turnIndex: number; senderId: string; teamId?: TeamId };
 
 export type RoomErrorCode =
   | 'ROOM_NOT_FOUND'
@@ -214,6 +260,7 @@ export interface RoomState {
   turnDuration: TurnDuration;
   totalRounds: TotalRounds;
   wordCategory: WordCategory;
+  gameMode: GameMode;
   players: Player[];
   currentPlayerId: string;
   hostId: string | null;

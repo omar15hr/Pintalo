@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import {
+  DEFAULT_GAME_MODE,
   DEFAULT_TOTAL_ROUNDS,
   DEFAULT_TURN_DURATION,
   DEFAULT_WORD_CATEGORY,
@@ -12,7 +13,13 @@ import {
   REJOIN_TIMEOUT_MS,
 } from '../lib/constants';
 import { isTotalRounds, normalizeTotalRounds, normalizeTurnOrder } from '../lib/rounds';
-import { isWordCategory, normalizeWordCategory } from '../lib/wordSuggestions';
+import {
+  assignRandomTeams,
+  canUseTeamMode,
+  isGameMode,
+  normalizeGameMode,
+} from '../lib/teams';
+import { drawTeamWord, isWordCategory, normalizeWordCategory } from '../lib/wordSuggestions';
 import { createId } from '../lib/id';
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode } from '../lib/roomCode';
 import {
@@ -25,6 +32,7 @@ import {
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type {
   GameBroadcastEvent,
+  GameMode,
   Player,
   PresencePayload,
   RejoinMode,
@@ -73,6 +81,7 @@ function extractPresenceEntries(channel: RealtimeChannel): PresencePayload[] {
               : undefined,
           totalRounds: isTotalRounds(entry.totalRounds) ? entry.totalRounds : undefined,
           wordCategory: isWordCategory(entry.wordCategory) ? entry.wordCategory : undefined,
+          gameMode: isGameMode(entry.gameMode) ? entry.gameMode : undefined,
         });
       }
     }
@@ -98,6 +107,7 @@ function initialRoomState(playerId: string): RoomState {
     turnDuration: DEFAULT_TURN_DURATION,
     totalRounds: DEFAULT_TOTAL_ROUNDS,
     wordCategory: DEFAULT_WORD_CATEGORY,
+    gameMode: DEFAULT_GAME_MODE,
     players: [],
     currentPlayerId: playerId,
     hostId: null,
@@ -213,6 +223,7 @@ export interface UseRoomReturn extends RoomState {
   setTurnDuration: (duration: TurnDuration) => Promise<void>;
   setTotalRounds: (rounds: TotalRounds) => Promise<void>;
   setWordCategory: (category: WordCategory) => Promise<void>;
+  setGameMode: (mode: GameMode) => Promise<void>;
   startGame: () => Promise<void>;
   returnToLobby: () => Promise<void>;
   sendGameEvent: (event: GameBroadcastEvent) => void;
@@ -273,58 +284,94 @@ export function useRoom(): UseRoomReturn {
     }
   }, []);
 
-  const handlePresenceSync = useCallback((channel: RealtimeChannel) => {
-    if (channelRef.current !== channel) return;
-
-    const entries = extractPresenceEntries(channel);
-    for (const entry of entries) {
-      pendingRejoinAcceptsRef.current.delete(entry.id);
-    }
-    const players = toPlayers(entries);
-    const nextHostId = entries.length > 0 ? entries[0].id : null;
-
-    setState((prev) => ({
-      ...prev,
-      players,
-      hostId: nextHostId,
-    }));
-
-    // If this client is the host (e.g. just inherited the role), keep its presence
-    // aligned with the room's status and lobby settings so newcomers see them.
-    const myPresence = myPresenceRef.current;
-    const current = stateRef.current;
-    if (
-      nextHostId === playerIdRef.current &&
-      myPresence &&
-      (myPresence.roomStatus !== statusRef.current ||
-        myPresence.turnDuration !== current.turnDuration ||
-        myPresence.totalRounds !== current.totalRounds ||
-        myPresence.wordCategory !== current.wordCategory)
-    ) {
-      const updated: PresencePayload = {
-        ...myPresence,
-        roomStatus: statusRef.current,
-        turnDuration: current.turnDuration,
-        totalRounds: current.totalRounds,
-        wordCategory: current.wordCategory,
-      };
-      myPresenceRef.current = updated;
-      void channel.track(updated);
-    }
-  }, []);
-
-  const handleGameBroadcast = useCallback((event: GameBroadcastEvent) => {
-    for (const listener of gameListenersRef.current) {
-      listener(event);
-    }
-  }, []);
-
   const sendRoomEvent = useCallback((channel: RealtimeChannel, event: RoomBroadcastEvent) => {
     return channel.send({
       type: 'broadcast',
       event: BROADCAST_EVENT,
       payload: event,
     });
+  }, []);
+
+  const handlePresenceSync = useCallback(
+    (channel: RealtimeChannel) => {
+      if (channelRef.current !== channel) return;
+
+      const entries = extractPresenceEntries(channel);
+      for (const entry of entries) {
+        pendingRejoinAcceptsRef.current.delete(entry.id);
+      }
+      const players = toPlayers(entries);
+      const nextHostId = entries.length > 0 ? entries[0].id : null;
+      const shouldRevertTeamMode =
+        statusRef.current === 'lobby' &&
+        stateRef.current.gameMode === 'teams' &&
+        !canUseTeamMode(players.length);
+      const nextGameMode: GameMode = shouldRevertTeamMode
+        ? 'classic'
+        : stateRef.current.gameMode;
+
+      stateRef.current = {
+        ...stateRef.current,
+        players,
+        hostId: nextHostId,
+        gameMode: nextGameMode,
+      };
+      setState((prev) => {
+        const revert =
+          statusRef.current === 'lobby' &&
+          prev.gameMode === 'teams' &&
+          !canUseTeamMode(players.length);
+        return {
+          ...prev,
+          players,
+          hostId: nextHostId,
+          gameMode: revert ? 'classic' : prev.gameMode,
+        };
+      });
+
+      // If this client is the host (e.g. just inherited the role or auto-reverted team mode),
+      // keep its presence aligned with the room's status and lobby settings so newcomers see them.
+      const myPresence = myPresenceRef.current;
+      const current = stateRef.current;
+      if (
+        nextHostId === playerIdRef.current &&
+        myPresence &&
+        (myPresence.roomStatus !== statusRef.current ||
+          myPresence.turnDuration !== current.turnDuration ||
+          myPresence.totalRounds !== current.totalRounds ||
+          myPresence.wordCategory !== current.wordCategory ||
+          myPresence.gameMode !== nextGameMode)
+      ) {
+        const updated: PresencePayload = {
+          ...myPresence,
+          roomStatus: statusRef.current,
+          turnDuration: current.turnDuration,
+          totalRounds: current.totalRounds,
+          wordCategory: current.wordCategory,
+          gameMode: nextGameMode,
+        };
+        myPresenceRef.current = updated;
+        void channel.track(updated);
+      }
+
+      if (shouldRevertTeamMode && nextHostId === playerIdRef.current) {
+        void sendRoomEvent(channel, {
+          type: 'room:settings',
+          turnDuration: current.turnDuration,
+          totalRounds: current.totalRounds,
+          wordCategory: current.wordCategory,
+          gameMode: 'classic',
+          updatedBy: playerIdRef.current,
+        });
+      }
+    },
+    [sendRoomEvent],
+  );
+
+  const handleGameBroadcast = useCallback((event: GameBroadcastEvent) => {
+    for (const listener of gameListenersRef.current) {
+      listener(event);
+    }
   }, []);
 
   /** Sends `room:rejoin_request` with retries until the host answers or `REJOIN_TIMEOUT_MS`. */
@@ -363,6 +410,19 @@ export function useRoom(): UseRoomReturn {
       if (current.hostId !== playerIdRef.current) return;
       // In the lobby there is no game to join: the requester times out
       if (statusRef.current !== 'playing' || !current.gameStartConfig) return;
+
+      // En modo equipos solo se permite reconectar a jugadores que ya forman parte de un equipo
+      if (
+        current.gameStartConfig.gameMode === 'teams' &&
+        !current.gameStartConfig.teams?.[playerId]
+      ) {
+        void sendRoomEvent(channel, {
+          type: 'room:rejoin_reject',
+          targetId: playerId,
+          reason: 'GAME_ALREADY_STARTED',
+        });
+        return;
+      }
 
       const now = Date.now();
       const pending = pendingRejoinAcceptsRef.current;
@@ -420,12 +480,15 @@ export function useRoom(): UseRoomReturn {
         const nextWordCategory = isWordCategory(event.wordCategory)
           ? event.wordCategory
           : normalizeWordCategory(prev.wordCategory);
+        const nextGameMode: GameMode =
+          event.gameMode === 'teams' && event.teams ? 'teams' : 'classic';
         return {
           ...prev,
           status: 'playing',
           turnDuration: event.turnDuration ?? prev.turnDuration,
           totalRounds: nextTotalRounds,
           wordCategory: nextWordCategory,
+          gameMode: nextGameMode,
           isRejoining: false,
           rejoinMode: 'rejoin',
           gameStartConfig: {
@@ -436,6 +499,13 @@ export function useRoom(): UseRoomReturn {
             totalRounds: nextTotalRounds,
             startedAt: event.startedAt,
             wordCategory: nextWordCategory,
+            gameMode: nextGameMode,
+            ...(nextGameMode === 'teams'
+              ? {
+                  teams: event.teams,
+                  initialWord: event.initialWord,
+                }
+              : {}),
           },
         };
       });
@@ -445,6 +515,10 @@ export function useRoom(): UseRoomReturn {
       setState((prev) => ({
         ...prev,
         status: 'lobby',
+        gameMode:
+          prev.gameMode === 'teams' && !canUseTeamMode(prev.players.length)
+            ? 'classic'
+            : prev.gameMode,
         gameStartConfig: null,
         isRejoining: false,
         rejoinMode: 'rejoin',
@@ -467,6 +541,7 @@ export function useRoom(): UseRoomReturn {
         wordCategory: isWordCategory(event.wordCategory)
           ? event.wordCategory
           : prev.wordCategory,
+        gameMode: isGameMode(event.gameMode) ? event.gameMode : prev.gameMode,
       }));
     }
   }, [handleRejoinRequest]);
@@ -550,6 +625,7 @@ export function useRoom(): UseRoomReturn {
             turnDuration: DEFAULT_TURN_DURATION,
             totalRounds: DEFAULT_TOTAL_ROUNDS,
             wordCategory: DEFAULT_WORD_CATEGORY,
+            gameMode: DEFAULT_GAME_MODE,
           };
 
           channelRef.current = channel;
@@ -572,6 +648,7 @@ export function useRoom(): UseRoomReturn {
             turnDuration: DEFAULT_TURN_DURATION,
             totalRounds: DEFAULT_TOTAL_ROUNDS,
             wordCategory: DEFAULT_WORD_CATEGORY,
+            gameMode: DEFAULT_GAME_MODE,
             players,
             currentPlayerId: playerIdRef.current,
             hostId: entries.length > 0 ? entries[0].id : presence.id,
@@ -711,12 +788,14 @@ export function useRoom(): UseRoomReturn {
             : 'join';
 
           const nextWordCategory = normalizeWordCategory(response.gameStartConfig.wordCategory);
+          const nextGameMode = normalizeGameMode(response.gameStartConfig.gameMode);
           setState({
             code,
             status: 'playing',
             turnDuration: response.turnDuration,
             totalRounds: normalizeTotalRounds(response.gameStartConfig.totalRounds),
             wordCategory: nextWordCategory,
+            gameMode: nextGameMode,
             players,
             currentPlayerId: playerIdRef.current,
             hostId: players[0]?.id ?? null,
@@ -726,6 +805,7 @@ export function useRoom(): UseRoomReturn {
             gameStartConfig: {
               ...response.gameStartConfig,
               wordCategory: nextWordCategory,
+              gameMode: nextGameMode,
             },
             isRejoining: true,
             isAutoRejoining: false,
@@ -761,12 +841,19 @@ export function useRoom(): UseRoomReturn {
                 { id: presence.id, nickname: presence.nickname, joinedAt: presence.joinedAt },
               ];
 
+        const rawLobbyGameMode = initialEntries[0]?.gameMode ?? DEFAULT_GAME_MODE;
+        const lobbyGameMode: GameMode =
+          rawLobbyGameMode === 'teams' && !canUseTeamMode(players.length)
+            ? 'classic'
+            : rawLobbyGameMode;
+
         setState({
           code,
           status: 'lobby',
           turnDuration: initialEntries[0]?.turnDuration ?? DEFAULT_TURN_DURATION,
           totalRounds: initialEntries[0]?.totalRounds ?? DEFAULT_TOTAL_ROUNDS,
           wordCategory: initialEntries[0]?.wordCategory ?? DEFAULT_WORD_CATEGORY,
+          gameMode: lobbyGameMode,
           players,
           currentPlayerId: playerIdRef.current,
           hostId: entries.length > 0 ? entries[0].id : initialEntries[0].id,
@@ -904,12 +991,14 @@ export function useRoom(): UseRoomReturn {
           ];
 
       const nextWordCategory = normalizeWordCategory(response.gameStartConfig.wordCategory);
+      const nextGameMode = normalizeGameMode(response.gameStartConfig.gameMode);
       setState({
         code: session.code,
         status: 'playing',
         turnDuration: response.turnDuration,
         totalRounds: normalizeTotalRounds(response.gameStartConfig.totalRounds),
         wordCategory: nextWordCategory,
+        gameMode: nextGameMode,
         players,
         currentPlayerId: playerIdRef.current,
         hostId: players[0]?.id ?? null,
@@ -919,6 +1008,7 @@ export function useRoom(): UseRoomReturn {
         gameStartConfig: {
           ...response.gameStartConfig,
           wordCategory: nextWordCategory,
+          gameMode: nextGameMode,
         },
         isRejoining: true,
         isAutoRejoining: false,
@@ -954,6 +1044,7 @@ export function useRoom(): UseRoomReturn {
       turnDuration?: TurnDuration;
       totalRounds?: TotalRounds;
       wordCategory?: WordCategory;
+      gameMode?: GameMode;
     }) => {
       const channel = channelRef.current;
       const myPresence = myPresenceRef.current;
@@ -968,15 +1059,21 @@ export function useRoom(): UseRoomReturn {
         return;
       }
 
+      if (patch.gameMode === 'teams' && !canUseTeamMode(current.players.length)) {
+        return;
+      }
+
       const nextTurnDuration = patch.turnDuration ?? current.turnDuration;
       const nextTotalRounds = patch.totalRounds ?? current.totalRounds;
       const nextWordCategory = patch.wordCategory ?? current.wordCategory;
+      const nextGameMode = patch.gameMode ?? current.gameMode;
 
       const updatedPresence: PresencePayload = {
         ...myPresence,
         turnDuration: nextTurnDuration,
         totalRounds: nextTotalRounds,
         wordCategory: nextWordCategory,
+        gameMode: nextGameMode,
       };
       myPresenceRef.current = updatedPresence;
       stateRef.current = {
@@ -984,12 +1081,14 @@ export function useRoom(): UseRoomReturn {
         turnDuration: nextTurnDuration,
         totalRounds: nextTotalRounds,
         wordCategory: nextWordCategory,
+        gameMode: nextGameMode,
       };
       setState((prev) => ({
         ...prev,
         turnDuration: nextTurnDuration,
         totalRounds: nextTotalRounds,
         wordCategory: nextWordCategory,
+        gameMode: nextGameMode,
       }));
 
       await channel.track(updatedPresence);
@@ -1003,6 +1102,7 @@ export function useRoom(): UseRoomReturn {
         turnDuration: stateRef.current.turnDuration,
         totalRounds: stateRef.current.totalRounds,
         wordCategory: stateRef.current.wordCategory,
+        gameMode: stateRef.current.gameMode,
         updatedBy: playerIdRef.current,
       };
 
@@ -1036,26 +1136,36 @@ export function useRoom(): UseRoomReturn {
     [updateLobbySettings],
   );
 
+  const setGameMode = useCallback(
+    async (mode: GameMode) => {
+      await updateLobbySettings({ gameMode: mode });
+    },
+    [updateLobbySettings],
+  );
+
   const startGame = useCallback(async () => {
     const channel = channelRef.current;
     const myPresence = myPresenceRef.current;
     const current = stateRef.current;
 
-    if (
-      !channel ||
-      !myPresence ||
-      current.hostId !== playerIdRef.current ||
-      current.players.length < MIN_PLAYERS
-    ) {
+    if (!channel || !myPresence || current.hostId !== playerIdRef.current) {
       return;
     }
 
+    const uniquePlayerIds = Array.from(new Set(current.players.map((p) => p.id)));
+    const isTeamStart = current.gameMode === 'teams';
+    if (isTeamStart ? !canUseTeamMode(uniquePlayerIds.length) : uniquePlayerIds.length < MIN_PLAYERS) {
+      return;
+    }
+
+    const previousStatus = statusRef.current;
     const updatedPresence: PresencePayload = {
       ...myPresence,
       roomStatus: 'playing',
       turnDuration: current.turnDuration,
       totalRounds: current.totalRounds,
       wordCategory: current.wordCategory,
+      gameMode: current.gameMode,
     };
     myPresenceRef.current = updatedPresence;
     statusRef.current = 'playing';
@@ -1063,9 +1173,53 @@ export function useRoom(): UseRoomReturn {
     await channel.track(updatedPresence);
 
     const latestPlayers = stateRef.current.players;
-    const uniquePlayerIds = Array.from(new Set(latestPlayers.map((p) => p.id)));
-    const turnOrder = shuffleIds(uniquePlayerIds);
+    const latestUniqueIds = Array.from(new Set(latestPlayers.map((p) => p.id)));
+    const activeGameMode = stateRef.current.gameMode;
+    if (
+      activeGameMode === 'teams'
+        ? !canUseTeamMode(latestUniqueIds.length)
+        : latestUniqueIds.length < MIN_PLAYERS
+    ) {
+      const revertedGameMode: GameMode =
+        previousStatus === 'lobby' &&
+        activeGameMode === 'teams' &&
+        !canUseTeamMode(latestUniqueIds.length)
+          ? 'classic'
+          : activeGameMode;
+      const revertedPresence: PresencePayload = {
+        ...updatedPresence,
+        roomStatus: previousStatus,
+        gameMode: revertedGameMode,
+      };
+      myPresenceRef.current = revertedPresence;
+      statusRef.current = previousStatus;
+      if (revertedGameMode !== activeGameMode) {
+        stateRef.current = { ...stateRef.current, gameMode: revertedGameMode };
+        setState((prev) => ({ ...prev, gameMode: revertedGameMode }));
+      }
+      await channel.track(revertedPresence);
+      if (revertedGameMode !== activeGameMode && previousStatus === 'lobby') {
+        await sendRoomEvent(channel, {
+          type: 'room:settings',
+          turnDuration: stateRef.current.turnDuration,
+          totalRounds: stateRef.current.totalRounds,
+          wordCategory: stateRef.current.wordCategory,
+          gameMode: revertedGameMode,
+          updatedBy: playerIdRef.current,
+        });
+      }
+      return;
+    }
+
+    const turnOrder = shuffleIds(latestUniqueIds);
     const previousStartedAt = stateRef.current.gameStartConfig?.startedAt ?? 0;
+    const teamPayload =
+      activeGameMode === 'teams'
+        ? {
+            teams: assignRandomTeams(latestUniqueIds),
+            initialWord: drawTeamWord(undefined, stateRef.current.wordCategory),
+          }
+        : {};
 
     const event: RoomBroadcastEvent = {
       type: 'game:start',
@@ -1075,6 +1229,8 @@ export function useRoom(): UseRoomReturn {
       turnOrder,
       totalRounds: stateRef.current.totalRounds,
       wordCategory: stateRef.current.wordCategory,
+      gameMode: activeGameMode,
+      ...teamPayload,
     };
 
     await channel.send({
@@ -1082,7 +1238,7 @@ export function useRoom(): UseRoomReturn {
       event: BROADCAST_EVENT,
       payload: event,
     });
-  }, []);
+  }, [sendRoomEvent]);
 
   const returnToLobby = useCallback(async () => {
     const channel = channelRef.current;
@@ -1093,12 +1249,18 @@ export function useRoom(): UseRoomReturn {
       return;
     }
 
+    const nextGameMode: GameMode =
+      current.gameMode === 'teams' && !canUseTeamMode(current.players.length)
+        ? 'classic'
+        : current.gameMode;
+
     const updatedPresence: PresencePayload = {
       ...myPresence,
       roomStatus: 'lobby',
       turnDuration: current.turnDuration,
       totalRounds: current.totalRounds,
       wordCategory: current.wordCategory,
+      gameMode: nextGameMode,
     };
     myPresenceRef.current = updatedPresence;
     statusRef.current = 'lobby';
@@ -1110,12 +1272,8 @@ export function useRoom(): UseRoomReturn {
       triggeredBy: playerIdRef.current,
     };
 
-    await channel.send({
-      type: 'broadcast',
-      event: BROADCAST_EVENT,
-      payload: event,
-    });
-  }, []);
+    await sendRoomEvent(channel, event);
+  }, [sendRoomEvent]);
 
   const sendGameEvent = useCallback((event: GameBroadcastEvent) => {
     const channel = channelRef.current;
@@ -1224,7 +1382,11 @@ export function useRoom(): UseRoomReturn {
   }, [cleanupChannel]);
 
   const isHost = state.hostId !== null && state.hostId === state.currentPlayerId;
-  const canStartGame = isHost && state.players.length >= MIN_PLAYERS;
+  const canStartGame =
+    isHost &&
+    (state.gameMode === 'teams'
+      ? canUseTeamMode(state.players.length)
+      : state.players.length >= MIN_PLAYERS);
 
   return {
     ...state,
@@ -1237,6 +1399,7 @@ export function useRoom(): UseRoomReturn {
     setTurnDuration,
     setTotalRounds,
     setWordCategory,
+    setGameMode,
     startGame,
     returnToLobby,
     sendGameEvent,

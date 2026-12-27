@@ -1,6 +1,6 @@
 # SPEC 27 — Miniatura en vivo de la pizarra rival
 
-> **Estado:** Borrador
+> **Estado:** Aprobado
 > **Depende de:** SPEC 05, SPEC 07, SPEC 12, SPEC 13, SPEC 16, SPEC 17, SPEC 20, SPEC 26
 > **Fecha:** 2026-12-26
 > **Objetivo:** Mostrar en la esquina superior derecha de la pizarra una miniatura plegable en vivo del lienzo del equipo contrario durante las partidas por equipos, reutilizando el renderizado y la sincronización de trazos existentes sin bloquear el dibujo ni el teclado móvil.
