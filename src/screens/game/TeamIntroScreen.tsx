@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
 import { RoomMenuButton } from '../../components/ui/RoomMenuButton';
 import { SoundToggleButton } from '../../components/ui/SoundToggleButton';
 import { TimeBar } from '../../components/ui/TimeBar';
+import { useCountdown } from '../../hooks/useCountdown';
 import { useScreenPaint } from '../../hooks/useScreenPaint';
 import type { SoundControls } from '../../hooks/useSound';
 import { TEAM_INTRO_SECONDS, getAvatarColor } from '../../lib/constants';
@@ -43,22 +43,10 @@ export function TeamIntroScreen({
 }: TeamIntroScreenProps) {
   useScreenPaint('sky');
 
-  const [internalSecondsLeft, setInternalSecondsLeft] = useState(initialSeconds);
-  const secondsLeft = controlledSecondsLeft ?? internalSecondsLeft;
-
-  useEffect(() => {
-    if (controlledSecondsLeft !== undefined) return;
-    setInternalSecondsLeft(initialSeconds);
-  }, [controlledSecondsLeft, initialSeconds]);
-
-  useEffect(() => {
-    if (controlledSecondsLeft !== undefined) return;
-    if (internalSecondsLeft <= 0) return;
-    const timer = window.setInterval(() => {
-      setInternalSecondsLeft((prev) => Math.max(0, prev - 1));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [controlledSecondsLeft, internalSecondsLeft]);
+  const secondsLeft = useCountdown({
+    initialSeconds,
+    controlledSeconds: controlledSecondsLeft,
+  });
 
   const membersByTeam: Record<TeamId, TeamIntroMember[]> = {
     blue: blueMembers,

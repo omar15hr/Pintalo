@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { HowToPlaySheet } from '../../components/overlays/HowToPlaySheet';
+import { LazyHowToPlaySheet } from '../../components/overlays/LazyHowToPlaySheet';
 import { SoundToggleButton } from '../../components/ui/SoundToggleButton';
 import { useScreenPaint } from '../../hooks/useScreenPaint';
 import type { SoundControls } from '../../hooks/useSound';
@@ -322,7 +322,7 @@ export function LobbyScreen({
         )}
       </footer>
 
-      <HowToPlaySheet open={isHelpOpen} onClose={closeHelp} />
+      <LazyHowToPlaySheet open={isHelpOpen} onClose={closeHelp} />
     </main>
   );
 }

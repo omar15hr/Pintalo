@@ -124,6 +124,43 @@ export function computePlayAgainMode(
   return canRestart ? 'restart' : 'lobby';
 }
 
+export function mergeKnownPlayers(
+  current: ReadonlyMap<string, PlayerMeta>,
+  players: readonly Player[],
+): ReadonlyMap<string, PlayerMeta> {
+  let next: Map<string, PlayerMeta> | null = null;
+  for (const player of players) {
+    const existing = (next ?? current).get(player.id);
+    if (!existing) {
+      if (!next) next = new Map(current);
+      next.set(player.id, {
+        nickname: player.nickname,
+        colorIndex: next.size,
+      });
+    } else if (existing.nickname !== player.nickname) {
+      if (!next) next = new Map(current);
+      next.set(player.id, { ...existing, nickname: player.nickname });
+    }
+  }
+  return next ?? current;
+}
+
+export function resolvePlayerMeta(
+  playerId: string,
+  players: readonly Player[],
+  knownPlayers: ReadonlyMap<string, PlayerMeta>,
+): PlayerMeta {
+  const liveIdx = players.findIndex((p) => p.id === playerId);
+  if (liveIdx !== -1) {
+    const known = knownPlayers.get(playerId);
+    return {
+      nickname: players[liveIdx].nickname,
+      colorIndex: known ? known.colorIndex : liveIdx,
+    };
+  }
+  return knownPlayers.get(playerId) ?? { nickname: 'Jugador', colorIndex: 0 };
+}
+
 export function buildStandings(
   initialOrder: readonly string[],
   players: readonly Player[],

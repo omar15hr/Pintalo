@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { RoomMenuButton } from '../../components/ui/RoomMenuButton';
 import { SoundToggleButton } from '../../components/ui/SoundToggleButton';
 import { TimeBar } from '../../components/ui/TimeBar';
+import { useCountdown } from '../../hooks/useCountdown';
 import { useScreenPaint } from '../../hooks/useScreenPaint';
 import type { SoundControls } from '../../hooks/useSound';
 import {
@@ -9,6 +10,7 @@ import {
   COUNTDOWN_TICK_SECONDS,
   DEFAULT_WORD_CATEGORY,
 } from '../../lib/constants';
+import { lockBodyScroll } from '../../lib/scrollLock';
 import { toWordKey } from '../../lib/text';
 import { drawWordSuggestions } from '../../lib/wordSuggestions';
 
@@ -59,7 +61,6 @@ export function SecretWordScreen({
   const [suggestions, setSuggestions] = useState<string[]>(() =>
     drawWordSuggestions({ category: DEFAULT_WORD_CATEGORY, excludeWords: usedWords }),
   );
-  const [secondsLeft, setSecondsLeft] = useState(initialSeconds);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [pendingWord, setPendingWord] = useState<string | null>(null);
   const [isConfirming, setIsConfirming] = useState(false);
@@ -72,6 +73,16 @@ export function SecretWordScreen({
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
   const confirmButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  const handleTimeout = useCallback(() => {
+    timedOutRef.current = true;
+    onTimeout?.();
+  }, [onTimeout]);
+
+  const secondsLeft = useCountdown({
+    initialSeconds,
+    onTimeout: handleTimeout,
+  });
 
   useEffect(() => {
     const prev = prevSecondsRef.current;
@@ -86,24 +97,9 @@ export function SecretWordScreen({
   }, [secondsLeft, playSound]);
 
   useEffect(() => {
-    if (secondsLeft <= 0) {
-      if (!timedOutRef.current) {
-        timedOutRef.current = true;
-        onTimeout?.();
-      }
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setSecondsLeft((prev) => Math.max(0, prev - 1));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [secondsLeft, onTimeout]);
-
-  useEffect(() => {
     if (pendingWord === null) return;
 
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const unlockScroll = lockBodyScroll();
     dialogRef.current?.focus();
 
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -139,7 +135,7 @@ export function SecretWordScreen({
     document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = previousOverflow;
+      unlockScroll();
     };
   }, [pendingWord]);
 

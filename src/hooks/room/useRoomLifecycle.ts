@@ -1,13 +1,14 @@
 import { useEffect, type MutableRefObject } from 'react';
-import type { RealtimeChannel } from '@supabase/supabase-js';
+import type { RealtimeChannel } from '@supabase/realtime-js';
 import { answerTabProbes } from '../../lib/session';
-import type { PresencePayload } from '../../types/room';
+import type { PresencePayload, RoomState } from '../../types/room';
 import { extractPresenceEntries } from './roomChannel';
 
 interface UseRoomLifecycleParams {
   playerIdRef: MutableRefObject<string>;
   channelRef: MutableRefObject<RealtimeChannel | null>;
   myPresenceRef: MutableRefObject<PresencePayload | null>;
+  stateRef: MutableRefObject<RoomState>;
   isOfflineRef: MutableRefObject<boolean>;
   rejoinRoomRef: MutableRefObject<() => Promise<boolean>>;
   retrackSelf: (channel: RealtimeChannel) => void;
@@ -24,6 +25,7 @@ export function useRoomLifecycle({
   playerIdRef,
   channelRef,
   myPresenceRef,
+  stateRef,
   isOfflineRef,
   rejoinRoomRef,
   retrackSelf,
@@ -55,9 +57,17 @@ export function useRoomLifecycle({
     const check = () => {
       if (document.visibilityState !== 'visible') return;
       const channel = channelRef.current;
-      if (!channel || !myPresenceRef.current) return;
+      if (!channel) {
+        if (stateRef.current.isConnected && !isOfflineRef.current) {
+          void rejoinRoomRef.current();
+        }
+        return;
+      }
+      if (!myPresenceRef.current) return;
       if (channel.state === 'closed') {
-        void rejoinRoomRef.current();
+        if (!isOfflineRef.current) {
+          void rejoinRoomRef.current();
+        }
         return;
       }
       // While supabase-js is rejoining on its own, the SUBSCRIBED callback re-tracks us
@@ -84,7 +94,16 @@ export function useRoomLifecycle({
       window.removeEventListener('offline', onOffline);
       window.removeEventListener('online', onOnline);
     };
-  }, [playerIdRef, channelRef, myPresenceRef, isOfflineRef, rejoinRoomRef, retrackSelf, syncConnectionLost]);
+  }, [
+    playerIdRef,
+    channelRef,
+    myPresenceRef,
+    stateRef,
+    isOfflineRef,
+    rejoinRoomRef,
+    retrackSelf,
+    syncConnectionLost,
+  ]);
 
   useEffect(() => {
     return () => {

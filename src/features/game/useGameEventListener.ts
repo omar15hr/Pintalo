@@ -33,6 +33,7 @@ import {
   findMissingTeamDrawerId,
   mergeExternalLateJoiners,
 } from './gameFlowHelpers';
+import type { StrokeStream } from './strokeStream';
 import type {
   FastestDrawingRecord,
   FastestGuessRecord,
@@ -80,8 +81,8 @@ interface UseGameEventListenerParams {
   lastSubmittedGuessAtRef: MutableRefObject<number>;
   lastWrongGuessAtByPlayerRef: MutableRefObject<Map<string, number>>;
   drawerStrokesRef: MutableRefObject<DrawStroke[]>;
-  liveStrokeIdsRef: MutableRefObject<string[]>;
-  rivalLiveStrokeIdsRef: MutableRefObject<string[]>;
+  liveStrokeStream: StrokeStream;
+  rivalStrokeStream: StrokeStream;
   gameStateReceivedRef: MutableRefObject<boolean>;
   skipYourTurnSoundForTurnRef: MutableRefObject<number>;
   setPhase: Dispatch<SetStateAction<GamePhase>>;
@@ -92,8 +93,6 @@ interface UseGameEventListenerParams {
   setTeamIntroSecondsLeft: Dispatch<SetStateAction<number>>;
   setSecretWord: Dispatch<SetStateAction<string>>;
   setDrawingSecondsLeft: Dispatch<SetStateAction<number>>;
-  setLiveStrokes: Dispatch<SetStateAction<DrawStroke[]>>;
-  setRivalLiveStrokes: Dispatch<SetStateAction<DrawStroke[]>>;
   setRestoredDrawerStrokes: Dispatch<SetStateAction<DrawStroke[]>>;
   setGuesses: Dispatch<SetStateAction<GuessItem[]>>;
   setRecentWrongAttempts: Dispatch<SetStateAction<string[]>>;
@@ -151,8 +150,8 @@ export function useGameEventListener(params: UseGameEventListenerParams): void {
     lastSubmittedGuessAtRef,
     lastWrongGuessAtByPlayerRef,
     drawerStrokesRef,
-    liveStrokeIdsRef,
-    rivalLiveStrokeIdsRef,
+    liveStrokeStream,
+    rivalStrokeStream,
     gameStateReceivedRef,
     skipYourTurnSoundForTurnRef,
     setPhase,
@@ -163,8 +162,6 @@ export function useGameEventListener(params: UseGameEventListenerParams): void {
     setTeamIntroSecondsLeft,
     setSecretWord,
     setDrawingSecondsLeft,
-    setLiveStrokes,
-    setRivalLiveStrokes,
     setRestoredDrawerStrokes,
     setGuesses,
     setRecentWrongAttempts,
@@ -203,13 +200,12 @@ export function useGameEventListener(params: UseGameEventListenerParams): void {
         return;
       }
       drawerStrokesRef.current = [];
-      liveStrokeIdsRef.current = [];
+      liveStrokeStream.clear();
       nearMissIdsRef.current.clear();
       lastSubmittedGuessAtRef.current = 0;
       lastWrongGuessAtByPlayerRef.current.clear();
       recordUsedWords([event.word]);
       setSecretWord(event.word);
-      setLiveStrokes([]);
       setRestoredDrawerStrokes([]);
       setGuesses([]);
       setRecentWrongAttempts([]);
@@ -379,6 +375,7 @@ export function useGameEventListener(params: UseGameEventListenerParams): void {
         setWinnerName(null);
         setWinnerTeamId(null);
         setWinnerTeamPoints(0);
+        setTurnEarnedPoints([]);
         if (isTeamMode && event.reason === 'drawer_left' && current.teamDrawers) {
           const presentIds = new Set(playersRef.current.map((p) => p.id));
           const missingId = findMissingTeamDrawerId(current.teamDrawers, presentIds);
@@ -508,8 +505,8 @@ export function useGameEventListener(params: UseGameEventListenerParams): void {
       if (event.turnIndex <= current.turnIndex) return;
       resetTurnGuessState();
       drawerStrokesRef.current = [];
-      liveStrokeIdsRef.current = [];
-      rivalLiveStrokeIdsRef.current = [];
+      liveStrokeStream.clear();
+      rivalStrokeStream.clear();
       scoresRef.current = event.scores;
       drawCountsRef.current = event.drawCounts;
       if (isTeamMode && event.teamScores) {
@@ -526,8 +523,6 @@ export function useGameEventListener(params: UseGameEventListenerParams): void {
       setWinnerTeamPoints(0);
       setLeftDrawerName(null);
       setAnnouncement(null);
-      setLiveStrokes([]);
-      setRivalLiveStrokes([]);
       setRestoredDrawerStrokes([]);
       setGuesses([]);
       setRecentWrongAttempts([]);
@@ -581,8 +576,7 @@ export function useGameEventListener(params: UseGameEventListenerParams): void {
         teamScoresRef.current = event.teamScores;
         setTeamScores(event.teamScores);
       }
-      rivalLiveStrokeIdsRef.current = [];
-      setRivalLiveStrokes([]);
+      rivalStrokeStream.clear();
       setRestoredDrawerStrokes([]);
       setPhase('results');
       stateRef.current = { ...current, phase: 'results' };
@@ -664,7 +658,12 @@ export function useGameEventListener(params: UseGameEventListenerParams): void {
         }
         if (isTeamMode && event.teamDrawers && event.turnIndex === current.turnIndex) {
           setTeamDrawers(event.teamDrawers);
-          stateRef.current = { ...stateRef.current, teamDrawers: event.teamDrawers };
+          setDrawerId(event.teamDrawers.blue);
+          stateRef.current = {
+            ...stateRef.current,
+            drawerId: event.teamDrawers.blue,
+            teamDrawers: event.teamDrawers,
+          };
         }
         if (event.fastestGuess) {
           setFastestGuess((prev) =>
@@ -700,9 +699,8 @@ export function useGameEventListener(params: UseGameEventListenerParams): void {
 
       if (event.phase === 'results') {
         drawerStrokesRef.current = [];
-        rivalLiveStrokeIdsRef.current = [];
+        rivalStrokeStream.clear();
         setRestoredDrawerStrokes([]);
-        setRivalLiveStrokes([]);
         setPhase('results');
         stateRef.current = { ...current, phase: 'results', teamDrawers: nextTeamDrawers };
         return;
@@ -723,10 +721,8 @@ export function useGameEventListener(params: UseGameEventListenerParams): void {
         drawerStrokesRef.current = [];
         setRestoredDrawerStrokes([]);
       }
-      liveStrokeIdsRef.current = [];
-      rivalLiveStrokeIdsRef.current = [];
-      setLiveStrokes([]);
-      setRivalLiveStrokes([]);
+      liveStrokeStream.clear();
+      rivalStrokeStream.clear();
       setTurnIndex(event.turnIndex);
       setRound(event.round);
       setDrawerId(event.drawerId);
@@ -840,14 +836,10 @@ export function useGameEventListener(params: UseGameEventListenerParams): void {
 
         if (event.strokes) {
           if (!isForMe) return;
-          rivalLiveStrokeIdsRef.current = event.strokes.map((s) => s.id);
-          setRivalLiveStrokes(event.strokes);
+          rivalStrokeStream.replace(event.strokes);
           return;
         }
-        if (
-          current.phase === 'drawing' &&
-          event.strokeCount !== rivalLiveStrokeIdsRef.current.length
-        ) {
+        if (current.phase === 'drawing' && event.strokeCount !== rivalStrokeStream.getCount()) {
           requestRivalSync(event.turnIndex);
         }
         return;
@@ -876,14 +868,13 @@ export function useGameEventListener(params: UseGameEventListenerParams): void {
         }
         if (!sameTurn) {
           resetTurnGuessState();
-          rivalLiveStrokeIdsRef.current = [];
-          setRivalLiveStrokes([]);
+          rivalStrokeStream.clear();
           setGuesses([]);
           setRecentWrongAttempts([]);
           setTurnEarnedPoints([]);
         }
         const strokes = isForMe && event.strokes ? event.strokes : [];
-        liveStrokeIdsRef.current = strokes.map((s) => s.id);
+        liveStrokeStream.replace(strokes);
         drawerStrokesRef.current = [];
         setRestoredDrawerStrokes([]);
         setTurnIndex(event.turnIndex);
@@ -899,7 +890,6 @@ export function useGameEventListener(params: UseGameEventListenerParams): void {
         }
         setSecretWord(event.word);
         setRevealedWord(null);
-        setLiveStrokes(strokes);
         setDrawingSecondsLeft(event.secondsLeft);
         setPhase('drawing');
         stateRef.current = {
@@ -912,26 +902,29 @@ export function useGameEventListener(params: UseGameEventListenerParams): void {
           secretWord: event.word,
           drawingSecondsLeft: event.secondsLeft,
         };
-        if (strokes.length !== event.strokeCount) {
+        if (!sameTurn && !isHostRef.current && gameStateReceivedRef.current) {
+          gameStateReceivedRef.current = false;
+          sendGameEvent({ type: 'game:state_request', requesterId: currentPlayerId });
+        }
+        if (liveStrokeStream.getCount() !== event.strokeCount) {
           requestSync(event.turnIndex, true);
         }
-        if (isTeamMode && opposingTeam && rivalLiveStrokeIdsRef.current.length === 0) {
+        if (isTeamMode && opposingTeam && rivalStrokeStream.getCount() === 0) {
           requestRivalSync(event.turnIndex);
         }
         return;
       }
 
-      if (Math.abs(event.secondsLeft - current.drawingSecondsLeft) > 2) {
+      if (!isHostRef.current && Math.abs(event.secondsLeft - current.drawingSecondsLeft) > 2) {
         setDrawingSecondsLeft(event.secondsLeft);
         stateRef.current = { ...current, drawingSecondsLeft: event.secondsLeft };
       }
       if (event.strokes) {
         if (!isForMe) return;
-        liveStrokeIdsRef.current = event.strokes.map((s) => s.id);
-        setLiveStrokes(event.strokes);
+        liveStrokeStream.replace(event.strokes);
         return;
       }
-      if (event.strokeCount !== liveStrokeIdsRef.current.length) {
+      if (event.strokeCount !== liveStrokeStream.getCount()) {
         requestSync(event.turnIndex);
       }
     };
@@ -956,39 +949,20 @@ export function useGameEventListener(params: UseGameEventListenerParams): void {
       if (isTeamMode && opposingTeam && event.teamId === opposingTeam) {
         if (current.phase !== 'drawing' || event.turnIndex !== current.turnIndex) return;
         if (event.type === 'draw:stroke_start') {
-          if (rivalLiveStrokeIdsRef.current.includes(event.strokeId)) return;
-          rivalLiveStrokeIdsRef.current = [...rivalLiveStrokeIdsRef.current, event.strokeId];
-          setRivalLiveStrokes((prev) =>
-            prev.some((s) => s.id === event.strokeId)
-              ? prev
-              : [
-                  ...prev,
-                  {
-                    id: event.strokeId,
-                    color: event.color,
-                    sizeRatio: event.sizeRatio,
-                    points: [event.point],
-                  },
-                ],
-          );
-        } else if (event.type === 'draw:stroke_points') {
-          if (!rivalLiveStrokeIdsRef.current.includes(event.strokeId)) {
-            requestRivalSync(event.turnIndex);
-            return;
-          }
-          setRivalLiveStrokes((prev) => {
-            const idx = prev.findIndex((s) => s.id === event.strokeId);
-            if (idx === -1) return prev;
-            const next = [...prev];
-            next[idx] = { ...next[idx], points: [...next[idx].points, ...event.points] };
-            return next;
+          rivalStrokeStream.startStroke({
+            id: event.strokeId,
+            color: event.color,
+            sizeRatio: event.sizeRatio,
+            points: [event.point],
           });
+        } else if (event.type === 'draw:stroke_points') {
+          if (!rivalStrokeStream.appendPoints(event.strokeId, event.points)) {
+            requestRivalSync(event.turnIndex);
+          }
         } else if (event.type === 'draw:undo') {
-          rivalLiveStrokeIdsRef.current = rivalLiveStrokeIdsRef.current.slice(0, -1);
-          setRivalLiveStrokes((prev) => prev.slice(0, -1));
+          rivalStrokeStream.undo();
         } else if (event.type === 'draw:clear') {
-          rivalLiveStrokeIdsRef.current = [];
-          setRivalLiveStrokes([]);
+          rivalStrokeStream.clear();
         }
         return;
       }
@@ -1006,34 +980,20 @@ export function useGameEventListener(params: UseGameEventListenerParams): void {
       }
 
       if (event.type === 'draw:stroke_start') {
-        liveStrokeIdsRef.current = [...liveStrokeIdsRef.current, event.strokeId];
-        setLiveStrokes((prev) => [
-          ...prev,
-          {
-            id: event.strokeId,
-            color: event.color,
-            sizeRatio: event.sizeRatio,
-            points: [event.point],
-          },
-        ]);
-      } else if (event.type === 'draw:stroke_points') {
-        if (!liveStrokeIdsRef.current.includes(event.strokeId)) {
-          requestSync(event.turnIndex);
-          return;
-        }
-        setLiveStrokes((prev) => {
-          const idx = prev.findIndex((s) => s.id === event.strokeId);
-          if (idx === -1) return prev;
-          const next = [...prev];
-          next[idx] = { ...next[idx], points: [...next[idx].points, ...event.points] };
-          return next;
+        liveStrokeStream.startStroke({
+          id: event.strokeId,
+          color: event.color,
+          sizeRatio: event.sizeRatio,
+          points: [event.point],
         });
+      } else if (event.type === 'draw:stroke_points') {
+        if (!liveStrokeStream.appendPoints(event.strokeId, event.points)) {
+          requestSync(event.turnIndex);
+        }
       } else if (event.type === 'draw:undo') {
-        liveStrokeIdsRef.current = liveStrokeIdsRef.current.slice(0, -1);
-        setLiveStrokes((prev) => prev.slice(0, -1));
+        liveStrokeStream.undo();
       } else if (event.type === 'draw:clear') {
-        liveStrokeIdsRef.current = [];
-        setLiveStrokes([]);
+        liveStrokeStream.clear();
       }
     };
 
@@ -1127,8 +1087,8 @@ export function useGameEventListener(params: UseGameEventListenerParams): void {
     lastSubmittedGuessAtRef,
     lastWrongGuessAtByPlayerRef,
     drawerStrokesRef,
-    liveStrokeIdsRef,
-    rivalLiveStrokeIdsRef,
+    liveStrokeStream,
+    rivalStrokeStream,
     gameStateReceivedRef,
     skipYourTurnSoundForTurnRef,
     setPhase,
@@ -1139,8 +1099,6 @@ export function useGameEventListener(params: UseGameEventListenerParams): void {
     setTeamIntroSecondsLeft,
     setSecretWord,
     setDrawingSecondsLeft,
-    setLiveStrokes,
-    setRivalLiveStrokes,
     setRestoredDrawerStrokes,
     setGuesses,
     setRecentWrongAttempts,

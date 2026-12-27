@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest';
 import {
   applyTurnPoints,
   buildStandings,
+  buildTeamIntroMembers,
+  buildTeamResults,
   clampRejoinSeconds,
   computePlayAgainMode,
   findMissingTeamDrawerId,
   mergeExternalLateJoiners,
+  mergeKnownPlayers,
   mergeUsedWords,
+  resolvePlayerMeta,
   snapshotStrokes,
 } from '../gameFlowHelpers';
 
@@ -97,5 +101,61 @@ describe('gameFlowHelpers', () => {
       { id: 'p1', nickname: 'Sofía', score: 300, colorIndex: 0, isDisconnected: false },
       { id: 'p2', nickname: 'Martina', score: 150, colorIndex: 1, isDisconnected: true },
     ]);
+  });
+
+  it('mergeKnownPlayers & resolvePlayerMeta keep stable colorIndex without mutating across disconnects', () => {
+    const initial = [
+      { id: 'p1', nickname: 'Sofía', joinedAt: 1 },
+      { id: 'p2', nickname: 'Martina', joinedAt: 2 },
+    ];
+    const map1 = mergeKnownPlayers(new Map(), initial);
+    // Re-running with same players returns the exact same map reference
+    expect(mergeKnownPlayers(map1, initial)).toBe(map1);
+
+    // p2 leaves and p3 joins: p3 gets next unique colorIndex (2), p2 retains its metadata
+    const afterChange = [
+      { id: 'p1', nickname: 'Sofía', joinedAt: 1 },
+      { id: 'p3', nickname: 'Diego', joinedAt: 3 },
+    ];
+    const map2 = mergeKnownPlayers(map1, afterChange);
+    expect(map2).not.toBe(map1);
+    expect(resolvePlayerMeta('p1', afterChange, map2)).toEqual({ nickname: 'Sofía', colorIndex: 0 });
+    expect(resolvePlayerMeta('p2', afterChange, map2)).toEqual({ nickname: 'Martina', colorIndex: 1 });
+    expect(resolvePlayerMeta('p3', afterChange, map2)).toEqual({ nickname: 'Diego', colorIndex: 2 });
+    expect(resolvePlayerMeta('unknown', afterChange, map2)).toEqual({
+      nickname: 'Jugador',
+      colorIndex: 0,
+    });
+  });
+
+  it('builds team intro members and team results accurately (and degrades when teams is null)', () => {
+    const teams = { p1: 'blue', p2: 'blue', p3: 'pink', p4: 'pink' } as const;
+    const order = ['p1', 'p3', 'p2', 'p4'];
+    const meta = (id: string) => ({ nickname: id.toUpperCase(), colorIndex: Number(id[1]) });
+
+    const intro = buildTeamIntroMembers(teams, order, { blue: 'p1', pink: 'p3' }, meta);
+    expect(intro.blue).toEqual([
+      { id: 'p1', nickname: 'P1', colorIndex: 1, isDrawer: true },
+      { id: 'p2', nickname: 'P2', colorIndex: 2, isDrawer: false },
+    ]);
+    expect(intro.pink).toEqual([
+      { id: 'p3', nickname: 'P3', colorIndex: 3, isDrawer: true },
+      { id: 'p4', nickname: 'P4', colorIndex: 4, isDrawer: false },
+    ]);
+    expect(buildTeamIntroMembers(null, order, null, meta)).toEqual({ blue: [], pink: [] });
+
+    const standings = buildStandings(
+      order,
+      [{ id: 'p1', nickname: 'P1', joinedAt: 1 }],
+      { p1: 0, p2: 0, p3: 0, p4: 0 },
+      meta,
+    );
+    const teamResults = buildTeamResults(teams, order, standings, { blue: 320, pink: 180 });
+    expect(teamResults).toHaveLength(2);
+    expect(teamResults?.[0].score).toBe(320);
+    expect(teamResults?.[0].members.map((m) => m.id)).toEqual(['p1', 'p2']);
+    expect(teamResults?.[1].score).toBe(180);
+    expect(teamResults?.[1].members.map((m) => m.id)).toEqual(['p3', 'p4']);
+    expect(buildTeamResults(null, order, standings, { blue: 0, pink: 0 })).toBeUndefined();
   });
 });

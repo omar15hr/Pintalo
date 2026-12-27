@@ -1,4 +1,4 @@
-import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
+import type { RealtimeChannel, RealtimeClient } from '@supabase/realtime-js';
 import {
   DEFAULT_GAME_MODE,
   DEFAULT_TOTAL_ROUNDS,
@@ -122,7 +122,7 @@ export function initialRoomState(playerId: string): RoomState {
 }
 
 export function subscribeAndWaitForSync(
-  client: SupabaseClient,
+  client: Pick<RealtimeClient, 'channel' | 'removeChannel'>,
   code: string,
   playerId: string,
   onSync: (channel: RealtimeChannel) => void,

@@ -105,4 +105,42 @@ describe('selectNextTurn', () => {
       expect(drawCounts[id]).toBe(drawsPerPlayer);
     }
   });
+
+  it('completes fair full matches for 3..12 players across 1..3 rounds without loops', () => {
+    for (const playerCount of [3, 4, 5, 8, 12]) {
+      for (const drawsPerPlayer of [1, 2, 3]) {
+        const players = Array.from({ length: playerCount }, (_, i) => `p${i + 1}`);
+        let drawCounts = createInitialDrawCounts(players);
+        let lastDrawerId: string | null = players[0];
+        let currentRound = 1;
+        let turns = 1;
+        drawCounts = applyTurnDrawCount(drawCounts, players[0], 'word_guessed', drawsPerPlayer);
+
+        while (turns < 200) {
+          const next = selectNextTurn({
+            turnOrder: players,
+            activePlayerIds: players,
+            drawCounts,
+            lastDrawerId,
+            currentRound,
+            seed: playerCount * 100 + drawsPerPlayer,
+            drawsPerPlayer,
+          });
+          if (!next) break;
+          expect(next.drawerId).not.toBe(lastDrawerId);
+          expect(next.round).toBeGreaterThanOrEqual(currentRound);
+          expect(next.round).toBeLessThanOrEqual(drawsPerPlayer);
+          lastDrawerId = next.drawerId;
+          currentRound = next.round;
+          drawCounts = applyTurnDrawCount(drawCounts, next.drawerId, 'time_up', drawsPerPlayer);
+          turns++;
+        }
+
+        expect(turns).toBe(playerCount * drawsPerPlayer);
+        for (const id of players) {
+          expect(drawCounts[id]).toBe(drawsPerPlayer);
+        }
+      }
+    }
+  });
 });

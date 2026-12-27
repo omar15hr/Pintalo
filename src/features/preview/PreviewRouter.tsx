@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import type { Announcement } from '../../components/game/TurnAnnouncement';
 import { ConnectionBanner } from '../../components/overlays/ConnectionBanner';
 import { ExitConfirmDialog, type ExitDialogContext } from '../../components/overlays/ExitConfirmDialog';
-import { HowToPlaySheet } from '../../components/overlays/HowToPlaySheet';
+import { LazyHowToPlaySheet } from '../../components/overlays/LazyHowToPlaySheet';
 import { RoomMenuSheet } from '../../components/overlays/RoomMenuSheet';
 import type { ExitGuardStatus } from '../../hooks/useExitGuard';
 import type { SoundControls } from '../../hooks/useSound';
@@ -323,7 +323,7 @@ export function PreviewRouter({ screen, sound }: { screen: string; sound: SoundC
               setStep('1');
             }}
           />
-          <HowToPlaySheet
+          <LazyHowToPlaySheet
             open={gameOverlay === 'help'}
             onClose={() => setGameOverlay('none')}
           />

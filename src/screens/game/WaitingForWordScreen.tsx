@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
 import { RoomMenuButton } from '../../components/ui/RoomMenuButton';
 import { SoundToggleButton } from '../../components/ui/SoundToggleButton';
 import { TimeBar } from '../../components/ui/TimeBar';
+import { useCountdown } from '../../hooks/useCountdown';
 import { useScreenPaint } from '../../hooks/useScreenPaint';
 import type { SoundControls } from '../../hooks/useSound';
 import { CHOOSE_WORD_SECONDS, getAvatarColor } from '../../lib/constants';
@@ -43,19 +43,10 @@ export function WaitingForWordScreen({
 }: WaitingForWordScreenProps) {
   useScreenPaint('grape');
 
-  const [secondsLeft, setSecondsLeft] = useState(totalChooseSeconds);
-
-  useEffect(() => {
-    setSecondsLeft(totalChooseSeconds);
-  }, [totalChooseSeconds, drawerName, round]);
-
-  useEffect(() => {
-    if (secondsLeft <= 0) return;
-    const timer = window.setInterval(() => {
-      setSecondsLeft((prev) => Math.max(0, prev - 1));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [secondsLeft]);
+  const secondsLeft = useCountdown({
+    initialSeconds: totalChooseSeconds,
+    resetKey: `${round}-${drawerName}`,
+  });
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-97.5 flex-col px-5 py-5">
@@ -147,9 +138,9 @@ export function WaitingForWordScreen({
             Esperando palabra secreta
           </span>
           <span className="flex items-center gap-1.5" aria-hidden="true">
-            <span className="h-3 w-3 animate-bounce rounded-full border-2 border-ink bg-pink [animation-delay:-0.25s]" />
-            <span className="h-3 w-3 animate-bounce rounded-full border-2 border-ink bg-sun [animation-delay:-0.12s]" />
-            <span className="h-3 w-3 animate-bounce rounded-full border-2 border-ink bg-sky" />
+            <span className="h-3 w-3 animate-bounce motion-reduce:animate-none rounded-full border-2 border-ink bg-pink [animation-delay:-0.25s]" />
+            <span className="h-3 w-3 animate-bounce motion-reduce:animate-none rounded-full border-2 border-ink bg-sun [animation-delay:-0.12s]" />
+            <span className="h-3 w-3 animate-bounce motion-reduce:animate-none rounded-full border-2 border-ink bg-sky" />
           </span>
         </div>
 

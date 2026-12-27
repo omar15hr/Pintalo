@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useMemo } from 'react';
 import { RoomMenuButton } from '../../components/ui/RoomMenuButton';
 import { SoundToggleButton } from '../../components/ui/SoundToggleButton';
 import { TimeBar } from '../../components/ui/TimeBar';
+import { useCountdown } from '../../hooks/useCountdown';
 import { useScreenPaint } from '../../hooks/useScreenPaint';
 import type { SoundControls } from '../../hooks/useSound';
 import { TURN_SUMMARY_SECONDS, getAvatarColor } from '../../lib/constants';
@@ -82,30 +83,41 @@ export function TurnSummaryScreen({
 }: TurnSummaryScreenProps) {
   useScreenPaint(reason === 'word_guessed' ? 'mint' : 'sun');
 
-  const [secondsLeft, setSecondsLeft] = useState(summarySeconds);
-
-  useEffect(() => {
-    setSecondsLeft(summarySeconds);
-  }, [summarySeconds, round, drawerName, reason]);
-
-  useEffect(() => {
-    if (secondsLeft <= 0) return;
-    const timer = window.setInterval(() => {
-      setSecondsLeft((prev) => Math.max(0, prev - 1));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [secondsLeft]);
+  const secondsLeft = useCountdown({
+    initialSeconds: summarySeconds,
+    resetKey: `${round}-${drawerName}-${reason}`,
+  });
 
   const isTeamSummary = teamScores !== undefined;
-  const rankedStandings = isTeamSummary ? [] : rankStandings(standings);
-  const standingsById = new Map<string, PlayerScore>();
-  for (const player of standings) {
-    standingsById.set(player.id, player);
-  }
-  const earnedByPlayerId = new Map<string, TurnEarnedItem>();
-  for (const item of earnedPoints) {
-    earnedByPlayerId.set(item.playerId, item);
-  }
+  const rankedStandings = useMemo(
+    () => (isTeamSummary ? [] : rankStandings(standings)),
+    [isTeamSummary, standings],
+  );
+  const standingsById = useMemo(() => {
+    const map = new Map<string, PlayerScore>();
+    for (const player of standings) {
+      map.set(player.id, player);
+    }
+    return map;
+  }, [standings]);
+  const earnedByPlayerId = useMemo(() => {
+    const map = new Map<string, TurnEarnedItem>();
+    for (const item of earnedPoints) {
+      map.set(item.playerId, item);
+    }
+    return map;
+  }, [earnedPoints]);
+  const teamMembersByTeam = useMemo(() => {
+    const grouped: Record<TeamId, PlayerScore[]> = { blue: [], pink: [] };
+    if (!isTeamSummary || !teams) return grouped;
+    for (const player of standings) {
+      const assignedTeam = teams[player.id];
+      if (assignedTeam === 'blue' || assignedTeam === 'pink') {
+        grouped[assignedTeam].push(player);
+      }
+    }
+    return grouped;
+  }, [isTeamSummary, teams, standings]);
 
   const headline = isTeamSummary
     ? reason === 'word_guessed' && winnerTeamId
@@ -233,9 +245,7 @@ export function TurnSummaryScreen({
               const meta = TEAM_META[teamId];
               const isWinner = winnerTeamId === teamId && winnerTeamPoints > 0;
               const isMyTeam = currentTeamId === teamId;
-              const teamMembers = teams
-                ? standings.filter((player) => teams[player.id] === teamId)
-                : [];
+              const teamMembers = teamMembersByTeam[teamId];
 
               return (
                 <div

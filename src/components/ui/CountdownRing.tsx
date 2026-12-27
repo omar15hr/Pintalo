@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { getTimeColor } from '../../lib/timeColor';
 
 interface CountdownRingProps {
@@ -6,7 +7,7 @@ interface CountdownRingProps {
   size?: number;
 }
 
-export function CountdownRing({
+export const CountdownRing = memo(function CountdownRing({
   secondsLeft,
   totalSeconds,
   size = 62,
@@ -54,4 +55,4 @@ export function CountdownRing({
       </span>
     </div>
   );
-}
+});

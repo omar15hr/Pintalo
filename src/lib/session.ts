@@ -56,15 +56,30 @@ type TabMessage =
  */
 export function answerTabProbes(getPlayerId: () => string, isActive: () => boolean): () => void {
   if (typeof BroadcastChannel === 'undefined') return () => {};
-  const channel = new BroadcastChannel(TABS_CHANNEL);
+  let channel: BroadcastChannel;
+  try {
+    channel = new BroadcastChannel(TABS_CHANNEL);
+  } catch {
+    return () => {};
+  }
   channel.onmessage = (event: MessageEvent<TabMessage>) => {
     const message = event.data;
     if (message?.type !== 'probe') return;
     if (message.playerId === getPlayerId() && isActive()) {
-      channel.postMessage({ type: 'owned', probeId: message.probeId } satisfies TabMessage);
+      try {
+        channel.postMessage({ type: 'owned', probeId: message.probeId } satisfies TabMessage);
+      } catch {
+        // Ignore channel errors if closing
+      }
     }
   };
-  return () => channel.close();
+  return () => {
+    try {
+      channel.close();
+    } catch {
+      // Ignore close errors
+    }
+  };
 }
 
 /**
@@ -74,17 +89,31 @@ export function answerTabProbes(getPlayerId: () => string, isActive: () => boole
 export function isPlayerIdUsedByAnotherTab(playerId: string, timeoutMs: number): Promise<boolean> {
   if (typeof BroadcastChannel === 'undefined') return Promise.resolve(false);
   return new Promise((resolve) => {
-    const channel = new BroadcastChannel(TABS_CHANNEL);
+    let channel: BroadcastChannel;
+    try {
+      channel = new BroadcastChannel(TABS_CHANNEL);
+    } catch {
+      resolve(false);
+      return;
+    }
     const probeId = `${Date.now()}-${Math.random()}`;
     const finish = (used: boolean) => {
       clearTimeout(timer);
-      channel.close();
+      try {
+        channel.close();
+      } catch {
+        // Ignore close errors
+      }
       resolve(used);
     };
     const timer = setTimeout(() => finish(false), timeoutMs);
     channel.onmessage = (event: MessageEvent<TabMessage>) => {
       if (event.data?.type === 'owned' && event.data.probeId === probeId) finish(true);
     };
-    channel.postMessage({ type: 'probe', probeId, playerId } satisfies TabMessage);
+    try {
+      channel.postMessage({ type: 'probe', probeId, playerId } satisfies TabMessage);
+    } catch {
+      finish(false);
+    }
   });
 }

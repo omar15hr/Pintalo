@@ -6,10 +6,14 @@ import { CountdownRing } from '../../components/ui/CountdownRing';
 import { RoomMenuButton } from '../../components/ui/RoomMenuButton';
 import { SoundToggleButton } from '../../components/ui/SoundToggleButton';
 import { TimeBar } from '../../components/ui/TimeBar';
+import type { StrokeStream } from '../../features/game/strokeStream';
+import { useCountdown } from '../../hooks/useCountdown';
 import { useScreenPaint } from '../../hooks/useScreenPaint';
 import type { SoundControls } from '../../hooks/useSound';
 import {
   createCanvasLayerCache,
+  disposeCanvasElement,
+  disposeCanvasLayerCache,
   normalizePointerPoint,
   renderCanvasFrame,
   roundSizeRatio,
@@ -60,12 +64,15 @@ interface DrawerCanvasScreenProps {
   /** Equipo contrario cuya pizarra se muestra en la miniatura (SPEC 27). */
   rivalTeamId?: TeamId;
   rivalLiveStrokes?: DrawStroke[];
+  rivalStrokeStream?: StrokeStream;
   rivalPipCollapsed?: boolean;
   onToggleRivalPip?: () => void;
   onOpenRoomMenu?: () => void;
   isRoomMenuOpen?: boolean;
   sound?: SoundControls;
 }
+
+const EMPTY_STROKES: DrawStroke[] = [];
 
 export function DrawerCanvasScreen({
   secretWord,
@@ -89,7 +96,8 @@ export function DrawerCanvasScreen({
   initialStrokes,
   teamId,
   rivalTeamId,
-  rivalLiveStrokes = [],
+  rivalLiveStrokes = EMPTY_STROKES,
+  rivalStrokeStream,
   rivalPipCollapsed = false,
   onToggleRivalPip,
   onOpenRoomMenu,
@@ -98,8 +106,10 @@ export function DrawerCanvasScreen({
 }: DrawerCanvasScreenProps) {
   useScreenPaint('pink');
 
-  const [internalSecondsLeft, setInternalSecondsLeft] = useState(initialSeconds ?? totalSeconds);
-  const secondsLeft = controlledSecondsLeft ?? internalSecondsLeft;
+  const secondsLeft = useCountdown({
+    initialSeconds: initialSeconds ?? totalSeconds,
+    controlledSeconds: controlledSecondsLeft,
+  });
   const [selectedColor, setSelectedColor] = useState<string>(DRAWING_COLORS[0].hex);
   const [brushIndex, setBrushIndex] = useState<number>(1);
   const [isEraser, setIsEraser] = useState(false);
@@ -114,6 +124,7 @@ export function DrawerCanvasScreen({
   const activeStrokeRef = useRef<DrawStroke | null>(null);
   const frozenStrokeRef = useRef<DrawStroke | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
+  const activeRectRef = useRef<DOMRect | null>(null);
   const lockedRef = useRef(locked);
   lockedRef.current = locked;
   const strokesRef = useRef<DrawStroke[]>([]);
@@ -150,16 +161,13 @@ export function DrawerCanvasScreen({
     }
   }, []);
 
-  useEffect(() => {
-    if (controlledSecondsLeft !== undefined) return;
-    if (internalSecondsLeft <= 0) return;
-    const timer = window.setInterval(() => {
-      setInternalSecondsLeft((prev) => Math.max(0, prev - 1));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [controlledSecondsLeft, internalSecondsLeft]);
+  const handleToggleRivalPip = useCallback(() => {
+    disarmClear();
+    onToggleRivalPip?.();
+  }, [disarmClear, onToggleRivalPip]);
 
   useEffect(() => {
+    const canvas = canvasRef.current;
     return () => {
       if (flushTimerRef.current !== null) {
         window.clearTimeout(flushTimerRef.current);
@@ -173,6 +181,9 @@ export function DrawerCanvasScreen({
         window.clearTimeout(clearArmTimerRef.current);
         clearArmTimerRef.current = null;
       }
+      disposeCanvasLayerCache(baseCacheRef.current);
+      baseCacheRef.current = null;
+      disposeCanvasElement(canvas);
     };
   }, []);
 
@@ -259,6 +270,7 @@ export function DrawerCanvasScreen({
         releasePointer(activePointerIdRef.current);
         activePointerIdRef.current = null;
       }
+      activeRectRef.current = null;
       setHasActiveStroke(false);
     } else if (frozenStrokeRef.current !== null) {
       frozenStrokeRef.current = null;
@@ -271,14 +283,28 @@ export function DrawerCanvasScreen({
       const canvas = canvasRef.current;
       const container = containerRef.current;
       if (!canvas || !container) return;
+      activeRectRef.current = null;
       const rect = container.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
       const dpr = window.devicePixelRatio || 1;
-      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
-      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
-      flushRender();
+      const nextWidth = Math.max(1, Math.floor(rect.width * dpr));
+      const nextHeight = Math.max(1, Math.floor(rect.height * dpr));
+      if (canvas.width !== nextWidth || canvas.height !== nextHeight) {
+        canvas.width = nextWidth;
+        canvas.height = nextHeight;
+        flushRender();
+      } else if (!baseCacheRef.current || baseCacheRef.current.width === 0) {
+        flushRender();
+      }
     };
 
     resize();
+    const container = containerRef.current;
+    if (typeof ResizeObserver !== 'undefined' && container) {
+      const observer = new ResizeObserver(resize);
+      observer.observe(container);
+      return () => observer.disconnect();
+    }
     window.addEventListener('resize', resize);
     return () => window.removeEventListener('resize', resize);
   }, [flushRender]);
@@ -304,6 +330,7 @@ export function DrawerCanvasScreen({
     }
 
     const rect = canvas.getBoundingClientRect();
+    activeRectRef.current = rect;
     const width = Math.max(1, rect.width);
     const pt = normalizePointerPoint(event.clientX, event.clientY, rect);
     const brushPx = isEraser ? BRUSH_SIZES[brushIndex].size * 2.2 : BRUSH_SIZES[brushIndex].size;
@@ -328,7 +355,8 @@ export function DrawerCanvasScreen({
     const canvas = canvasRef.current;
     if (!current || !canvas) return;
 
-    const pt = normalizePointerPoint(event.clientX, event.clientY, canvas.getBoundingClientRect());
+    const rect = activeRectRef.current ?? (activeRectRef.current = canvas.getBoundingClientRect());
+    const pt = normalizePointerPoint(event.clientX, event.clientY, rect);
     const lastPoint = current.points[current.points.length - 1];
     if (lastPoint && !shouldAppendPoint(lastPoint, pt)) return;
 
@@ -347,6 +375,8 @@ export function DrawerCanvasScreen({
     if (activePointerIdRef.current !== event.pointerId) return;
     releasePointer(event.pointerId);
     activePointerIdRef.current = null;
+    const cachedRect = activeRectRef.current;
+    activeRectRef.current = null;
 
     if (lockedRef.current) {
       if (flushTimerRef.current !== null) {
@@ -373,7 +403,7 @@ export function DrawerCanvasScreen({
       const finalPt = normalizePointerPoint(
         event.clientX,
         event.clientY,
-        canvasRef.current.getBoundingClientRect(),
+        cachedRect ?? canvasRef.current.getBoundingClientRect(),
       );
       const lastPoint = current.points[current.points.length - 1];
       if (!lastPoint || finalPt.x !== lastPoint.x || finalPt.y !== lastPoint.y) {
@@ -400,12 +430,11 @@ export function DrawerCanvasScreen({
   };
 
   const handleUndo = () => {
-    if (locked) return;
+    if (locked || strokesRef.current.length === 0) return;
     disarmClear();
-    setStrokes((prev) => {
-      if (prev.length === 0) return prev;
-      return prev.slice(0, -1);
-    });
+    const next = strokesRef.current.slice(0, -1);
+    strokesRef.current = next;
+    setStrokes(next);
     onUndo?.();
   };
 
@@ -544,12 +573,10 @@ export function DrawerCanvasScreen({
           {rivalTeamId && (
             <RivalBoardPip
               teamId={rivalTeamId}
-              strokes={rivalLiveStrokes}
+              strokes={rivalStrokeStream ? undefined : rivalLiveStrokes}
+              strokeStream={rivalStrokeStream}
               collapsed={rivalPipCollapsed}
-              onToggleCollapsed={() => {
-                disarmClear();
-                onToggleRivalPip?.();
-              }}
+              onToggleCollapsed={handleToggleRivalPip}
               dimmed={hasActiveStroke && !locked}
               locked={locked}
             />

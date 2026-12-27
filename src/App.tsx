@@ -1,12 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ConnectionBanner } from './components/overlays/ConnectionBanner';
 import { ExitConfirmDialog, type ExitDialogContext } from './components/overlays/ExitConfirmDialog';
-import { GameFlow } from './features/game/GameFlow';
 import { getPreviewScreenFromUrl } from './features/preview/previewParams';
-
-const PreviewRouter = lazy(() =>
-  import('./features/preview/PreviewRouter').then((mod) => ({ default: mod.PreviewRouter })),
-);
 import { useRoom } from './hooks/room/useRoom';
 import { useExitGuard } from './hooks/useExitGuard';
 import { useSound } from './hooks/useSound';
@@ -16,6 +11,32 @@ import { loadSession } from './lib/session';
 import { HomeScreen } from './screens/home/HomeScreen';
 import { LobbyScreen } from './screens/lobby/LobbyScreen';
 import type { RoomErrorCode } from './types/room';
+
+const loadGameFlow = () =>
+  import('./features/game/GameFlow').then((mod) => ({ default: mod.GameFlow }));
+const GameFlow = lazy(loadGameFlow);
+
+const PreviewRouter = lazy(() =>
+  import('./features/preview/PreviewRouter').then((mod) => ({ default: mod.PreviewRouter })),
+);
+
+function GameFlowFallback() {
+  return (
+    <main className="mx-auto flex min-h-dvh w-full max-w-97.5 flex-col items-center justify-center px-5 py-7">
+      <div
+        role="status"
+        aria-live="polite"
+        className="flex items-center justify-center gap-2.5 rounded-2xl border-2 border-ink bg-paper px-4 py-3 font-display text-[16px] font-bold text-ink"
+      >
+        <span
+          aria-hidden="true"
+          className="h-4 w-4 animate-spin motion-reduce:animate-none rounded-full border-[2.5px] border-ink border-t-transparent"
+        />
+        Cargando partida…
+      </div>
+    </main>
+  );
+}
 
 const ERROR_MESSAGES: Record<RoomErrorCode, string> = {
   ROOM_NOT_FOUND: 'Sala no encontrada. Verifica el código de 4 letras e inténtalo de nuevo.',
@@ -47,10 +68,10 @@ function updateRoomQueryParam(code: string | null): string {
 
 export default function App() {
   const [previewScreen] = useState<string | null>(() => getPreviewScreenFromUrl());
-  const [initialRoomCode] = useState<string>(() => getInitialRoomCodeFromUrl());
+  const [initialRoomCode, setInitialRoomCode] = useState<string>(() => getInitialRoomCodeFromUrl());
   const sound = useSound();
   const room = useRoom();
-  const { rejoinRoom } = room;
+  const { rejoinRoom, leaveRoom } = room;
 
   // Keep the screen on while in a room (lobby and game)
   useWakeLock(room.isConnected && !previewScreen);
@@ -83,6 +104,21 @@ export default function App() {
     }
   }, [previewScreen, room.isConnected, room.code]);
 
+  // Preload GameFlow chunk while waiting in the lobby so starting a game is instant.
+  useEffect(() => {
+    if (previewScreen || !room.isConnected || room.status !== 'lobby') return;
+    const timer = window.setTimeout(() => {
+      void loadGameFlow();
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [previewScreen, room.isConnected, room.status]);
+
+  const handleLeaveRoom = useCallback(async () => {
+    await leaveRoom();
+    expectedUrlRef.current = updateRoomQueryParam(null);
+    setInitialRoomCode('');
+  }, [leaveRoom]);
+
   if (previewScreen) {
     return (
       <Suspense fallback={null}>
@@ -90,11 +126,6 @@ export default function App() {
       </Suspense>
     );
   }
-
-  const handleLeaveRoom = async () => {
-    await room.leaveRoom();
-    expectedUrlRef.current = updateRoomQueryParam(null);
-  };
 
   const exitContext: ExitDialogContext =
     !room.isConnected || !room.code
@@ -121,24 +152,26 @@ export default function App() {
     );
   } else if (room.status === 'playing') {
     content = (
-      <GameFlow
-        key={room.gameStartConfig?.startedAt ?? 'active-game'}
-        roomCode={room.code}
-        players={room.players}
-        currentPlayerId={room.currentPlayerId}
-        isHost={room.isHost}
-        gameStartConfig={room.gameStartConfig}
-        isRejoining={room.isRejoining}
-        rejoinMode={room.rejoinMode}
-        onRejoinHandled={room.clearRejoining}
-        onRetryRejoin={room.retryConnection}
-        sendGameEvent={room.sendGameEvent}
-        subscribeGameEvents={room.subscribeGameEvents}
-        onRestartGame={room.startGame}
-        onReturnToLobby={room.returnToLobby}
-        onLeaveRoom={handleLeaveRoom}
-        sound={sound}
-      />
+      <Suspense fallback={<GameFlowFallback />}>
+        <GameFlow
+          key={room.gameStartConfig?.startedAt ?? 'active-game'}
+          roomCode={room.code}
+          players={room.players}
+          currentPlayerId={room.currentPlayerId}
+          isHost={room.isHost}
+          gameStartConfig={room.gameStartConfig}
+          isRejoining={room.isRejoining}
+          rejoinMode={room.rejoinMode}
+          onRejoinHandled={room.clearRejoining}
+          onRetryRejoin={room.retryConnection}
+          sendGameEvent={room.sendGameEvent}
+          subscribeGameEvents={room.subscribeGameEvents}
+          onRestartGame={room.startGame}
+          onReturnToLobby={room.returnToLobby}
+          onLeaveRoom={handleLeaveRoom}
+          sound={sound}
+        />
+      </Suspense>
     );
   } else {
     content = (

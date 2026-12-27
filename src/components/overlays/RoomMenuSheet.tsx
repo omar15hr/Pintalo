@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ROOM_CODE_COLORS } from '../../lib/constants';
+import { trapTabKey } from '../../lib/focusTrap';
+import { lockBodyScroll } from '../../lib/scrollLock';
 import { copyTextToClipboard, shareRoomLink } from '../../lib/share';
 
 export interface RoomMenuSheetProps {
@@ -31,6 +33,7 @@ export function RoomMenuSheet({
   const [confirmingLeave, setConfirmingLeave] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
 
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const leaveTriggerButtonRef = useRef<HTMLButtonElement | null>(null);
   const cancelLeaveButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -49,8 +52,7 @@ export function RoomMenuSheet({
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
     skipFocusRestoreRef.current = false;
 
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const unlockScroll = lockBodyScroll();
     closeButtonRef.current?.focus();
 
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -58,13 +60,18 @@ export function RoomMenuSheet({
         if (isLeavingRef.current) return;
         event.preventDefault();
         onCloseRef.current();
+        return;
+      }
+
+      if (event.key === 'Tab') {
+        trapTabKey(event, dialogRef.current);
       }
     };
     document.addEventListener('keydown', handleKeyDown);
 
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = previousOverflow;
+      unlockScroll();
 
       if (copiedTimerRef.current !== null) {
         window.clearTimeout(copiedTimerRef.current);
@@ -163,10 +170,12 @@ export function RoomMenuSheet({
       />
 
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={TITLE_ID}
-        className="relative flex max-h-[85dvh] w-full max-w-97.5 flex-col rounded-t-3xl border-2 border-b-0 border-ink bg-paper"
+        tabIndex={-1}
+        className="relative flex max-h-[85dvh] w-full max-w-97.5 flex-col rounded-t-3xl border-2 border-b-0 border-ink bg-paper focus:outline-none"
       >
         <div className="flex shrink-0 items-center justify-between gap-3 border-b-2 border-ink/15 px-5 pt-5 pb-3">
           <h2

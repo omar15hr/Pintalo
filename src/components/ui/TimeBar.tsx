@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { getTimeColor } from '../../lib/timeColor';
 
 interface TimeBarProps {
@@ -7,7 +8,7 @@ interface TimeBarProps {
   calm?: boolean;
 }
 
-export function TimeBar({ progress, calm = false }: TimeBarProps) {
+export const TimeBar = memo(function TimeBar({ progress, calm = false }: TimeBarProps) {
   const clamped = Math.max(0, Math.min(1, progress));
 
   return (
@@ -21,4 +22,4 @@ export function TimeBar({ progress, calm = false }: TimeBarProps) {
       />
     </div>
   );
-}
+});

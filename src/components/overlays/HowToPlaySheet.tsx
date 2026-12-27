@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react';
+import { trapTabKey } from '../../lib/focusTrap';
+import { lockBodyScroll } from '../../lib/scrollLock';
 import adivinarImg from '../../assets/help/adivinar.webp';
 import compartirImg from '../../assets/help/compartir.webp';
 import dibujarImg from '../../assets/help/dibujar.webp';
@@ -140,6 +142,7 @@ const SECTIONS: HelpSection[] = [
 const TITLE_ID = 'how-to-play-title';
 
 export function HowToPlaySheet({ open, onClose }: HowToPlaySheetProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -147,21 +150,25 @@ export function HowToPlaySheet({ open, onClose }: HowToPlaySheetProps) {
   useEffect(() => {
     if (!open) return;
 
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const unlockScroll = lockBodyScroll();
     closeButtonRef.current?.focus();
 
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
         onCloseRef.current();
+        return;
+      }
+
+      if (event.key === 'Tab') {
+        trapTabKey(event, dialogRef.current);
       }
     };
     document.addEventListener('keydown', handleKeyDown);
 
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = previousOverflow;
+      unlockScroll();
     };
   }, [open]);
 
@@ -176,10 +183,12 @@ export function HowToPlaySheet({ open, onClose }: HowToPlaySheetProps) {
       />
 
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={TITLE_ID}
-        className="relative flex max-h-[85dvh] w-full max-w-97.5 flex-col rounded-t-3xl border-2 border-b-0 border-ink bg-paper"
+        tabIndex={-1}
+        className="relative flex max-h-[85dvh] w-full max-w-97.5 flex-col rounded-t-3xl border-2 border-b-0 border-ink bg-paper focus:outline-none"
       >
         <div className="flex shrink-0 items-center justify-between gap-3 border-b-2 border-ink/15 px-5 pt-5 pb-3">
           <h2
@@ -221,6 +230,8 @@ export function HowToPlaySheet({ open, onClose }: HowToPlaySheetProps) {
                         alt={shot.alt}
                         width={SHOT_WIDTH}
                         height={shot.height}
+                        loading="lazy"
+                        decoding="async"
                         className="h-auto w-full rounded-2xl border-2 border-ink"
                       />
                       <figcaption className="mt-1.5 text-center text-[13px] font-semibold leading-snug text-ink">

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { RoomMenuButton } from '../../components/ui/RoomMenuButton';
 import { SoundToggleButton } from '../../components/ui/SoundToggleButton';
 import { useScreenPaint } from '../../hooks/useScreenPaint';
@@ -101,18 +101,21 @@ export function ResultsScreen({
       ? [pinkTeamResult, blueTeamResult]
       : [blueTeamResult, pinkTeamResult];
 
-  const podium = buildPodiumModel(standings);
+  const podium = useMemo(
+    () => (isTeamResults ? null : buildPodiumModel(standings)),
+    [isTeamResults, standings],
+  );
   const headline = isTeamResults
     ? teamAllZero
       ? '¡Nadie sumó puntos!'
       : teamIsTie
         ? '¡Empate entre Equipo Azul y Equipo Rosa!'
         : `¡Ganó ${TEAM_META[teamWinnerId!].name}!`
-    : formatResultsHeadline(podium);
-  const firstGroup = podium.podiumGroups.find((group) => group.rank === 1);
+    : formatResultsHeadline(podium!);
+  const firstGroup = podium?.podiumGroups.find((group) => group.rank === 1);
   const first = firstGroup?.players[0];
-  const second = podium.podiumGroups.find((group) => group.rank === 2)?.players[0];
-  const third = podium.podiumGroups.find((group) => group.rank === 3)?.players[0];
+  const second = podium?.podiumGroups.find((group) => group.rank === 2)?.players[0];
+  const third = podium?.podiumGroups.find((group) => group.rank === 3)?.players[0];
 
   const headlineSizeClass = isTeamResults
     ? teamIsTie
@@ -122,7 +125,7 @@ export function ResultsScreen({
         : 'text-[36px]'
     : firstGroup && firstGroup.players.length === 2
       ? 'text-[30px]'
-      : podium.mode === 'all-zero' || (firstGroup && firstGroup.players.length >= 3)
+      : podium?.mode === 'all-zero' || (firstGroup && firstGroup.players.length >= 3)
         ? 'text-[34px]'
         : 'text-[40px]';
 
@@ -282,11 +285,11 @@ export function ResultsScreen({
             );
           })}
         </section>
-      ) : podium.mode === 'all-zero' ? (
+      ) : podium?.mode === 'all-zero' ? (
         <section className="mt-5" aria-label="Clasificación final">
           {renderStandingsList(podium.rest, { dashRank: true, roundedTop: true })}
         </section>
-      ) : podium.mode === 'tied-podium' ? (
+      ) : podium?.mode === 'tied-podium' ? (
         <section className="mt-5" aria-label="Podio de ganadores">
           <div className="space-y-2.5">
             {podium.podiumGroups.map((group) => {
@@ -371,7 +374,7 @@ export function ResultsScreen({
             </div>
           )}
         </section>
-      ) : (
+      ) : podium ? (
         <section className="mt-5" aria-label="Podio de ganadores">
           {podium.podiumGroups.length > 0 && (
             <>
@@ -479,7 +482,7 @@ export function ResultsScreen({
             </>
           )}
         </section>
-      )}
+      ) : null}
 
       <section className="mt-4 grid grid-cols-2 gap-3" aria-label="Destacados de la partida">
         <div className="rounded-[18px] border-2 border-ink bg-grape-soft px-3.5 py-3">

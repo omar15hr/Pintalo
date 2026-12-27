@@ -125,9 +125,8 @@ export function applyTeamTurnDrawCounts(
   drawCounts: DrawCounts,
   teamDrawers: TeamDrawers,
   reason: TurnEndReason,
-  drawsPerPlayer: number = DRAWS_PER_PLAYER,
+  _drawsPerPlayer: number = DRAWS_PER_PLAYER,
 ): DrawCounts {
-  normalizeDrawsPerPlayer(drawsPerPlayer);
   if (!doesTurnConsumeDraw(reason)) {
     return { ...drawCounts };
   }

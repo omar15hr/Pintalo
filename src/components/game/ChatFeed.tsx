@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { TEAM_META } from '../../lib/teams';
 import type { TeamId } from '../../types/room';
 
@@ -29,14 +29,23 @@ interface ChatFeedProps {
  * the revealed word in `text`. The `timeout` item is created from a `time_up`
  * `turn:end` and also carries the revealed word.
  */
-export function ChatFeed({ items, emptyText, className = '', compact = false }: ChatFeedProps) {
+export const ChatFeed = memo(function ChatFeed({
+  items,
+  emptyText,
+  className = '',
+  compact = false,
+}: ChatFeedProps) {
   const listRef = useRef<HTMLDivElement | null>(null);
+  const lastItemId = items.length > 0 ? items[items.length - 1].id : null;
 
   useEffect(() => {
     const el = listRef.current;
-    if (!el) return;
-    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
-  }, [items.length]);
+    if (!el || lastItemId === null) return;
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    el.scrollTo({ top: el.scrollHeight, behavior: reducedMotion ? 'auto' : 'smooth' });
+  }, [items.length, lastItemId]);
 
   const textSize = compact ? 'text-[13.5px]' : 'text-[14.5px]';
 
@@ -118,4 +127,4 @@ export function ChatFeed({ items, emptyText, className = '', compact = false }: 
       )}
     </div>
   );
-}
+});

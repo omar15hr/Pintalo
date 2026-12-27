@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from 'react';
-import { HowToPlaySheet } from '../../components/overlays/HowToPlaySheet';
+import { LazyHowToPlaySheet } from '../../components/overlays/LazyHowToPlaySheet';
 import { SoundToggleButton } from '../../components/ui/SoundToggleButton';
 import { useScreenPaint } from '../../hooks/useScreenPaint';
 import type { SoundControls } from '../../hooks/useSound';
@@ -46,6 +46,11 @@ function saveNickname(nickname: string): void {
   }
 }
 
+function toCodeSlots(raw: string): string[] {
+  const normalized = normalizeRoomCode(raw);
+  return Array.from({ length: ROOM_CODE_LENGTH }, (_, i) => normalized[i] ?? '');
+}
+
 export function HomeScreen({
   initialRoomCode,
   isJoining,
@@ -62,7 +67,7 @@ export function HomeScreen({
   useScreenPaint('sky');
 
   const [nickname, setNickname] = useState<string>(() => loadSavedNickname(defaultNickname));
-  const [roomCode, setRoomCode] = useState<string>(() => normalizeRoomCode(initialRoomCode));
+  const [codeSlots, setCodeSlots] = useState<string[]>(() => toCodeSlots(initialRoomCode));
   const [nicknameError, setNicknameError] = useState<string | null>(null);
   const codeInputsRef = useRef<Array<HTMLInputElement | null>>([]);
   const [isHelpOpen, setIsHelpOpen] = useState<boolean>(defaultHelpOpen ?? false);
@@ -75,15 +80,16 @@ export function HomeScreen({
 
   useEffect(() => {
     if (initialRoomCode) {
-      setRoomCode(normalizeRoomCode(initialRoomCode));
+      setCodeSlots(toCodeSlots(initialRoomCode));
     }
   }, [initialRoomCode]);
 
   const isMissingEnv = error === 'MISSING_ENV';
   const trimmedNickname = nickname.trim();
-  const canJoinWithCode = isValidRoomCode(roomCode);
-
-  const codeChars = Array.from({ length: ROOM_CODE_LENGTH }, (_, i) => roomCode[i] ?? '');
+  const roomCode = codeSlots.join('');
+  const canJoinWithCode =
+    codeSlots.every((c) => c.length === 1) && isValidRoomCode(roomCode);
+  const hasDisallowedCodeChars = codeSlots.some((c) => c === 'I' || c === 'O');
 
   const validateNickname = (): boolean => {
     if (!trimmedNickname) {
@@ -100,28 +106,33 @@ export function HomeScreen({
     if (error && !isMissingEnv) onClearError();
 
     if (!cleaned) {
-      const next = codeChars.slice();
-      next[index] = '';
-      setRoomCode(next.join('').slice(0, ROOM_CODE_LENGTH));
+      setCodeSlots((prev) => {
+        const next = prev.slice();
+        next[index] = '';
+        return next;
+      });
       return;
     }
 
     // If user typed or autofilled multiple chars into one box
     if (cleaned.length > 1) {
-      const next = codeChars.slice();
-      for (let offset = 0; offset < cleaned.length && index + offset < ROOM_CODE_LENGTH; offset++) {
-        next[index + offset] = cleaned[offset];
-      }
-      const joined = next.join('').slice(0, ROOM_CODE_LENGTH);
-      setRoomCode(joined);
+      setCodeSlots((prev) => {
+        const next = prev.slice();
+        for (let offset = 0; offset < cleaned.length && index + offset < ROOM_CODE_LENGTH; offset++) {
+          next[index + offset] = cleaned[offset];
+        }
+        return next;
+      });
       const focusIdx = Math.min(index + cleaned.length, ROOM_CODE_LENGTH - 1);
       codeInputsRef.current[focusIdx]?.focus();
       return;
     }
 
-    const next = codeChars.slice();
-    next[index] = cleaned[0];
-    setRoomCode(next.join('').slice(0, ROOM_CODE_LENGTH));
+    setCodeSlots((prev) => {
+      const next = prev.slice();
+      next[index] = cleaned[0];
+      return next;
+    });
     if (index < ROOM_CODE_LENGTH - 1) {
       codeInputsRef.current[index + 1]?.focus();
     }
@@ -129,14 +140,18 @@ export function HomeScreen({
 
   const handleCodeKeyDown = (index: number, e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Backspace') {
-      if (codeChars[index]) {
-        const next = codeChars.slice();
-        next[index] = '';
-        setRoomCode(next.join(''));
+      if (codeSlots[index]) {
+        setCodeSlots((prev) => {
+          const next = prev.slice();
+          next[index] = '';
+          return next;
+        });
       } else if (index > 0) {
-        const next = codeChars.slice();
-        next[index - 1] = '';
-        setRoomCode(next.join(''));
+        setCodeSlots((prev) => {
+          const next = prev.slice();
+          next[index - 1] = '';
+          return next;
+        });
         codeInputsRef.current[index - 1]?.focus();
       }
       e.preventDefault();
@@ -151,7 +166,7 @@ export function HomeScreen({
     const pasted = normalizeRoomCode(e.clipboardData.getData('text'));
     if (!pasted) return;
     e.preventDefault();
-    setRoomCode(pasted.slice(0, ROOM_CODE_LENGTH));
+    setCodeSlots(toCodeSlots(pasted));
     if (error && !isMissingEnv) onClearError();
     const focusIdx = Math.min(pasted.length, ROOM_CODE_LENGTH - 1);
     codeInputsRef.current[focusIdx]?.focus();
@@ -215,7 +230,7 @@ export function HomeScreen({
         >
           <span
             aria-hidden="true"
-            className="h-4 w-4 animate-spin rounded-full border-[2.5px] border-ink border-t-transparent"
+            className="h-4 w-4 animate-spin motion-reduce:animate-none rounded-full border-[2.5px] border-ink border-t-transparent"
           />
           Volviendo a la partida…
         </div>
@@ -283,7 +298,7 @@ export function HomeScreen({
             </label>
 
             <div className="grid grid-cols-4 gap-2.5">
-              {codeChars.map((char, index) => {
+              {codeSlots.map((char, index) => {
                 const filled = Boolean(char);
                 return (
                   <input
@@ -313,6 +328,12 @@ export function HomeScreen({
                 );
               })}
             </div>
+
+            {hasDisallowedCodeChars && (
+              <p className="mt-2 text-[12.5px] font-semibold text-tomato">
+                Los códigos no usan las letras I ni O.
+              </p>
+            )}
 
             <p className="mt-2 text-[12.5px] leading-snug text-muted">
               Pídeselo a quien creó la sala o abre su enlace.
@@ -356,7 +377,7 @@ export function HomeScreen({
         De 3 a 12 jugadores · turnos de 90 s
       </p>
 
-      <HowToPlaySheet open={isHelpOpen} onClose={closeHelp} />
+      <LazyHowToPlaySheet open={isHelpOpen} onClose={closeHelp} />
     </main>
   );
 }

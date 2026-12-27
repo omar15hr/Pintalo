@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { ExitGuardStatus } from '../../hooks/useExitGuard';
+import { trapTabKey } from '../../lib/focusTrap';
+import { lockBodyScroll } from '../../lib/scrollLock';
 
 export type ExitDialogContext = 'home' | 'lobby' | 'game';
 
@@ -21,9 +23,6 @@ const CONFIRM_SUBTITLES: Record<ExitDialogContext, string> = {
 
 const CANNOT_CLOSE_MESSAGE =
   'No podemos cerrar la pestaña automáticamente. Pulsa «Atrás» una vez más o cierra la pestaña.';
-
-const FOCUSABLE_SELECTOR =
-  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function isTextInputElement(element: HTMLElement): boolean {
   return (
@@ -53,8 +52,7 @@ export function ExitConfirmDialog({
     previousFocusRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const unlockScroll = lockBodyScroll();
 
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -66,37 +64,7 @@ export function ExitConfirmDialog({
 
       if (event.key === 'Tab') {
         event.stopImmediatePropagation();
-        const container = dialogRef.current;
-        if (!container) return;
-
-        const focusables = Array.from(
-          container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
-        );
-        if (focusables.length === 0) {
-          event.preventDefault();
-          container.focus();
-          return;
-        }
-
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        const active = document.activeElement;
-
-        if (focusables.length === 1) {
-          event.preventDefault();
-          first.focus();
-          return;
-        }
-
-        if (event.shiftKey) {
-          if (active === first || !container.contains(active)) {
-            event.preventDefault();
-            last.focus();
-          }
-        } else if (active === last || !container.contains(active)) {
-          event.preventDefault();
-          first.focus();
-        }
+        trapTabKey(event, dialogRef.current);
       }
     };
 
@@ -104,7 +72,7 @@ export function ExitConfirmDialog({
 
     return () => {
       document.removeEventListener('keydown', handleKeyDown, { capture: true });
-      document.body.style.overflow = previousOverflow;
+      unlockScroll();
 
       const prev = previousFocusRef.current;
       previousFocusRef.current = null;

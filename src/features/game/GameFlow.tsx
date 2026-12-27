@@ -1,7 +1,7 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { GuessItem } from '../../components/game/ChatFeed';
 import type { Announcement } from '../../components/game/TurnAnnouncement';
-import { HowToPlaySheet } from '../../components/overlays/HowToPlaySheet';
+import { LazyHowToPlaySheet } from '../../components/overlays/LazyHowToPlaySheet';
 import { RoomMenuSheet } from '../../components/overlays/RoomMenuSheet';
 import {
   CHOOSE_WORD_SECONDS,
@@ -62,9 +62,13 @@ import {
   buildTeamIntroMembers,
   buildTeamResults,
   computePlayAgainMode,
+  mergeKnownPlayers,
   mergeUsedWords,
+  resolvePlayerMeta,
   snapshotStrokes,
 } from './gameFlowHelpers';
+import type { PlayerScore } from '../../lib/standings';
+import { createStrokeStream, type StrokeStream } from './strokeStream';
 import {
   SYNC_REQUEST_THROTTLE_MS,
   type FastestDrawingRecord,
@@ -79,6 +83,13 @@ import { useGameEventListener } from './useGameEventListener';
 import { useGameRejoin } from './useGameRejoin';
 import { useGameSoundEffects } from './useGameSoundEffects';
 import { useGameTimers } from './useGameTimers';
+
+const EMPTY_WAITING_ROWS: WaitingPlayerRow[] = [];
+const EMPTY_STANDINGS: PlayerScore[] = [];
+const EMPTY_TEAM_INTRO_MEMBERS: ReturnType<typeof buildTeamIntroMembers> = {
+  blue: [],
+  pink: [],
+};
 
 export function GameFlow({
   roomCode,
@@ -125,29 +136,32 @@ export function GameFlow({
   });
 
   // Preserve stable avatar colors and names even if someone leaves mid-game
-  const knownPlayersRef = useRef<Map<string, PlayerMeta>>(new Map());
-  players.forEach((p, idx) => {
-    if (!knownPlayersRef.current.has(p.id)) {
-      knownPlayersRef.current.set(p.id, {
-        nickname: p.nickname,
-        colorIndex: knownPlayersRef.current.size || idx,
-      });
-    }
-  });
+  const [knownPlayers, setKnownPlayers] = useState<ReadonlyMap<string, PlayerMeta>>(() =>
+    mergeKnownPlayers(new Map(), players),
+  );
+  const nextKnownPlayers = mergeKnownPlayers(knownPlayers, players);
+  if (nextKnownPlayers !== knownPlayers) {
+    setKnownPlayers(nextKnownPlayers);
+  }
 
+  const playersRef = useRef<Player[]>(players);
+  const knownPlayersRef = useRef<ReadonlyMap<string, PlayerMeta>>(nextKnownPlayers);
+  useLayoutEffect(() => {
+    playersRef.current = players;
+    knownPlayersRef.current = nextKnownPlayers;
+  }, [players, nextKnownPlayers]);
+
+  /** Stable lookup for event listeners/callbacks so they never re-subscribe on Presence syncs. */
   const getPlayerMeta = useCallback(
-    (playerId: string): PlayerMeta => {
-      const liveIdx = players.findIndex((p) => p.id === playerId);
-      if (liveIdx !== -1) {
-        const known = knownPlayersRef.current.get(playerId);
-        return {
-          nickname: players[liveIdx].nickname,
-          colorIndex: known ? known.colorIndex : liveIdx,
-        };
-      }
-      return knownPlayersRef.current.get(playerId) ?? { nickname: 'Jugador', colorIndex: 0 };
-    },
-    [players],
+    (playerId: string): PlayerMeta =>
+      resolvePlayerMeta(playerId, playersRef.current, knownPlayersRef.current),
+    [],
+  );
+
+  /** Pure render-time lookup reading reactive state directly. */
+  const getRenderPlayerMeta = useCallback(
+    (playerId: string): PlayerMeta => resolvePlayerMeta(playerId, players, nextKnownPlayers),
+    [players, nextKnownPlayers],
   );
 
   const [phase, setPhase] = useState<GamePhase>(
@@ -168,8 +182,8 @@ export function GameFlow({
   );
   const [drawingSecondsLeft, setDrawingSecondsLeft] = useState<number>(DEFAULT_TURN_DURATION);
 
-  const [liveStrokes, setLiveStrokes] = useState<DrawStroke[]>([]);
-  const [rivalLiveStrokes, setRivalLiveStrokes] = useState<DrawStroke[]>([]);
+  const [liveStrokeStream] = useState<StrokeStream>(() => createStrokeStream());
+  const [rivalStrokeStream] = useState<StrokeStream>(() => createStrokeStream());
   const [rivalPipCollapsed, setRivalPipCollapsed] = useState<boolean>(false);
   const [restoredDrawerStrokes, setRestoredDrawerStrokes] = useState<DrawStroke[]>([]);
   const [guesses, setGuesses] = useState<GuessItem[]>([]);
@@ -220,9 +234,6 @@ export function GameFlow({
     }
   }, []);
 
-  const playersRef = useRef<Player[]>(players);
-  playersRef.current = players;
-
   const [fastestGuess, setFastestGuess] = useState<FastestGuessRecord | null>(null);
   const [fastestDrawing, setFastestDrawing] = useState<FastestDrawingRecord | null>(null);
   const fastestGuessRef = useRef(fastestGuess);
@@ -266,9 +277,7 @@ export function GameFlow({
   const lastWrongGuessAtByPlayerRef = useRef<Map<string, number>>(new Map());
 
   const drawerStrokesRef = useRef<DrawStroke[]>([]);
-  const liveStrokeIdsRef = useRef<string[]>([]);
   const lastSyncRequestRef = useRef<number>(0);
-  const rivalLiveStrokeIdsRef = useRef<string[]>([]);
   const lastRivalSyncRequestRef = useRef<number>(0);
   const gameStateReceivedRef = useRef(!isRejoining);
   const skipYourTurnSoundForTurnRef = useRef<number>(-1);
@@ -436,13 +445,11 @@ export function GameFlow({
 
   const onEnterDrawingFromTeamIntro = useCallback(() => {
     drawerStrokesRef.current = [];
-    liveStrokeIdsRef.current = [];
-    rivalLiveStrokeIdsRef.current = [];
+    liveStrokeStream.clear();
+    rivalStrokeStream.clear();
     nearMissIdsRef.current.clear();
     lastSubmittedGuessAtRef.current = 0;
     lastWrongGuessAtByPlayerRef.current.clear();
-    setLiveStrokes([]);
-    setRivalLiveStrokes([]);
     setRestoredDrawerStrokes([]);
     setGuesses([]);
     setRecentWrongAttempts([]);
@@ -454,7 +461,7 @@ export function GameFlow({
       phase: 'drawing',
       drawingSecondsLeft: DEFAULT_TURN_DURATION,
     };
-  }, []);
+  }, [liveStrokeStream, rivalStrokeStream]);
 
   const { rejoinTimedOut, markAwaitingFollowUp, handleRetryRejoin } = useGameRejoin({
     phase,
@@ -502,8 +509,8 @@ export function GameFlow({
     lastSubmittedGuessAtRef,
     lastWrongGuessAtByPlayerRef,
     drawerStrokesRef,
-    liveStrokeIdsRef,
-    rivalLiveStrokeIdsRef,
+    liveStrokeStream,
+    rivalStrokeStream,
     gameStateReceivedRef,
     skipYourTurnSoundForTurnRef,
     setPhase,
@@ -514,8 +521,6 @@ export function GameFlow({
     setTeamIntroSecondsLeft,
     setSecretWord,
     setDrawingSecondsLeft,
-    setLiveStrokes,
-    setRivalLiveStrokes,
     setRestoredDrawerStrokes,
     setGuesses,
     setRecentWrongAttempts,
@@ -573,13 +578,14 @@ export function GameFlow({
     sendGameEvent,
   });
 
-  const drawerMeta = getPlayerMeta(activeDrawerId);
+  const drawerMeta = getRenderPlayerMeta(activeDrawerId);
   const currentDrawerDrawNumber = Math.min(totalRounds, getPlayerDrawCount(drawCounts, drawerId) + 1);
 
+  const needsNextTurnCandidate = !isTeamMode && (phase === 'choosing' || phase === 'turn-end');
   const nextTurnCandidate = useMemo(() => {
-    if (isTeamMode) return null;
+    if (!needsNextTurnCandidate) return null;
     const effectiveDrawCounts =
-      phase === 'turn-end' || phase === 'reveal'
+      phase === 'turn-end'
         ? drawCounts
         : projectDrawCountsAfterCurrentTurn(drawCounts, drawerId, totalRounds);
     return selectNextTurn({
@@ -591,28 +597,34 @@ export function GameFlow({
       seed: roundSeed,
       drawsPerPlayer: totalRounds,
     });
-  }, [isTeamMode, phase, drawCounts, drawerId, totalRounds, initialOrder, players, round, roundSeed]);
+  }, [
+    needsNextTurnCandidate,
+    phase,
+    drawCounts,
+    drawerId,
+    totalRounds,
+    initialOrder,
+    players,
+    round,
+    roundSeed,
+  ]);
 
+  const needsNextTeamTurnCandidate = isTeamMode && phase === 'turn-end';
   const nextTeamTurnCandidate = useMemo(() => {
-    if (!isTeamMode || !teamAssignments) return null;
-    const effectiveDrawCounts =
-      phase === 'turn-end' || phase === 'reveal' || !teamDrawers
-        ? drawCounts
-        : applyTeamTurnDrawCounts(drawCounts, teamDrawers, 'time_up', totalRounds);
+    if (!needsNextTeamTurnCandidate || !teamAssignments) return null;
     return selectNextTeamTurn({
       teams: teamAssignments,
       turnOrder: initialOrder,
       activePlayerIds: players.map((p) => p.id),
-      drawCounts: effectiveDrawCounts,
+      drawCounts,
       lastTeamDrawers: teamDrawers,
       currentRound: round,
       seed: roundSeed,
       drawsPerPlayer: totalRounds,
     });
   }, [
-    isTeamMode,
+    needsNextTeamTurnCandidate,
     teamAssignments,
-    phase,
     teamDrawers,
     drawCounts,
     totalRounds,
@@ -621,7 +633,7 @@ export function GameFlow({
     round,
     roundSeed,
   ]);
-  const nextDrawerMeta = nextTurnCandidate ? getPlayerMeta(nextTurnCandidate.drawerId) : null;
+  const nextDrawerMeta = nextTurnCandidate ? getRenderPlayerMeta(nextTurnCandidate.drawerId) : null;
 
   // Drawer & guesser callbacks
   const handleSubmitWord = useCallback(
@@ -638,10 +650,7 @@ export function GameFlow({
   const handleStrokeStart = useCallback(
     (strokeId: string, color: string, sizeRatio: number, point: NormalizedPoint) => {
       if (stateRef.current.phase !== 'drawing') return;
-      drawerStrokesRef.current = [
-        ...drawerStrokesRef.current,
-        { id: strokeId, color, sizeRatio, points: [point] },
-      ];
+      drawerStrokesRef.current.push({ id: strokeId, color, sizeRatio, points: [point] });
       sendGameEvent({
         type: 'draw:stroke_start',
         turnIndex,
@@ -660,7 +669,7 @@ export function GameFlow({
     (strokeId: string, points: NormalizedPoint[]) => {
       if (stateRef.current.phase !== 'drawing') return;
       const stroke = drawerStrokesRef.current.find((s) => s.id === strokeId);
-      if (stroke) stroke.points = [...stroke.points, ...points];
+      if (stroke) stroke.points.push(...points);
       sendGameEvent({
         type: 'draw:stroke_points',
         turnIndex,
@@ -689,7 +698,7 @@ export function GameFlow({
 
   const handleUndo = useCallback(() => {
     if (stateRef.current.phase !== 'drawing') return;
-    drawerStrokesRef.current = drawerStrokesRef.current.slice(0, -1);
+    drawerStrokesRef.current.pop();
     sendGameEvent({
       type: 'draw:undo',
       turnIndex,
@@ -733,55 +742,59 @@ export function GameFlow({
     [currentPlayerId, getPlayerMeta, secretWord, sendGameEvent, turnIndex, isTeamMode, myTeam],
   );
 
-  // Derived view models
-  const waitingPlayerRows = useMemo<WaitingPlayerRow[]>(
-    () =>
-      players.map((player) => {
-        const meta = getPlayerMeta(player.id);
-        return {
-          player,
-          colorIndex: meta.colorIndex,
-          score: scores[player.id] ?? 0,
-          drawsCompleted: getPlayerDrawCount(drawCounts, player.id),
-          isDrawer: player.id === drawerId,
-          isNextUp: nextTurnCandidate?.drawerId === player.id && player.id !== drawerId,
-        };
-      }),
-    [players, getPlayerMeta, scores, drawCounts, drawerId, nextTurnCandidate],
-  );
+  // Derived view models (guarded by active phase so drawing ticks don't recompute unused models)
+  const needsWaitingRows = phase === 'choosing' && !isDrawer;
+  const waitingPlayerRows = useMemo<WaitingPlayerRow[]>(() => {
+    if (!needsWaitingRows) return EMPTY_WAITING_ROWS;
+    return players.map((player) => {
+      const meta = getRenderPlayerMeta(player.id);
+      return {
+        player,
+        colorIndex: meta.colorIndex,
+        score: scores[player.id] ?? 0,
+        drawsCompleted: getPlayerDrawCount(drawCounts, player.id),
+        isDrawer: player.id === drawerId,
+        isNextUp: nextTurnCandidate?.drawerId === player.id && player.id !== drawerId,
+      };
+    });
+  }, [needsWaitingRows, players, getRenderPlayerMeta, scores, drawCounts, drawerId, nextTurnCandidate]);
 
+  const needsStandings = phase === 'turn-end' || phase === 'results';
   const standings = useMemo(
-    () => buildStandings(initialOrder, players, scores, getPlayerMeta),
-    [initialOrder, players, scores, getPlayerMeta],
+    () => (needsStandings ? buildStandings(initialOrder, players, scores, getRenderPlayerMeta) : EMPTY_STANDINGS),
+    [needsStandings, initialOrder, players, scores, getRenderPlayerMeta],
   );
 
+  const needsTeamIntro = isTeamMode && phase === 'team-intro';
   const teamIntroMembers = useMemo(
     () =>
-      isTeamMode
-        ? buildTeamIntroMembers(teamAssignments, initialOrder, teamDrawers, getPlayerMeta)
-        : { blue: [], pink: [] },
-    [isTeamMode, teamAssignments, initialOrder, teamDrawers, getPlayerMeta],
+      needsTeamIntro
+        ? buildTeamIntroMembers(teamAssignments, initialOrder, teamDrawers, getRenderPlayerMeta)
+        : EMPTY_TEAM_INTRO_MEMBERS,
+    [needsTeamIntro, teamAssignments, initialOrder, teamDrawers, getRenderPlayerMeta],
   );
 
+  const needsTeamResults = isTeamMode && phase === 'results';
   const teamResults = useMemo(
     () =>
-      isTeamMode
+      needsTeamResults
         ? buildTeamResults(teamAssignments, initialOrder, standings, teamScores)
         : undefined,
-    [isTeamMode, teamAssignments, initialOrder, standings, teamScores],
+    [needsTeamResults, teamAssignments, initialOrder, standings, teamScores],
   );
 
   const hintPositions = useMemo(
     () => (secretWord ? getHintPositions(secretWord, turnIndex) : []),
     [secretWord, turnIndex],
   );
+  const visibleHintCount = getVisibleHintCount(
+    getHintCount(secretWord),
+    drawingSecondsLeft,
+    DEFAULT_TURN_DURATION,
+  );
   const revealedPositions = useMemo(
-    () =>
-      hintPositions.slice(
-        0,
-        getVisibleHintCount(getHintCount(secretWord), drawingSecondsLeft, DEFAULT_TURN_DURATION),
-      ),
-    [hintPositions, secretWord, drawingSecondsLeft],
+    () => hintPositions.slice(0, visibleHintCount),
+    [hintPositions, visibleHintCount],
   );
 
   useGameSoundEffects({
@@ -892,7 +905,7 @@ export function GameFlow({
         initialStrokes={restoredDrawerStrokes}
         teamId={isTeamMode ? (myTeam ?? undefined) : undefined}
         rivalTeamId={isTeamMode ? (opposingTeam ?? undefined) : undefined}
-        rivalLiveStrokes={isTeamMode && opposingTeam ? rivalLiveStrokes : undefined}
+        rivalStrokeStream={isTeamMode && opposingTeam ? rivalStrokeStream : undefined}
         rivalPipCollapsed={rivalPipCollapsed}
         onToggleRivalPip={handleToggleRivalPip}
         onOpenRoomMenu={handleOpenRoomMenu}
@@ -909,7 +922,7 @@ export function GameFlow({
         secretWord={secretWord}
         totalSeconds={DEFAULT_TURN_DURATION}
         secondsLeft={drawingSecondsLeft}
-        liveStrokes={liveStrokes}
+        liveStrokeStream={liveStrokeStream}
         guesses={guesses}
         locked={locked}
         winnerName={winnerName}
@@ -918,7 +931,7 @@ export function GameFlow({
         announcement={locked ? announcement : null}
         teamId={isTeamMode ? (myTeam ?? undefined) : undefined}
         rivalTeamId={isTeamMode ? (opposingTeam ?? undefined) : undefined}
-        rivalLiveStrokes={isTeamMode && opposingTeam ? rivalLiveStrokes : undefined}
+        rivalStrokeStream={isTeamMode && opposingTeam ? rivalStrokeStream : undefined}
         rivalPipCollapsed={rivalPipCollapsed}
         onToggleRivalPip={handleToggleRivalPip}
         onOpenRoomMenu={handleOpenRoomMenu}
@@ -990,7 +1003,7 @@ export function GameFlow({
         onOpenHelp={handleOpenHelpFromMenu}
         onLeaveRoom={onLeaveRoom}
       />
-      <HowToPlaySheet open={activeOverlay === 'help'} onClose={handleCloseOverlay} />
+      <LazyHowToPlaySheet open={activeOverlay === 'help'} onClose={handleCloseOverlay} />
     </>
   );
 }

@@ -124,4 +124,50 @@ describe('selectNextTeamTurn', () => {
     expect(next?.teamDrawers.blue).toBe('b3');
     expect(next?.teamDrawers.pink).toBe('p1');
   });
+
+  it('completes fair team matches for 4, 6, 8, 10 and 12 players across 1..3 rounds', () => {
+    for (const playerCount of [4, 6, 8, 10, 12]) {
+      for (const drawsPerPlayer of [1, 2, 3]) {
+        const players = Array.from({ length: playerCount }, (_, i) => `p${i + 1}`);
+        const assigned = assignRandomTeams(players);
+        const blue = getTeamMemberIds(assigned, players, 'blue');
+        const pink = getTeamMemberIds(assigned, players, 'pink');
+        expect(blue).toHaveLength(playerCount / 2);
+        expect(pink).toHaveLength(playerCount / 2);
+
+        let drawCounts: DrawCounts = Object.fromEntries(players.map((id) => [id, 0]));
+        let lastTeamDrawers: TeamDrawers = { blue: blue[0], pink: pink[0] };
+        let currentRound = 1;
+        let turns = 1;
+        drawCounts = applyTeamTurnDrawCounts(drawCounts, lastTeamDrawers, 'word_guessed', drawsPerPlayer);
+
+        while (turns < 200) {
+          const next = selectNextTeamTurn({
+            teams: assigned,
+            turnOrder: players,
+            activePlayerIds: players,
+            drawCounts,
+            lastTeamDrawers,
+            currentRound,
+            seed: playerCount * 77 + drawsPerPlayer,
+            drawsPerPlayer,
+          });
+          if (!next) break;
+          expect(next.teamDrawers.blue).not.toBe(lastTeamDrawers.blue);
+          expect(next.teamDrawers.pink).not.toBe(lastTeamDrawers.pink);
+          expect(assigned[next.teamDrawers.blue]).toBe('blue');
+          expect(assigned[next.teamDrawers.pink]).toBe('pink');
+          lastTeamDrawers = next.teamDrawers;
+          currentRound = next.round;
+          drawCounts = applyTeamTurnDrawCounts(drawCounts, lastTeamDrawers, 'time_up', drawsPerPlayer);
+          turns++;
+        }
+
+        expect(turns).toBe((playerCount / 2) * drawsPerPlayer);
+        for (const id of players) {
+          expect(drawCounts[id]).toBe(drawsPerPlayer);
+        }
+      }
+    }
+  });
 });

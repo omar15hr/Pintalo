@@ -11,7 +11,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.49.4",
+    "@supabase/realtime-js": "2.120.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },

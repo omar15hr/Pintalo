@@ -55,6 +55,28 @@ export function createCanvasLayerCache(): CanvasLayerCache {
   };
 }
 
+/**
+ * Libera el backing store de GPU del lienzo offscreen de caché al desmontar o plegar.
+ */
+export function disposeCanvasLayerCache(cache: CanvasLayerCache | null): void {
+  if (!cache) return;
+  cache.canvas.width = 0;
+  cache.canvas.height = 0;
+  cache.width = 0;
+  cache.height = 0;
+  cache.dpr = 1;
+  cache.renderedMeta = [];
+}
+
+/**
+ * Libera el backing store de GPU de un `<canvas>` visible al desmontarlo.
+ */
+export function disposeCanvasElement(canvas: HTMLCanvasElement | null): void {
+  if (!canvas) return;
+  canvas.width = 0;
+  canvas.height = 0;
+}
+
 export function drawStroke(
   ctx: CanvasRenderingContext2D,
   stroke: DrawStroke,

@@ -1,17 +1,24 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import type { StrokeStream } from '../../features/game/strokeStream';
 import {
   createCanvasLayerCache,
+  disposeCanvasElement,
+  disposeCanvasLayerCache,
   renderCanvasFrame,
   type CanvasLayerCache,
 } from '../../lib/canvas';
 import { TEAM_META } from '../../lib/teams';
 import type { DrawStroke, TeamId } from '../../types/room';
 
+const EMPTY_STROKES: readonly DrawStroke[] = [];
+
 export interface RivalBoardPipProps {
   /** Equipo contrario que se muestra en la miniatura (`blue` o `pink`). */
   teamId: TeamId;
-  /** Trazos en vivo del equipo contrario en coordenadas normalizadas [0, 1]. */
-  strokes: DrawStroke[];
+  /** Trazos estáticos del equipo contrario (modo vista previa). */
+  strokes?: readonly DrawStroke[];
+  /** Stream imperativo de trazos del equipo contrario (sin re-renders por punto). */
+  strokeStream?: StrokeStream;
   /** True cuando el usuario minimizó la miniatura a su píldora compacta. */
   collapsed: boolean;
   /** Alterna entre vista desplegada y píldora compacta. */
@@ -29,9 +36,10 @@ export interface RivalBoardPipProps {
  * Vive en `absolute bottom-2 right-2 z-10` dentro del marco blanco de la pizarra,
  * por debajo de `TurnAnnouncement` (`z-20`).
  */
-export function RivalBoardPip({
+export const RivalBoardPip = memo(function RivalBoardPip({
   teamId,
-  strokes,
+  strokes = EMPTY_STROKES,
+  strokeStream,
   collapsed,
   onToggleCollapsed,
   compact = false,
@@ -43,8 +51,11 @@ export function RivalBoardPip({
   const canvasContainerRef = useRef<HTMLSpanElement | null>(null);
   const baseCacheRef = useRef<CanvasLayerCache | null>(null);
   const rafIdRef = useRef<number | null>(null);
-  const strokesRef = useRef<DrawStroke[]>(strokes);
+  const strokesRef = useRef<readonly DrawStroke[]>(strokes);
   strokesRef.current = strokes;
+  const [streamHasStrokes, setStreamHasStrokes] = useState<boolean>(
+    () => (strokeStream?.getCount() ?? 0) > 0,
+  );
 
   const getBaseCache = useCallback(() => {
     if (!baseCacheRef.current) {
@@ -56,13 +67,13 @@ export function RivalBoardPip({
   const renderFrame = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const currentStrokes = strokesRef.current;
+    const currentStrokes = strokeStream ? strokeStream.getStrokes() : strokesRef.current;
     const committedStrokes = currentStrokes.length > 1 ? currentStrokes.slice(0, -1) : [];
     const overlayStroke =
       currentStrokes.length > 0 ? currentStrokes[currentStrokes.length - 1] : null;
     const dpr = window.devicePixelRatio || 1;
     renderCanvasFrame(canvas, getBaseCache(), committedStrokes, overlayStroke, dpr);
-  }, [getBaseCache]);
+  }, [getBaseCache, strokeStream]);
 
   const flushRender = useCallback(() => {
     if (rafIdRef.current !== null) {
@@ -86,6 +97,8 @@ export function RivalBoardPip({
         window.cancelAnimationFrame(rafIdRef.current);
         rafIdRef.current = null;
       }
+      disposeCanvasLayerCache(baseCacheRef.current);
+      baseCacheRef.current = null;
     };
   }, []);
 
@@ -95,8 +108,19 @@ export function RivalBoardPip({
         window.cancelAnimationFrame(rafIdRef.current);
         rafIdRef.current = null;
       }
+      disposeCanvasLayerCache(baseCacheRef.current);
+      baseCacheRef.current = null;
       return;
     }
+
+    const canvas = canvasRef.current;
+    return () => {
+      disposeCanvasElement(canvas);
+    };
+  }, [collapsed]);
+
+  useEffect(() => {
+    if (collapsed) return;
 
     const resize = () => {
       const canvas = canvasRef.current;
@@ -110,8 +134,10 @@ export function RivalBoardPip({
       if (canvas.width !== nextWidth || canvas.height !== nextHeight) {
         canvas.width = nextWidth;
         canvas.height = nextHeight;
+        flushRender();
+      } else if (!baseCacheRef.current || baseCacheRef.current.width === 0) {
+        flushRender();
       }
-      flushRender();
     };
 
     resize();
@@ -127,8 +153,18 @@ export function RivalBoardPip({
 
   useEffect(() => {
     if (collapsed) return;
+    if (strokeStream) {
+      const sync = () => {
+        setStreamHasStrokes(strokeStream.getCount() > 0);
+        scheduleRender();
+      };
+      sync();
+      return strokeStream.subscribe(sync);
+    }
     scheduleRender();
-  }, [collapsed, strokes, scheduleRender]);
+  }, [collapsed, strokeStream, strokes, scheduleRender]);
+
+  const hasStrokes = strokeStream ? streamHasStrokes : strokes.length > 0;
 
   const interactiveClasses = dimmed
     ? 'pointer-events-none opacity-35'
@@ -223,7 +259,7 @@ export function RivalBoardPip({
         }`}
       >
         <canvas ref={canvasRef} className="block h-full w-full" />
-        {strokes.length === 0 && (
+        {!hasStrokes && (
           <span
             className={`pointer-events-none absolute inset-0 flex items-center justify-center px-1 text-center font-medium text-muted ${
               compact ? 'text-[9px] leading-tight' : 'text-[10px] leading-tight'
@@ -235,4 +271,4 @@ export function RivalBoardPip({
       </span>
     </button>
   );
-}
+});

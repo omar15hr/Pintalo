@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type FormEvent,
@@ -12,11 +13,15 @@ import { TurnAnnouncement, type Announcement } from '../../components/game/TurnA
 import { CountdownRing } from '../../components/ui/CountdownRing';
 import { RoomMenuButton } from '../../components/ui/RoomMenuButton';
 import { SoundToggleButton } from '../../components/ui/SoundToggleButton';
+import type { StrokeStream } from '../../features/game/strokeStream';
+import { useCountdown } from '../../hooks/useCountdown';
 import { useKeyboardOpen } from '../../hooks/useKeyboardOpen';
 import { useScreenPaint } from '../../hooks/useScreenPaint';
 import type { SoundControls } from '../../hooks/useSound';
 import {
   createCanvasLayerCache,
+  disposeCanvasElement,
+  disposeCanvasLayerCache,
   renderCanvasFrame,
   type CanvasLayerCache,
 } from '../../lib/canvas';
@@ -40,6 +45,7 @@ interface GuesserScreenProps {
   secondsLeft?: number;
   drawingDataUrl?: string | null;
   liveStrokes?: DrawStroke[];
+  liveStrokeStream?: StrokeStream;
   initialGuesses?: GuessItem[];
   guesses?: GuessItem[];
   /** Turn already won: input and send button are disabled. */
@@ -60,6 +66,7 @@ interface GuesserScreenProps {
   /** Equipo contrario cuya pizarra se muestra en la miniatura (SPEC 27). */
   rivalTeamId?: TeamId;
   rivalLiveStrokes?: DrawStroke[];
+  rivalStrokeStream?: StrokeStream;
   rivalPipCollapsed?: boolean;
   onToggleRivalPip?: () => void;
   onOpenRoomMenu?: () => void;
@@ -70,6 +77,8 @@ interface GuesserScreenProps {
 const GUESS_MAX_LENGTH = 40;
 /** Mensajes del chat plegado: su altura fija evita que el dibujo cambie de tamaño. */
 const VISIBLE_GUESSES = 4;
+const EMPTY_STROKES: DrawStroke[] = [];
+const NOOP = () => {};
 
 export function GuesserScreen({
   drawerName,
@@ -82,6 +91,7 @@ export function GuesserScreen({
   secondsLeft: controlledSecondsLeft,
   drawingDataUrl,
   liveStrokes,
+  liveStrokeStream,
   initialGuesses = [],
   guesses: controlledGuesses,
   locked = false,
@@ -94,7 +104,8 @@ export function GuesserScreen({
   previewKeyboardOpen = false,
   teamId,
   rivalTeamId,
-  rivalLiveStrokes = [],
+  rivalLiveStrokes = EMPTY_STROKES,
+  rivalStrokeStream,
   rivalPipCollapsed = false,
   onToggleRivalPip,
   onOpenRoomMenu,
@@ -103,8 +114,10 @@ export function GuesserScreen({
 }: GuesserScreenProps) {
   useScreenPaint('grape');
 
-  const [internalSecondsLeft, setInternalSecondsLeft] = useState(initialSeconds ?? totalSeconds);
-  const secondsLeft = controlledSecondsLeft ?? internalSecondsLeft;
+  const secondsLeft = useCountdown({
+    initialSeconds: initialSeconds ?? totalSeconds,
+    controlledSeconds: controlledSecondsLeft,
+  });
   const [guessInput, setGuessInput] = useState('');
   const [internalGuesses, setInternalGuesses] = useState<GuessItem[]>(initialGuesses);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -202,9 +215,12 @@ export function GuesserScreen({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const baseCacheRef = useRef<CanvasLayerCache | null>(null);
   const rafIdRef = useRef<number | null>(null);
-  const liveStrokesRef = useRef<DrawStroke[]>(liveStrokes ?? []);
-  liveStrokesRef.current = liveStrokes ?? [];
-  const hasLiveStrokes = liveStrokes !== undefined;
+  const liveStrokesRef = useRef<DrawStroke[]>(liveStrokes ?? EMPTY_STROKES);
+  liveStrokesRef.current = liveStrokes ?? EMPTY_STROKES;
+  const hasLiveCanvas = liveStrokeStream !== undefined || liveStrokes !== undefined;
+  const [streamHasStrokes, setStreamHasStrokes] = useState<boolean>(
+    () => (liveStrokeStream?.getCount() ?? 0) > 0,
+  );
 
   const getBaseCache = useCallback(() => {
     if (!baseCacheRef.current) {
@@ -216,12 +232,12 @@ export function GuesserScreen({
   const renderLiveFrame = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const strokes = liveStrokesRef.current;
+    const strokes = liveStrokeStream ? liveStrokeStream.getStrokes() : liveStrokesRef.current;
     const committedStrokes = strokes.length > 1 ? strokes.slice(0, -1) : [];
     const overlayStroke = strokes.length > 0 ? strokes[strokes.length - 1] : null;
     const dpr = window.devicePixelRatio || 1;
     renderCanvasFrame(canvas, getBaseCache(), committedStrokes, overlayStroke, dpr);
-  }, [getBaseCache]);
+  }, [getBaseCache, liveStrokeStream]);
 
   const flushLiveRender = useCallback(() => {
     if (rafIdRef.current !== null) {
@@ -245,33 +261,37 @@ export function GuesserScreen({
         window.cancelAnimationFrame(rafIdRef.current);
         rafIdRef.current = null;
       }
+      disposeCanvasLayerCache(baseCacheRef.current);
+      baseCacheRef.current = null;
     };
   }, []);
 
   useEffect(() => {
-    if (controlledSecondsLeft !== undefined) return;
-    if (internalSecondsLeft <= 0) return;
-    const timer = window.setInterval(() => {
-      setInternalSecondsLeft((prev) => Math.max(0, prev - 1));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [controlledSecondsLeft, internalSecondsLeft]);
+    if (!hasLiveCanvas) return;
+    const canvas = canvasRef.current;
+    return () => {
+      disposeCanvasElement(canvas);
+    };
+  }, [hasLiveCanvas]);
 
   useEffect(() => {
-    if (!hasLiveStrokes) return;
+    if (!hasLiveCanvas) return;
     const resize = () => {
       const canvas = canvasRef.current;
       const container = containerRef.current;
       if (!canvas || !container) return;
       const rect = container.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
       const dpr = window.devicePixelRatio || 1;
       const nextWidth = Math.max(1, Math.floor(rect.width * dpr));
       const nextHeight = Math.max(1, Math.floor(rect.height * dpr));
       if (canvas.width !== nextWidth || canvas.height !== nextHeight) {
         canvas.width = nextWidth;
         canvas.height = nextHeight;
+        flushLiveRender();
+      } else if (!baseCacheRef.current || baseCacheRef.current.width === 0) {
+        flushLiveRender();
       }
-      flushLiveRender();
     };
 
     resize();
@@ -284,19 +304,30 @@ export function GuesserScreen({
     }
     window.addEventListener('resize', resize);
     return () => window.removeEventListener('resize', resize);
-  }, [hasLiveStrokes, flushLiveRender]);
+  }, [hasLiveCanvas, flushLiveRender]);
 
   useEffect(() => {
-    if (!hasLiveStrokes) return;
+    if (!hasLiveCanvas) return;
+    if (liveStrokeStream) {
+      const sync = () => {
+        setStreamHasStrokes(liveStrokeStream.getCount() > 0);
+        scheduleLiveRender();
+      };
+      sync();
+      return liveStrokeStream.subscribe(sync);
+    }
     scheduleLiveRender();
-  }, [hasLiveStrokes, liveStrokes, scheduleLiveRender]);
+  }, [hasLiveCanvas, liveStrokeStream, liveStrokes, scheduleLiveRender]);
 
   const trimmedWord = secretWord.trim();
   const wordChars = trimmedWord.split('');
   const letterCount = trimmedWord.replace(/\s+/g, '').length;
   const hasHistory = guesses.length > VISIBLE_GUESSES;
   const showHistory = historyOpen && hasHistory && !keyboardUi;
-  const visibleGuesses = showHistory ? guesses : guesses.slice(-VISIBLE_GUESSES);
+  const visibleGuesses = useMemo(
+    () => (showHistory ? guesses : guesses.slice(-VISIBLE_GUESSES)),
+    [showHistory, guesses],
+  );
 
   const startCooldown = (startedAt: number) => {
     if (cooldownTimerRef.current !== null) {
@@ -404,14 +435,20 @@ export function GuesserScreen({
         ? `¡${winnerName} adivinó!`
         : '¡Se acabó el tiempo!';
 
+  const showWaitingPlaceholder = liveStrokeStream
+    ? !streamHasStrokes
+    : liveStrokes !== undefined
+      ? liveStrokes.length === 0
+      : !drawingDataUrl && !previewIllustration;
+
   const boardInnerContent = (
     <>
-      {(liveStrokes !== undefined || drawingDataUrl || previewIllustration) && (
+      {(hasLiveCanvas || drawingDataUrl || previewIllustration) && (
         <div
           ref={containerRef}
           className="relative aspect-[1.06/1] w-[min(100cqw,calc(100cqh*1.06))] shrink-0"
         >
-          {liveStrokes !== undefined ? (
+          {hasLiveCanvas ? (
             <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
           ) : drawingDataUrl ? (
             <img
@@ -449,9 +486,7 @@ export function GuesserScreen({
         </div>
       )}
 
-      {(liveStrokes !== undefined
-        ? liveStrokes.length === 0
-        : !drawingDataUrl && !previewIllustration) && (
+      {showWaitingPlaceholder && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-[14px] font-medium text-muted">
           Esperando trazos de {drawerName}...
         </div>
@@ -460,9 +495,10 @@ export function GuesserScreen({
       {rivalTeamId && (
         <RivalBoardPip
           teamId={rivalTeamId}
-          strokes={rivalLiveStrokes}
+          strokes={rivalStrokeStream ? undefined : rivalLiveStrokes}
+          strokeStream={rivalStrokeStream}
           collapsed={rivalPipCollapsed}
-          onToggleCollapsed={() => onToggleRivalPip?.()}
+          onToggleCollapsed={onToggleRivalPip ?? NOOP}
           compact={keyboardUi}
           locked={locked}
         />

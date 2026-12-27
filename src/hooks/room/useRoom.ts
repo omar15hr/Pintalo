@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import type { RealtimeChannel } from '@supabase/supabase-js';
+import type { RealtimeChannel } from '@supabase/realtime-js';
 import {
   DEFAULT_GAME_MODE,
   DEFAULT_TOTAL_ROUNDS,
@@ -24,7 +24,6 @@ import {
   isGameMode,
   normalizeGameMode,
 } from '../../lib/teams';
-import { drawTeamWord } from '../../lib/wordSuggestions';
 import type {
   GameBroadcastEvent,
   GameMode,
@@ -77,6 +76,10 @@ export interface UseRoomReturn extends RoomState {
   retryConnection: () => Promise<void>;
 }
 
+function isNavigatorOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
 export function useRoom(): UseRoomReturn {
   // Reuse the id of the saved session (same tab, after a reload)
   const [initialPlayerId] = useState<string>(() => loadSession()?.playerId ?? createId());
@@ -87,33 +90,34 @@ export function useRoom(): UseRoomReturn {
   const gameListenersRef = useRef<Set<(event: GameBroadcastEvent) => void>>(new Set());
   /** Pending mid-game entry waiting for the host's `room:rejoin_accept` / `_reject`. */
   const rejoinWaiterRef = useRef<((event: RoomBroadcastEvent) => void) | null>(null);
+  const cancelRejoinWaiterRef = useRef<(() => void) | null>(null);
   /** Host only: players accepted via `room:rejoin_accept` who have not tracked Presence yet. */
   const pendingRejoinAcceptsRef = useRef<Map<string, number>>(new Map());
   const rejoinInFlightRef = useRef(false);
   const rejoinRoomRef = useRef<() => Promise<boolean>>(async () => false);
   const channelErrorRef = useRef(false);
-  const isOfflineRef = useRef(
-    typeof navigator !== 'undefined' && navigator.onLine === false,
-  );
+  const isOfflineRef = useRef(isNavigatorOffline());
 
   const [state, setState] = useState<RoomState>(() => initialRoomState(initialPlayerId));
   const stateRef = useRef<RoomState>(state);
   stateRef.current = state;
 
   const syncConnectionLost = useCallback(() => {
-    const lost = channelRef.current !== null && (isOfflineRef.current || channelErrorRef.current);
+    const inRoom = channelRef.current !== null || stateRef.current.isConnected;
+    const lost = inRoom && (isOfflineRef.current || channelErrorRef.current);
     setState((prev) =>
       prev.isConnectionLost === lost ? prev : { ...prev, isConnectionLost: lost },
     );
   }, []);
 
   const cleanupChannel = useCallback(async () => {
+    cancelRejoinWaiterRef.current?.();
     const active = channelRef.current;
     channelRef.current = null;
     myPresenceRef.current = null;
     statusRef.current = 'lobby';
     channelErrorRef.current = false;
-    isOfflineRef.current = false;
+    isOfflineRef.current = isNavigatorOffline();
     pendingRejoinAcceptsRef.current.clear();
 
     if (active && supabase) {
@@ -208,24 +212,27 @@ export function useRoom(): UseRoomReturn {
   /** Sends `room:rejoin_request` with retries until the host answers or `REJOIN_TIMEOUT_MS`. */
   const requestRoomRejoin = useCallback(
     (channel: RealtimeChannel, playerId: string): Promise<RoomBroadcastEvent | null> => {
+      cancelRejoinWaiterRef.current?.();
       return new Promise<RoomBroadcastEvent | null>((resolve) => {
+        let settled = false;
         const request = () =>
           void sendRoomEvent(channel, {
             type: 'room:rejoin_request',
             playerId,
           });
-        const retry = setInterval(request, REJOIN_REQUEST_RETRY_MS);
-        const timer = setTimeout(() => {
-          clearInterval(retry);
-          rejoinWaiterRef.current = null;
-          resolve(null);
-        }, REJOIN_TIMEOUT_MS);
-        rejoinWaiterRef.current = (event) => {
+        const finish = (result: RoomBroadcastEvent | null) => {
+          if (settled) return;
+          settled = true;
           clearInterval(retry);
           clearTimeout(timer);
           rejoinWaiterRef.current = null;
-          resolve(event);
+          cancelRejoinWaiterRef.current = null;
+          resolve(result);
         };
+        const retry = setInterval(request, REJOIN_REQUEST_RETRY_MS);
+        const timer = setTimeout(() => finish(null), REJOIN_TIMEOUT_MS);
+        rejoinWaiterRef.current = (event) => finish(event);
+        cancelRejoinWaiterRef.current = () => finish(null);
         request();
       });
     },
@@ -253,9 +260,14 @@ export function useRoom(): UseRoomReturn {
       myPresenceRef.current = presence;
       statusRef.current = 'playing';
       channelErrorRef.current = false;
-      isOfflineRef.current = false;
+      isOfflineRef.current = isNavigatorOffline();
 
-      await channel.track(presence);
+      try {
+        await channel.track(presence);
+      } catch (err) {
+        await cleanupChannel();
+        throw err;
+      }
 
       const tracked = extractPresenceEntries(channel);
       const players = tracked.some((entry) => entry.id === presence.id)
@@ -284,11 +296,11 @@ export function useRoom(): UseRoomReturn {
         isRejoining: true,
         isAutoRejoining: false,
         rejoinMode,
-        isConnectionLost: false,
+        isConnectionLost: isOfflineRef.current,
       });
       saveSession({ code, playerId: playerIdRef.current, nickname });
     },
-    [],
+    [cleanupChannel],
   );
 
   /** Host only: accept any eligible player into a game in progress while under MAX_PLAYERS. */
@@ -456,7 +468,9 @@ export function useRoom(): UseRoomReturn {
       } else if (status === 'CLOSED') {
         channelErrorRef.current = true;
         syncConnectionLost();
-        void rejoinRoomRef.current();
+        if (!isOfflineRef.current) {
+          void rejoinRoomRef.current();
+        }
       }
     },
     [retrackSelf, syncConnectionLost],
@@ -507,9 +521,14 @@ export function useRoom(): UseRoomReturn {
           myPresenceRef.current = presence;
           statusRef.current = 'lobby';
           channelErrorRef.current = false;
-          isOfflineRef.current = false;
+          isOfflineRef.current = isNavigatorOffline();
 
-          await channel.track(presence);
+          try {
+            await channel.track(presence);
+          } catch (err) {
+            await cleanupChannel();
+            throw err;
+          }
 
           const entries = extractPresenceEntries(channel);
           const players =
@@ -652,9 +671,14 @@ export function useRoom(): UseRoomReturn {
         myPresenceRef.current = presence;
         statusRef.current = 'lobby';
         channelErrorRef.current = false;
-        isOfflineRef.current = false;
+        isOfflineRef.current = isNavigatorOffline();
 
-        await channel.track(presence);
+        try {
+          await channel.track(presence);
+        } catch (err) {
+          await cleanupChannel();
+          throw err;
+        }
 
         const entries = extractPresenceEntries(channel);
         const players =
@@ -719,16 +743,37 @@ export function useRoom(): UseRoomReturn {
     const client = supabase;
     rejoinInFlightRef.current = true;
 
+    const wasInRoom = stateRef.current.isConnected && stateRef.current.code !== null;
+
     const fail = (error: RoomErrorCode, forgetSession: boolean) => {
       if (forgetSession) clearSession();
       setState({ ...initialRoomState(playerIdRef.current), error });
       return false;
     };
 
+    const failTransient = (error: RoomErrorCode) => {
+      if (wasInRoom) {
+        channelErrorRef.current = true;
+        setState((prev) => ({
+          ...prev,
+          isJoining: false,
+          isAutoRejoining: false,
+          isConnectionLost: true,
+        }));
+        return false;
+      }
+      return fail(error, false);
+    };
+
     try {
       playerIdRef.current = session.playerId;
       await cleanupChannel();
-      setState((prev) => ({ ...prev, isJoining: true, isAutoRejoining: true, error: null }));
+      if (wasInRoom) {
+        channelErrorRef.current = true;
+        setState((prev) => ({ ...prev, isConnectionLost: true }));
+      } else {
+        setState((prev) => ({ ...prev, isJoining: true, isAutoRejoining: true, error: null }));
+      }
 
       let subscribed: SubscribeResult;
       try {
@@ -742,7 +787,7 @@ export function useRoom(): UseRoomReturn {
           handleLaterStatus,
         );
       } catch (err) {
-        return fail(typeof err === 'string' ? (err as RoomErrorCode) : 'CONNECTION_ERROR', false);
+        return failTransient(typeof err === 'string' ? (err as RoomErrorCode) : 'CONNECTION_ERROR');
       }
       const { channel, initialEntries: entries } = subscribed;
 
@@ -783,13 +828,17 @@ export function useRoom(): UseRoomReturn {
         return fail(errorCode, true);
       }
 
-      await completePlayingRoomEntry({
-        channel,
-        code: session.code,
-        nickname: session.nickname,
-        gameStartConfig: response.gameStartConfig,
-        rejoinMode: 'rejoin',
-      });
+      try {
+        await completePlayingRoomEntry({
+          channel,
+          code: session.code,
+          nickname: session.nickname,
+          gameStartConfig: response.gameStartConfig,
+          rejoinMode: 'rejoin',
+        });
+      } catch (err) {
+        return failTransient(typeof err === 'string' ? (err as RoomErrorCode) : 'CONNECTION_ERROR');
+      }
       return true;
     } finally {
       rejoinInFlightRef.current = false;
@@ -896,6 +945,10 @@ export function useRoom(): UseRoomReturn {
       return;
     }
 
+    // Load the word catalog lazily only when starting a teams game so it stays out of the home bundle.
+    const wordSuggestionsMod =
+      current.gameMode === 'teams' ? await import('../../lib/wordSuggestions') : null;
+
     const previousStatus = statusRef.current;
     const updatedPresence: PresencePayload = {
       ...myPresence,
@@ -943,11 +996,15 @@ export function useRoom(): UseRoomReturn {
 
     const turnOrder = shuffleIds(latestUniqueIds);
     const previousStartedAt = stateRef.current.gameStartConfig?.startedAt ?? 0;
-    const teamPayload =
+    const drawTeamWordFn =
       activeGameMode === 'teams'
+        ? (wordSuggestionsMod ?? (await import('../../lib/wordSuggestions'))).drawTeamWord
+        : null;
+    const teamPayload =
+      activeGameMode === 'teams' && drawTeamWordFn
         ? {
             teams: assignRandomTeams(latestUniqueIds),
-            initialWord: drawTeamWord(undefined, DEFAULT_WORD_CATEGORY),
+            initialWord: drawTeamWordFn(undefined, DEFAULT_WORD_CATEGORY),
           }
         : {};
 
@@ -1040,6 +1097,7 @@ export function useRoom(): UseRoomReturn {
     playerIdRef,
     channelRef,
     myPresenceRef,
+    stateRef,
     isOfflineRef,
     rejoinRoomRef,
     retrackSelf,
