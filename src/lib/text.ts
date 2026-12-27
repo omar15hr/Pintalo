@@ -14,14 +14,99 @@ export function normalizeWord(str: string): string {
     .trim();
 }
 
-/** Compact form used for equality: also ignores spaces ("pez espada" == "pezespada"). */
-function compactWord(str: string): string {
-  return normalizeWord(str).replace(/\s+/g, '');
+const LEADING_ARTICLES: ReadonlySet<string> = new Set([
+  'el',
+  'la',
+  'los',
+  'las',
+  'un',
+  'una',
+  'unos',
+  'unas',
+]);
+
+/**
+ * Normalizes and splits into tokens, stripping a single common Spanish leading
+ * article only when there are 2+ tokens (so single-word secrets like "uña" ->
+ * "una" are never emptied).
+ */
+function tokenizeWithoutLeadingArticle(str: string): string[] {
+  const normalized = normalizeWord(str);
+  if (!normalized) return [];
+  const tokens = normalized.split(' ');
+  if (tokens.length >= 2 && LEADING_ARTICLES.has(tokens[0])) {
+    return tokens.slice(1);
+  }
+  return tokens;
+}
+
+/** Regular Spanish plural forms for a normalized token of 3+ characters. */
+function expandPluralForms(token: string): string[] {
+  if (token.length < 3) return [];
+  const last = token[token.length - 1];
+  if (last === 'z') return [`${token.slice(0, -1)}ces`];
+  if (last === 'a' || last === 'e' || last === 'o') return [`${token}s`];
+  if (last === 'i' || last === 'u') return [`${token}s`, `${token}es`];
+  if (
+    last === 'd' ||
+    last === 'j' ||
+    last === 'l' ||
+    last === 'n' ||
+    last === 'r' ||
+    last === 's' ||
+    last === 'y'
+  ) {
+    return [`${token}es`];
+  }
+  if (last >= 'a' && last <= 'z') return [`${token}s`];
+  return [];
+}
+
+/** True when two normalized tokens are equal or one is a regular plural of the other. */
+function tokensMatchWithPlural(a: string, b: string): boolean {
+  if (a === b) return true;
+  return expandPluralForms(a).includes(b) || expandPluralForms(b).includes(a);
+}
+
+/**
+ * Builds compact variants (including regular plurals) for close-guess comparison.
+ * Expands plurals per token up to 2 terms (max 9 variants); for 3+ terms only
+ * expands the joined compact form.
+ */
+function buildCompactVariants(tokens: readonly string[]): string[] {
+  if (tokens.length === 0) return [];
+  if (tokens.length === 1) {
+    return [tokens[0], ...expandPluralForms(tokens[0])];
+  }
+  if (tokens.length === 2) {
+    const first = [tokens[0], ...expandPluralForms(tokens[0])];
+    const second = [tokens[1], ...expandPluralForms(tokens[1])];
+    const variants = new Set<string>();
+    for (const a of first) {
+      for (const b of second) {
+        variants.add(a + b);
+      }
+    }
+    return [...variants];
+  }
+  const compact = tokens.join('');
+  return [compact, ...expandPluralForms(compact)];
 }
 
 export function isCorrectGuess(guess: string, secret: string): boolean {
-  const s = compactWord(secret);
-  return s.length > 0 && compactWord(guess) === s;
+  const guessTokens = tokenizeWithoutLeadingArticle(guess);
+  const secretTokens = tokenizeWithoutLeadingArticle(secret);
+  if (guessTokens.length === 0 || secretTokens.length === 0) return false;
+
+  const guessCompact = guessTokens.join('');
+  const secretCompact = secretTokens.join('');
+  if (tokensMatchWithPlural(guessCompact, secretCompact)) return true;
+
+  if (guessTokens.length === secretTokens.length && secretTokens.length >= 2) {
+    return guessTokens.every((token, index) => tokensMatchWithPlural(token, secretTokens[index]));
+  }
+
+  return false;
 }
 
 function levenshtein(a: string, b: string): number {
@@ -43,11 +128,28 @@ function levenshtein(a: string, b: string): number {
   return prev[b.length];
 }
 
-/** True when the guess is wrong but only by a small typo. */
+/**
+ * True when the guess is wrong (not accepted by `isCorrectGuess`) and close to
+ * the secret word after stripping leading articles and allowing regular plural
+ * variants: disabled for <= 4 letters, distance 1 for 5-6 letters, <= 2 for 7+.
+ */
 export function isCloseGuess(guess: string, secret: string): boolean {
-  const g = compactWord(guess);
-  const s = compactWord(secret);
-  if (!g || !s || g === s) return false;
-  const dist = levenshtein(g, s);
-  return s.length <= 4 ? dist === 1 : dist <= 2;
+  const guessTokens = tokenizeWithoutLeadingArticle(guess);
+  const secretTokens = tokenizeWithoutLeadingArticle(secret);
+  if (guessTokens.length === 0 || secretTokens.length === 0) return false;
+  if (isCorrectGuess(guess, secret)) return false;
+
+  const secretCompact = secretTokens.join('');
+  if (secretCompact.length <= 4) return false;
+
+  const maxDist = secretCompact.length <= 6 ? 1 : 2;
+  const guessVariants = buildCompactVariants(guessTokens);
+  const secretVariants = buildCompactVariants(secretTokens);
+
+  for (const g of guessVariants) {
+    for (const s of secretVariants) {
+      if (levenshtein(g, s) <= maxDist) return true;
+    }
+  }
+  return false;
 }

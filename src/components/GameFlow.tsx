@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   CHOOSE_WORD_SECONDS,
+  GUESS_COOLDOWN_MS,
+  GUESS_RECEIVE_MIN_INTERVAL_MS,
   GUESS_REVEAL_MS,
   MIN_PLAYERS,
   NEAR_MISS_POINTS,
@@ -243,6 +245,9 @@ export function GameFlow({
   const seenGuessIdsRef = useRef<Set<string>>(new Set());
   // Who sent a close attempt this turn. Every client keeps it, so a new host has it too.
   const nearMissIdsRef = useRef<Set<string>>(new Set());
+  // Anti-spam cooldown tracking (SPEC 21), reset on every turn change.
+  const lastSubmittedGuessAtRef = useRef<number>(0);
+  const lastWrongGuessAtByPlayerRef = useRef<Map<string, number>>(new Map());
 
   // Drawer: authoritative copy of the strokes of the current turn (for snapshots)
   const drawerStrokesRef = useRef<DrawStroke[]>([]);
@@ -378,6 +383,8 @@ export function GameFlow({
         drawerStrokesRef.current = [];
         liveStrokeIdsRef.current = [];
         nearMissIdsRef.current.clear();
+        lastSubmittedGuessAtRef.current = 0;
+        lastWrongGuessAtByPlayerRef.current.clear();
         setSecretWord(event.word);
         setLiveStrokes([]);
         setRestoredDrawerStrokes([]);
@@ -427,6 +434,16 @@ export function GameFlow({
             elapsedSeconds: event.elapsedSeconds,
           });
         } else {
+          const now = Date.now();
+          const lastAcceptedAt = lastWrongGuessAtByPlayerRef.current.get(event.playerId);
+          if (
+            lastAcceptedAt !== undefined &&
+            now - lastAcceptedAt < GUESS_RECEIVE_MIN_INTERVAL_MS
+          ) {
+            return;
+          }
+          lastWrongGuessAtByPlayerRef.current.set(event.playerId, now);
+
           const isClose = isCloseGuess(event.text, current.secretWord);
           if (isClose) nearMissIdsRef.current.add(event.playerId);
           const close = isOwn && isClose;
@@ -576,6 +593,8 @@ export function GameFlow({
         if (event.turnIndex <= current.turnIndex) return;
         seenGuessIdsRef.current.clear();
         nearMissIdsRef.current.clear();
+        lastSubmittedGuessAtRef.current = 0;
+        lastWrongGuessAtByPlayerRef.current.clear();
         drawerStrokesRef.current = [];
         liveStrokeIdsRef.current = [];
         scoresRef.current = event.scores;
@@ -721,6 +740,8 @@ export function GameFlow({
         if (!isSameTurn) {
           seenGuessIdsRef.current.clear();
           nearMissIdsRef.current.clear();
+          lastSubmittedGuessAtRef.current = 0;
+          lastWrongGuessAtByPlayerRef.current.clear();
           setGuesses([]);
           setRecentWrongAttempts([]);
           setTurnEarnedPoints([]);
@@ -825,6 +846,8 @@ export function GameFlow({
           if (!sameTurn) {
             seenGuessIdsRef.current.clear();
             nearMissIdsRef.current.clear();
+            lastSubmittedGuessAtRef.current = 0;
+            lastWrongGuessAtByPlayerRef.current.clear();
             setGuesses([]);
             setRecentWrongAttempts([]);
             setTurnEarnedPoints([]);
@@ -1238,6 +1261,10 @@ export function GameFlow({
   const handleSubmitGuess = useCallback(
     (rawText: string) => {
       if (stateRef.current.phase !== 'drawing') return;
+      const now = Date.now();
+      if (now - lastSubmittedGuessAtRef.current < GUESS_COOLDOWN_MS) return;
+      lastSubmittedGuessAtRef.current = now;
+
       const myMeta = getPlayerMeta(currentPlayerId);
       const isCorrect = isCorrectGuess(rawText, secretWord);
       const elapsedSeconds = Math.max(1, turnDuration - drawingSecondsLeft);

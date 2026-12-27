@@ -41,6 +41,13 @@ export const HINT_THRESHOLDS = [0.5, 0.75] as const;
 export const KEYBOARD_MIN_DROP_PX = 120;
 /** Duración de la etiqueta `¡casi!` junto al campo con el teclado abierto. */
 export const CLOSE_HINT_MS = 3000;
+/** Tiempo mínimo entre dos intentos enviados por el mismo jugador (SPEC 21). */
+export const GUESS_COOLDOWN_MS = 1200;
+/**
+ * Intervalo mínimo aceptado en recepción entre dos intentos incorrectos del
+ * mismo jugador (menor que GUESS_COOLDOWN_MS para absorber latencia de red).
+ */
+export const GUESS_RECEIVE_MIN_INTERVAL_MS = 800;
 
 /** Máximo de entradas centinela con gesto real para absorber «Atrás» seguidos (SPEC 15). */
 export const BACK_GUARD_MAX_DEPTH = 3;

@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react';
 import { useKeyboardOpen } from '../hooks/useKeyboardOpen';
 import { useScreenPaint } from '../hooks/useScreenPaint';
 import {
@@ -6,7 +13,7 @@ import {
   renderCanvasFrame,
   type CanvasLayerCache,
 } from '../lib/canvas';
-import { CLOSE_HINT_MS, getAvatarColor } from '../lib/constants';
+import { CLOSE_HINT_MS, GUESS_COOLDOWN_MS, getAvatarColor } from '../lib/constants';
 import { createId } from '../lib/id';
 import { isCloseGuess, isCorrectGuess } from '../lib/text';
 import type { DrawStroke } from '../types/room';
@@ -92,10 +99,14 @@ export function GuesserScreen({
   const [historyOpen, setHistoryOpen] = useState(false);
   const [inputFocused, setInputFocused] = useState(false);
   const [closeHintVisible, setCloseHintVisible] = useState(false);
+  const [isCoolingDown, setIsCoolingDown] = useState(false);
+  const [cooldownNoticeVisible, setCooldownNoticeVisible] = useState(false);
 
   const guesses = controlledGuesses ?? internalGuesses;
 
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const cooldownUntilRef = useRef<number>(0);
+  const cooldownTimerRef = useRef<number | null>(null);
   const { keyboardOpen, visibleHeight, offsetTop } = useKeyboardOpen(inputFocused);
   // Con `locked` (fase `reveal`) el teclado se da por cerrado y vuelve el chat con el aviso.
   const keyboardUi = !locked && (previewKeyboardOpen || keyboardOpen);
@@ -110,10 +121,26 @@ export function GuesserScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Al bloquearse el turno se suelta el foco para que el teclado se cierre de verdad.
+  const clearCooldown = useCallback(() => {
+    if (cooldownTimerRef.current !== null) {
+      window.clearTimeout(cooldownTimerRef.current);
+      cooldownTimerRef.current = null;
+    }
+    cooldownUntilRef.current = 0;
+    setIsCoolingDown(false);
+    setCooldownNoticeVisible(false);
+  }, []);
+
+  // Al bloquearse el turno se suelta el foco para que el teclado se cierre de verdad
+  // y se limpia cualquier enfriamiento anti-spam activo.
   useEffect(() => {
-    if (locked) inputRef.current?.blur();
-  }, [locked]);
+    if (locked) {
+      inputRef.current?.blur();
+      clearCooldown();
+    }
+  }, [locked, clearCooldown]);
+
+  useEffect(() => clearCooldown, [clearCooldown]);
 
   // Al abrir el teclado se cierra el historial; al cerrarlo vuelven los últimos mensajes.
   useEffect(() => {
@@ -156,7 +183,9 @@ export function GuesserScreen({
     [],
   );
 
-  const showCloseHint = keyboardUi && (closeHintVisible || previewKeyboardOpen);
+  const showCooldownNotice = !locked && cooldownNoticeVisible;
+  const showCloseHint =
+    !showCooldownNotice && keyboardUi && (closeHintVisible || previewKeyboardOpen);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -258,19 +287,52 @@ export function GuesserScreen({
   const showHistory = historyOpen && hasHistory && !keyboardUi;
   const visibleGuesses = showHistory ? guesses : guesses.slice(-VISIBLE_GUESSES);
 
-  const handleGuessSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const startCooldown = (startedAt: number) => {
+    if (cooldownTimerRef.current !== null) {
+      window.clearTimeout(cooldownTimerRef.current);
+    }
+    cooldownUntilRef.current = startedAt + GUESS_COOLDOWN_MS;
+    setIsCoolingDown(true);
+    setCooldownNoticeVisible(false);
+
+    const finishCooldown = () => {
+      const remaining = cooldownUntilRef.current - Date.now();
+      if (remaining > 0) {
+        cooldownTimerRef.current = window.setTimeout(finishCooldown, remaining);
+        return;
+      }
+      cooldownTimerRef.current = null;
+      cooldownUntilRef.current = 0;
+      setIsCoolingDown(false);
+      setCooldownNoticeVisible(false);
+    };
+
+    cooldownTimerRef.current = window.setTimeout(finishCooldown, GUESS_COOLDOWN_MS);
+  };
+
+  const submitGuess = () => {
     const text = guessInput.replace(/\s+/g, ' ').trim().slice(0, GUESS_MAX_LENGTH);
     if (!text || locked) return;
+
+    const now = Date.now();
+    if (now < cooldownUntilRef.current) {
+      setCooldownNoticeVisible(true);
+      return;
+    }
+
+    // Marca el bloqueo síncrono antes de emitir para impedir envíos dobles en el mismo tick.
+    cooldownUntilRef.current = now + GUESS_COOLDOWN_MS;
     // Un intento nuevo sustituye al aviso anterior.
     hideCloseHint();
 
     if (onSubmitGuess) {
       onSubmitGuess(text);
+      startCooldown(Math.max(now, Date.now()));
       setGuessInput('');
       return;
     }
 
+    startCooldown(now);
     const isCorrect = isCorrectGuess(text, trimmedWord);
     if (isCorrect) {
       const earned = Math.max(80, Math.round(100 + (secondsLeft / Math.max(1, totalSeconds)) * 120));
@@ -298,6 +360,21 @@ export function GuesserScreen({
       ]);
     }
     setGuessInput('');
+  };
+
+  const handleGuessSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    submitGuess();
+  };
+
+  const handleInputKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+    // Con el botón «Enviar» deshabilitado durante el enfriamiento, el navegador
+    // no dispara `onSubmit` al pulsar Enter: lo capturamos aquí para avisar sin borrar el texto.
+    if (isCoolingDown || Date.now() < cooldownUntilRef.current) {
+      event.preventDefault();
+      submitGuess();
+    }
   };
 
   const hudPill =
@@ -499,23 +576,32 @@ export function GuesserScreen({
                   : 'Escribe tu respuesta…'
               }
               onChange={(e) => setGuessInput(e.target.value)}
+              onKeyDown={handleInputKeyDown}
               onFocus={() => setInputFocused(true)}
               onBlur={() => setInputFocused(false)}
               className="h-12 w-full rounded-full border-2 border-ink bg-paint-soft px-4 text-[16px] font-medium text-ink placeholder:text-muted focus:outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-paint disabled:border-disabled-ink disabled:bg-disabled disabled:placeholder:text-disabled-ink"
             />
             {/* Pegada al borde del campo, sin ocupar una fila. */}
-            {showCloseHint && (
+            {showCooldownNotice ? (
+              <span
+                role="status"
+                aria-live="polite"
+                className="pointer-events-none absolute -top-2 right-4 whitespace-nowrap rounded-full border-2 border-ink bg-sun-soft px-2 py-0.5 text-[11px] leading-none font-bold text-ink"
+              >
+                Espera un momento…
+              </span>
+            ) : showCloseHint ? (
               <span
                 role="status"
                 className="pointer-events-none absolute -top-2 right-4 rounded-full border-2 border-tangerine bg-tangerine-soft px-2 py-0.5 text-[11px] leading-none font-bold text-tangerine-ink"
               >
                 ¡casi!
               </span>
-            )}
+            ) : null}
           </div>
           <button
             type="submit"
-            disabled={locked || !guessInput.trim()}
+            disabled={locked || isCoolingDown || !guessInput.trim()}
             // Evita robar el foco al campo: el teclado no se cierra ni desplaza el botón antes del click.
             onMouseDown={(e) => e.preventDefault()}
             className="btn-ink h-12 shrink-0 touch-manipulation rounded-full bg-sun px-4.5 text-[16px] font-bold text-ink hover:bg-sun-hover"
