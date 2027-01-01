@@ -10,6 +10,7 @@ import type { GamePhase, GameStateSnapshot } from './types';
 interface UseGameRejoinParams {
   phase: GamePhase;
   isRejoining: boolean;
+  resyncNonce?: number;
   currentPlayerId: string;
   onRejoinHandled: () => void;
   onRetryRejoin?: () => void | Promise<void>;
@@ -32,6 +33,7 @@ export interface UseGameRejoinReturn {
 export function useGameRejoin({
   phase,
   isRejoining,
+  resyncNonce = 0,
   currentPlayerId,
   onRejoinHandled,
   onRetryRejoin,
@@ -44,7 +46,7 @@ export function useGameRejoin({
   const [rejoinTimedOut, setRejoinTimedOut] = useState(false);
   const [rejoinAwaitingFollowUp, setRejoinAwaitingFollowUp] = useState(false);
 
-  // Coming back to the game (reload or socket drop): wait for the host's state
+  // Coming back to the game (reload or late join): wait on RejoiningScreen for the host's state
   useEffect(() => {
     if (!isRejoining) return;
     onRejoinHandled();
@@ -54,6 +56,12 @@ export function useGameRejoin({
     stateRef.current = { ...stateRef.current, phase: 'rejoining' };
     setStateRequestNonce((n) => n + 1);
   }, [isRejoining, onRejoinHandled, setPhase, stateRef]);
+
+  // Transient socket reconnect while already mounted: resync `game:state` silently in background
+  useEffect(() => {
+    if (resyncNonce <= 0) return;
+    setStateRequestNonce((n) => n + 1);
+  }, [resyncNonce]);
 
   // Reset rejoin timeout/fallback flags whenever we leave the rejoining phase
   useEffect(() => {

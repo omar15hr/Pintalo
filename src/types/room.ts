@@ -259,6 +259,8 @@ export interface RoomState {
   gameStartConfig: GameStartConfig | null;
   /** True after coming back to or joining a game in progress: GameFlow asks the host for `game:state`. */
   isRejoining: boolean;
+  /** Contador incremental para resincronizar `game:state` en segundo plano tras microcortes sin desmontar la pantalla. */
+  resyncNonce: number;
   /** Solo true mientras corre la reconexión automática al recargar (`rejoinRoom`). */
   isAutoRejoining: boolean;
   /** Distingue "Volviendo a la partida…" ('rejoin') de "Entrando a la partida…" ('join'). */

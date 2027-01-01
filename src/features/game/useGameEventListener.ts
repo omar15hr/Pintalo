@@ -8,11 +8,6 @@ import {
   NEAR_MISS_POINTS,
   TEAM_INTRO_SECONDS,
 } from '../../lib/constants';
-import {
-  computeElapsedSeconds,
-  computeGuesserPoints,
-  computeTurnScores,
-} from '../../lib/scoring';
 import { isCloseGuess } from '../../lib/text';
 import type { TurnEarnedItem } from '../../screens/game/TurnSummaryScreen';
 import type {
@@ -29,8 +24,9 @@ import type {
   TurnWinner,
 } from '../../types/room';
 import {
+  buildTurnWinnerFromGuess,
   clampRejoinSeconds,
-  findMissingTeamDrawerId,
+  findMissingTurnPlayerId,
   mergeExternalLateJoiners,
 } from './gameFlowHelpers';
 import type { StrokeStream } from './strokeStream';
@@ -39,6 +35,7 @@ import type {
   FastestGuessRecord,
   GamePhase,
   GameStateSnapshot,
+  PendingWinningGuess,
   PlayerMeta,
 } from './types';
 
@@ -77,6 +74,7 @@ interface UseGameEventListenerParams {
   turnEndedSentRef: MutableRefObject<number>;
   turnEndAppliedRef: MutableRefObject<number>;
   seenGuessIdsRef: MutableRefObject<Set<string>>;
+  pendingWinningGuessRef: MutableRefObject<PendingWinningGuess | null>;
   nearMissIdsRef: MutableRefObject<Set<string>>;
   lastSubmittedGuessAtRef: MutableRefObject<number>;
   lastWrongGuessAtByPlayerRef: MutableRefObject<Map<string, number>>;
@@ -146,6 +144,7 @@ export function useGameEventListener(params: UseGameEventListenerParams): void {
     turnEndedSentRef,
     turnEndAppliedRef,
     seenGuessIdsRef,
+    pendingWinningGuessRef,
     nearMissIdsRef,
     lastSubmittedGuessAtRef,
     lastWrongGuessAtByPlayerRef,
@@ -183,6 +182,7 @@ export function useGameEventListener(params: UseGameEventListenerParams): void {
   useEffect(() => {
     const resetTurnGuessState = () => {
       seenGuessIdsRef.current.clear();
+      pendingWinningGuessRef.current = null;
       nearMissIdsRef.current.clear();
       lastSubmittedGuessAtRef.current = 0;
       lastWrongGuessAtByPlayerRef.current.clear();
@@ -225,53 +225,43 @@ export function useGameEventListener(params: UseGameEventListenerParams): void {
       current: GameStateSnapshot,
     ) => {
       if (event.turnIndex !== current.turnIndex || current.phase !== 'drawing') return;
+
+      if (event.isCorrect) {
+        if (!isHostRef.current) {
+          if (
+            !pendingWinningGuessRef.current ||
+            pendingWinningGuessRef.current.turnIndex !== current.turnIndex
+          ) {
+            pendingWinningGuessRef.current = {
+              turnIndex: current.turnIndex,
+              playerId: event.playerId,
+              playerName: event.playerName,
+              teamId: event.teamId,
+            };
+          }
+          return;
+        }
+        const winner = buildTurnWinnerFromGuess({
+          isTeamMode,
+          teamAssignments,
+          teamDrawers: current.teamDrawers,
+          drawerId: current.drawerId,
+          drawingSecondsLeft: current.drawingSecondsLeft,
+          playerId: event.playerId,
+          playerName: event.playerName,
+          eventTeamId: event.teamId,
+        });
+        if (!winner) return;
+        pendingWinningGuessRef.current = null;
+        emitTurnEnd(current.turnIndex, 'word_guessed', current.secretWord || null, winner);
+        return;
+      }
+
       if (seenGuessIdsRef.current.has(event.guessId)) return;
       seenGuessIdsRef.current.add(event.guessId);
 
       const isOwn = event.playerId === currentPlayerId;
       const displayName = isOwn ? 'Tú' : event.playerName;
-
-      if (event.isCorrect) {
-        if (!isHostRef.current) return;
-        if (isTeamMode) {
-          if (
-            current.teamDrawers &&
-            (event.playerId === current.teamDrawers.blue ||
-              event.playerId === current.teamDrawers.pink)
-          ) {
-            return;
-          }
-          const winnerTeam = teamAssignments?.[event.playerId] ?? event.teamId;
-          if (!winnerTeam) return;
-          const points = computeGuesserPoints(current.drawingSecondsLeft, DEFAULT_TURN_DURATION);
-          const elapsedSeconds = computeElapsedSeconds(
-            current.drawingSecondsLeft,
-            DEFAULT_TURN_DURATION,
-          );
-          emitTurnEnd(current.turnIndex, 'word_guessed', current.secretWord || null, {
-            playerId: event.playerId,
-            playerName: event.playerName,
-            points,
-            drawerPoints: 0,
-            elapsedSeconds,
-            teamId: winnerTeam,
-          });
-          return;
-        }
-        if (event.playerId === current.drawerId) return;
-        const { guesserPoints, drawerPoints, elapsedSeconds } = computeTurnScores(
-          current.drawingSecondsLeft,
-          DEFAULT_TURN_DURATION,
-        );
-        emitTurnEnd(current.turnIndex, 'word_guessed', current.secretWord || null, {
-          playerId: event.playerId,
-          playerName: event.playerName,
-          points: guesserPoints,
-          drawerPoints,
-          elapsedSeconds,
-        });
-        return;
-      }
 
       if (isTeamMode) {
         const guessTeam = event.teamId ?? teamAssignments?.[event.playerId];
@@ -320,6 +310,7 @@ export function useGameEventListener(params: UseGameEventListenerParams): void {
       if (turnEndAppliedRef.current >= event.turnIndex) return;
       turnEndAppliedRef.current = event.turnIndex;
       turnEndedSentRef.current = Math.max(turnEndedSentRef.current, event.turnIndex);
+      pendingWinningGuessRef.current = null;
       const wasRejoining = current.phase === 'rejoining';
 
       setTurnEndReason(event.reason);
@@ -376,10 +367,19 @@ export function useGameEventListener(params: UseGameEventListenerParams): void {
         setWinnerTeamId(null);
         setWinnerTeamPoints(0);
         setTurnEarnedPoints([]);
-        if (isTeamMode && event.reason === 'drawer_left' && current.teamDrawers) {
+        if (event.reason === 'drawer_left') {
           const presentIds = new Set(playersRef.current.map((p) => p.id));
-          const missingId = findMissingTeamDrawerId(current.teamDrawers, presentIds);
-          setLeftDrawerName(missingId ? getPlayerMeta(missingId).nickname : 'Un dibujante');
+          const missingId = findMissingTurnPlayerId({
+            isTeamMode,
+            drawerId: current.drawerId,
+            teamDrawers: current.teamDrawers,
+            teamAssignments,
+            knownPlayerIds: Object.keys(event.scores),
+            presentIds,
+          });
+          setLeftDrawerName(
+            missingId ? getPlayerMeta(missingId).nickname : isTeamMode ? 'Un jugador' : null,
+          );
         } else {
           setLeftDrawerName(null);
         }
@@ -643,42 +643,82 @@ export function useGameEventListener(params: UseGameEventListenerParams): void {
 
       if (current.phase !== 'rejoining') {
         if (gameStateReceivedRef.current || event.turnIndex < current.turnIndex) return;
-        gameStateReceivedRef.current = true;
-        recordUsedWords([...(event.usedWords ?? []), event.secretWord]);
 
-        if (turnEndAppliedRef.current < event.turnIndex && current.phase !== 'results') {
-          scoresRef.current = event.scores;
-          drawCountsRef.current = event.drawCounts;
-          setScores(event.scores);
-          setDrawCounts(event.drawCounts);
-          if (isTeamMode && event.teamScores) {
-            teamScoresRef.current = event.teamScores;
-            setTeamScores(event.teamScores);
+        const sameTurnAndPhase =
+          event.turnIndex === current.turnIndex && event.phase === current.phase;
+        const alreadyAheadInEnding =
+          event.turnIndex === current.turnIndex &&
+          ((current.phase === 'turn-end' && event.phase === 'reveal') ||
+            current.phase === 'results');
+
+        if (sameTurnAndPhase || alreadyAheadInEnding) {
+          gameStateReceivedRef.current = true;
+          recordUsedWords([...(event.usedWords ?? []), event.secretWord]);
+
+          if (turnEndAppliedRef.current < event.turnIndex && current.phase !== 'results') {
+            scoresRef.current = event.scores;
+            drawCountsRef.current = event.drawCounts;
+            setScores(event.scores);
+            setDrawCounts(event.drawCounts);
+            if (isTeamMode && event.teamScores) {
+              teamScoresRef.current = event.teamScores;
+              setTeamScores(event.teamScores);
+            }
           }
+          if (isTeamMode && event.teamDrawers && event.turnIndex === current.turnIndex) {
+            setTeamDrawers(event.teamDrawers);
+            setDrawerId(event.teamDrawers.blue);
+            stateRef.current = {
+              ...stateRef.current,
+              drawerId: event.teamDrawers.blue,
+              teamDrawers: event.teamDrawers,
+            };
+          }
+          if (
+            event.phase === 'drawing' &&
+            typeof event.secondsLeft === 'number' &&
+            Math.abs(event.secondsLeft - current.drawingSecondsLeft) > 2
+          ) {
+            const nextSec = clampRejoinSeconds(
+              event.secondsLeft,
+              current.drawingSecondsLeft,
+              0,
+              DEFAULT_TURN_DURATION,
+            );
+            setDrawingSecondsLeft(nextSec);
+            stateRef.current = { ...stateRef.current, drawingSecondsLeft: nextSec };
+          }
+          if (event.phase === 'drawing') {
+            const activeDrawer = getMyActiveDrawerId(
+              stateRef.current.drawerId,
+              stateRef.current.teamDrawers,
+            );
+            if (activeDrawer === currentPlayerId) {
+              sendSync();
+            } else {
+              requestSync(event.turnIndex, true);
+            }
+            if (isTeamMode && opposingTeam) {
+              requestRivalSync(event.turnIndex, true);
+            }
+          }
+          if (event.fastestGuess) {
+            setFastestGuess((prev) =>
+              !prev || event.fastestGuess!.seconds < prev.seconds ? event.fastestGuess : prev,
+            );
+          }
+          if (event.fastestDrawing) {
+            setFastestDrawing((prev) =>
+              !prev || event.fastestDrawing!.seconds < prev.seconds ? event.fastestDrawing : prev,
+            );
+          }
+          return;
         }
-        if (isTeamMode && event.teamDrawers && event.turnIndex === current.turnIndex) {
-          setTeamDrawers(event.teamDrawers);
-          setDrawerId(event.teamDrawers.blue);
-          stateRef.current = {
-            ...stateRef.current,
-            drawerId: event.teamDrawers.blue,
-            teamDrawers: event.teamDrawers,
-          };
-        }
-        if (event.fastestGuess) {
-          setFastestGuess((prev) =>
-            !prev || event.fastestGuess!.seconds < prev.seconds ? event.fastestGuess : prev,
-          );
-        }
-        if (event.fastestDrawing) {
-          setFastestDrawing((prev) =>
-            !prev || event.fastestDrawing!.seconds < prev.seconds ? event.fastestDrawing : prev,
-          );
-        }
-        return;
+        // Si durante un microcorte cambió el turno o la fase, aplicamos la transición completa abajo.
       }
 
       if (event.turnIndex < current.turnIndex) return;
+      const wasRejoiningScreen = current.phase === 'rejoining';
       gameStateReceivedRef.current = true;
       recordUsedWords([...(event.usedWords ?? []), event.secretWord]);
 
@@ -801,8 +841,25 @@ export function useGameEventListener(params: UseGameEventListenerParams): void {
         }
 
         setSecretWord(event.secretWord);
-        markAwaitingFollowUp();
-        stateRef.current = { ...nextState, secretWord: event.secretWord };
+        if (wasRejoiningScreen) {
+          markAwaitingFollowUp();
+          stateRef.current = { ...nextState, secretWord: event.secretWord };
+        } else {
+          const nextSecondsLeft = clampRejoinSeconds(
+            event.secondsLeft,
+            DEFAULT_TURN_DURATION,
+            0,
+            DEFAULT_TURN_DURATION,
+          );
+          setDrawingSecondsLeft(nextSecondsLeft);
+          setPhase('drawing');
+          stateRef.current = {
+            ...nextState,
+            phase: 'drawing',
+            secretWord: event.secretWord,
+            drawingSecondsLeft: nextSecondsLeft,
+          };
+        }
         requestSync(event.turnIndex, true);
         if (isTeamMode && opposingTeam) {
           requestRivalSync(event.turnIndex, true);
@@ -813,8 +870,14 @@ export function useGameEventListener(params: UseGameEventListenerParams): void {
       // reveal / turn-end: wait here for the next `turn:next`
       turnEndAppliedRef.current = Math.max(turnEndAppliedRef.current, event.turnIndex);
       turnEndedSentRef.current = Math.max(turnEndedSentRef.current, event.turnIndex);
-      markAwaitingFollowUp();
-      stateRef.current = nextState;
+      if (wasRejoiningScreen) {
+        markAwaitingFollowUp();
+        stateRef.current = nextState;
+      } else {
+        setRevealedWord(event.secretWord || null);
+        setPhase('turn-end');
+        stateRef.current = { ...nextState, phase: 'turn-end' };
+      }
     };
 
     const handleTurnSync = (
@@ -1083,6 +1146,7 @@ export function useGameEventListener(params: UseGameEventListenerParams): void {
     turnEndedSentRef,
     turnEndAppliedRef,
     seenGuessIdsRef,
+    pendingWinningGuessRef,
     nearMissIdsRef,
     lastSubmittedGuessAtRef,
     lastWrongGuessAtByPlayerRef,

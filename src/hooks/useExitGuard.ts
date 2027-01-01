@@ -68,6 +68,25 @@ function safePushState(state: Record<string, unknown>, url: string): boolean {
 }
 
 /**
+ * Si hay un modal o panel (`role="dialog"[aria-modal="true"]`) abierto mientras el diálogo
+ * de salida está cerrado, despacha `Escape` para cerrar primero ese panel con «Atrás».
+ */
+function tryDismissOpenModal(): boolean {
+  if (typeof document === 'undefined' || typeof KeyboardEvent === 'undefined') {
+    return false;
+  }
+  const openModal = document.querySelector('[role="dialog"][aria-modal="true"]');
+  if (!openModal) return false;
+  const escapeEvent = new KeyboardEvent('keydown', {
+    key: 'Escape',
+    bubbles: true,
+    cancelable: true,
+  });
+  document.dispatchEvent(escapeEvent);
+  return escapeEvent.defaultPrevented;
+}
+
+/**
  * Guardián global del botón «Atrás» (SPEC 15).
  * Arma un colchón acotado de centinelas en window.history usando gestos reales
  * del usuario para absorber toques seguidos a «Atrás» y pedir confirmación.
@@ -215,6 +234,12 @@ export function useExitGuard({
           withMarker(event.state, { token, depth: nextDepth }),
           getExpectedUrlRef.current(),
         );
+        if (statusRef.current === 'closed' && tryDismissOpenModal()) {
+          if (nextDepth === 0) {
+            pushSentinel(1);
+          }
+          return;
+        }
         setGuardStatus('confirm');
 
         if (nextDepth === 0) {
@@ -229,6 +254,10 @@ export function useExitGuard({
         withMarker(event.state, { token, depth: 0 }),
         getExpectedUrlRef.current(),
       );
+      if (statusRef.current === 'closed' && tryDismissOpenModal()) {
+        pushSentinel(1);
+        return;
+      }
       setGuardStatus('confirm');
       pushSentinel(1);
     };

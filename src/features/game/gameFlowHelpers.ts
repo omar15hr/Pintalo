@@ -1,5 +1,10 @@
 import { roundCoord, roundSizeRatio } from '../../lib/canvas';
-import { MIN_PLAYERS, NEAR_MISS_POINTS } from '../../lib/constants';
+import { DEFAULT_TURN_DURATION, MIN_PLAYERS, NEAR_MISS_POINTS } from '../../lib/constants';
+import {
+  computeElapsedSeconds,
+  computeGuesserPoints,
+  computeTurnScores,
+} from '../../lib/scoring';
 import { TEAM_IDS, canUseTeamMode, getTeamMemberIds } from '../../lib/teams';
 import { toWordKey } from '../../lib/text';
 import type { PlayAgainMode, PlayerScore, TeamResultEntry } from '../../screens/game/ResultsScreen';
@@ -15,7 +20,7 @@ import type {
   TeamScores,
   TurnWinner,
 } from '../../types/room';
-import type { PlayerMeta } from './types';
+import type { GamePhase, PlayerMeta } from './types';
 
 /**
  * Scoreboard after a turn: the winner's and drawer's points, plus the
@@ -36,6 +41,59 @@ export function applyTurnPoints(
     next[id] = (next[id] ?? 0) + NEAR_MISS_POINTS;
   }
   return next;
+}
+
+export function buildTurnWinnerFromGuess(params: {
+  isTeamMode: boolean;
+  teamAssignments: TeamAssignments | null;
+  teamDrawers: TeamDrawers | null;
+  drawerId: string;
+  drawingSecondsLeft: number;
+  playerId: string;
+  playerName: string;
+  eventTeamId?: TeamId;
+}): TurnWinner | null {
+  const {
+    isTeamMode,
+    teamAssignments,
+    teamDrawers,
+    drawerId,
+    drawingSecondsLeft,
+    playerId,
+    playerName,
+    eventTeamId,
+  } = params;
+
+  if (isTeamMode) {
+    if (teamDrawers && (playerId === teamDrawers.blue || playerId === teamDrawers.pink)) {
+      return null;
+    }
+    const winnerTeam = teamAssignments?.[playerId] ?? eventTeamId;
+    if (!winnerTeam) return null;
+    const points = computeGuesserPoints(drawingSecondsLeft, DEFAULT_TURN_DURATION);
+    const elapsedSeconds = computeElapsedSeconds(drawingSecondsLeft, DEFAULT_TURN_DURATION);
+    return {
+      playerId,
+      playerName,
+      points,
+      drawerPoints: 0,
+      elapsedSeconds,
+      teamId: winnerTeam,
+    };
+  }
+
+  if (playerId === drawerId) return null;
+  const { guesserPoints, drawerPoints, elapsedSeconds } = computeTurnScores(
+    drawingSecondsLeft,
+    DEFAULT_TURN_DURATION,
+  );
+  return {
+    playerId,
+    playerName,
+    points: guesserPoints,
+    drawerPoints,
+    elapsedSeconds,
+  };
 }
 
 /** Produces a rounded, detached stroke snapshot for `turn:sync` broadcasts. */
@@ -111,6 +169,77 @@ export function findMissingTeamDrawerId(
 ): string | null {
   if (!presentIds.has(teamDrawers.blue)) return teamDrawers.blue;
   if (!presentIds.has(teamDrawers.pink)) return teamDrawers.pink;
+  return null;
+}
+
+export interface TurnPlayerLossCheckParams {
+  isTeamMode: boolean;
+  phase: GamePhase;
+  presentIds: ReadonlySet<string>;
+  drawerId: string;
+  teamDrawers: TeamDrawers | null;
+  teamAssignments: TeamAssignments | null;
+}
+
+/**
+ * Determina si el turno activo debe finalizar con `drawer_left` porque salió el dibujante
+ * o porque ya no queda ningún adivinador activo (sala con < 2 jugadores en individual,
+ * o algún equipo con < 2 integrantes conectados en modo equipos).
+ */
+export function shouldAbortTurnForPlayerLoss({
+  isTeamMode,
+  phase,
+  presentIds,
+  drawerId,
+  teamDrawers,
+  teamAssignments,
+}: TurnPlayerLossCheckParams): boolean {
+  if (isTeamMode) {
+    if ((phase !== 'drawing' && phase !== 'team-intro') || !teamDrawers) return false;
+    if (!presentIds.has(teamDrawers.blue) || !presentIds.has(teamDrawers.pink)) {
+      return true;
+    }
+    if (!teamAssignments) return false;
+    let bluePresent = 0;
+    let pinkPresent = 0;
+    for (const id of presentIds) {
+      const team = teamAssignments[id];
+      if (team === 'blue') bluePresent++;
+      else if (team === 'pink') pinkPresent++;
+    }
+    return bluePresent < 2 || pinkPresent < 2;
+  }
+
+  if (phase !== 'choosing' && phase !== 'drawing') return false;
+  if (!presentIds.has(drawerId)) return true;
+  return presentIds.size < MIN_PLAYERS;
+}
+
+export function findMissingTurnPlayerId(params: {
+  isTeamMode: boolean;
+  drawerId: string;
+  teamDrawers: TeamDrawers | null;
+  teamAssignments: TeamAssignments | null;
+  knownPlayerIds: readonly string[];
+  presentIds: ReadonlySet<string>;
+}): string | null {
+  const { isTeamMode, drawerId, teamDrawers, teamAssignments, knownPlayerIds, presentIds } = params;
+  if (isTeamMode) {
+    if (teamDrawers) {
+      const missingDrawer = findMissingTeamDrawerId(teamDrawers, presentIds);
+      if (missingDrawer) return missingDrawer;
+    }
+    if (teamAssignments) {
+      for (const id of Object.keys(teamAssignments)) {
+        if (!presentIds.has(id)) return id;
+      }
+    }
+    return null;
+  }
+  if (!presentIds.has(drawerId)) return drawerId;
+  for (const id of knownPlayerIds) {
+    if (!presentIds.has(id)) return id;
+  }
   return null;
 }
 

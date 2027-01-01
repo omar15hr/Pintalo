@@ -161,6 +161,7 @@ export default function App() {
           isHost={room.isHost}
           gameStartConfig={room.gameStartConfig}
           isRejoining={room.isRejoining}
+          resyncNonce={room.resyncNonce}
           rejoinMode={room.rejoinMode}
           onRejoinHandled={room.clearRejoining}
           onRetryRejoin={room.retryConnection}

@@ -4,13 +4,16 @@ import {
   buildStandings,
   buildTeamIntroMembers,
   buildTeamResults,
+  buildTurnWinnerFromGuess,
   clampRejoinSeconds,
   computePlayAgainMode,
   findMissingTeamDrawerId,
+  findMissingTurnPlayerId,
   mergeExternalLateJoiners,
   mergeKnownPlayers,
   mergeUsedWords,
   resolvePlayerMeta,
+  shouldAbortTurnForPlayerLoss,
   snapshotStrokes,
 } from '../gameFlowHelpers';
 
@@ -158,5 +161,119 @@ describe('gameFlowHelpers', () => {
     expect(teamResults?.[1].score).toBe(180);
     expect(teamResults?.[1].members.map((m) => m.id)).toEqual(['p3', 'p4']);
     expect(buildTeamResults(null, order, standings, { blue: 0, pink: 0 })).toBeUndefined();
+  });
+
+  it('aborts active turns and identifies missing player when guessers or drawers disconnect', () => {
+    // 2-player classic: sole guesser p2 leaves while p1 is drawing -> abort & identify p2
+    expect(
+      shouldAbortTurnForPlayerLoss({
+        isTeamMode: false,
+        phase: 'drawing',
+        presentIds: new Set(['p1']),
+        drawerId: 'p1',
+        teamDrawers: null,
+        teamAssignments: null,
+      }),
+    ).toBe(true);
+    expect(
+      findMissingTurnPlayerId({
+        isTeamMode: false,
+        drawerId: 'p1',
+        teamDrawers: null,
+        teamAssignments: null,
+        knownPlayerIds: ['p1', 'p2'],
+        presentIds: new Set(['p1']),
+      }),
+    ).toBe('p2');
+
+    // 3-player classic: one guesser leaves, p1 (drawer) and p3 (guesser) remain -> keep playing
+    expect(
+      shouldAbortTurnForPlayerLoss({
+        isTeamMode: false,
+        phase: 'drawing',
+        presentIds: new Set(['p1', 'p3']),
+        drawerId: 'p1',
+        teamDrawers: null,
+        teamAssignments: null,
+      }),
+    ).toBe(false);
+
+    // 4-player team mode: Blue's sole guesser b2 leaves during drawing -> abort & identify b2
+    const teams = { b1: 'blue', b2: 'blue', p1: 'pink', p2: 'pink' } as const;
+    const drawers = { blue: 'b1', pink: 'p1' };
+    expect(
+      shouldAbortTurnForPlayerLoss({
+        isTeamMode: true,
+        phase: 'drawing',
+        presentIds: new Set(['b1', 'p1', 'p2']),
+        drawerId: 'b1',
+        teamDrawers: drawers,
+        teamAssignments: teams,
+      }),
+    ).toBe(true);
+    expect(
+      findMissingTurnPlayerId({
+        isTeamMode: true,
+        drawerId: 'b1',
+        teamDrawers: drawers,
+        teamAssignments: teams,
+        knownPlayerIds: ['b1', 'b2', 'p1', 'p2'],
+        presentIds: new Set(['b1', 'p1', 'p2']),
+      }),
+    ).toBe('b2');
+  });
+
+  it('builds TurnWinner accurately for classic and team modes while rejecting drawer self-guesses', () => {
+    const classicWin = buildTurnWinnerFromGuess({
+      isTeamMode: false,
+      teamAssignments: null,
+      teamDrawers: null,
+      drawerId: 'p1',
+      drawingSecondsLeft: 90,
+      playerId: 'p2',
+      playerName: 'Martina',
+    });
+    expect(classicWin).toEqual({
+      playerId: 'p2',
+      playerName: 'Martina',
+      points: 220,
+      drawerPoints: 180,
+      elapsedSeconds: 1,
+    });
+    expect(
+      buildTurnWinnerFromGuess({
+        isTeamMode: false,
+        teamAssignments: null,
+        teamDrawers: null,
+        drawerId: 'p1',
+        drawingSecondsLeft: 60,
+        playerId: 'p1',
+        playerName: 'Sofía',
+      }),
+    ).toBeNull();
+
+    const teams = { b1: 'blue', b2: 'blue', p1: 'pink', p2: 'pink' } as const;
+    const teamWin = buildTurnWinnerFromGuess({
+      isTeamMode: true,
+      teamAssignments: teams,
+      teamDrawers: { blue: 'b1', pink: 'p1' },
+      drawerId: 'b1',
+      drawingSecondsLeft: 45,
+      playerId: 'p2',
+      playerName: 'Tomás',
+    });
+    expect(teamWin?.teamId).toBe('pink');
+    expect(teamWin?.drawerPoints).toBe(0);
+    expect(
+      buildTurnWinnerFromGuess({
+        isTeamMode: true,
+        teamAssignments: teams,
+        teamDrawers: { blue: 'b1', pink: 'p1' },
+        drawerId: 'b1',
+        drawingSecondsLeft: 45,
+        playerId: 'p1',
+        playerName: 'Diego',
+      }),
+    ).toBeNull();
   });
 });

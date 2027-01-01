@@ -12,7 +12,7 @@ import {
   ROOM_CODE_COLORS,
   ROOM_CODE_LENGTH,
 } from '../../lib/constants';
-import { isValidRoomCode, normalizeRoomCode } from '../../lib/roomCode';
+import { applyRoomCodeInput, isValidRoomCode, normalizeRoomCode } from '../../lib/roomCode';
 import type { RoomErrorCode } from '../../types/room';
 
 interface HomeScreenProps {
@@ -105,39 +105,11 @@ export function HomeScreen({
   };
 
   const handleCodeCharChange = (index: number, rawValue: string) => {
-    const cleaned = normalizeRoomCode(rawValue);
     if (error && !isMissingEnv) onClearError();
-
-    if (!cleaned) {
-      setCodeSlots((prev) => {
-        const next = prev.slice();
-        next[index] = '';
-        return next;
-      });
-      return;
-    }
-
-    // If user typed or autofilled multiple chars into one box
-    if (cleaned.length > 1) {
-      setCodeSlots((prev) => {
-        const next = prev.slice();
-        for (let offset = 0; offset < cleaned.length && index + offset < ROOM_CODE_LENGTH; offset++) {
-          next[index + offset] = cleaned[offset];
-        }
-        return next;
-      });
-      const focusIdx = Math.min(index + cleaned.length, ROOM_CODE_LENGTH - 1);
-      codeInputsRef.current[focusIdx]?.focus();
-      return;
-    }
-
-    setCodeSlots((prev) => {
-      const next = prev.slice();
-      next[index] = cleaned[0];
-      return next;
-    });
-    if (index < ROOM_CODE_LENGTH - 1) {
-      codeInputsRef.current[index + 1]?.focus();
+    const { slots: nextSlots, focusIndex } = applyRoomCodeInput(codeSlots, index, rawValue);
+    setCodeSlots(nextSlots);
+    if (focusIndex !== index) {
+      codeInputsRef.current[focusIndex]?.focus();
     }
   };
 
@@ -318,6 +290,7 @@ export function HomeScreen({
                     aria-label={`Letra ${index + 1} del código de sala`}
                     value={char}
                     disabled={isJoining || isMissingEnv}
+                    onFocus={(e) => e.currentTarget.select()}
                     onChange={(e) => handleCodeCharChange(index, e.target.value)}
                     onKeyDown={(e) => handleCodeKeyDown(index, e)}
                     onPaste={handleCodePaste}

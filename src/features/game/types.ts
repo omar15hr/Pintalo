@@ -5,6 +5,7 @@ import type {
   Player,
   RejoinMode,
   TeamDrawers,
+  TeamId,
 } from '../../types/room';
 
 /** `rejoining`: local wait after coming back to the game, until the host's state arrives. */
@@ -35,6 +36,13 @@ export interface FastestDrawingRecord {
   seconds: number;
 }
 
+export interface PendingWinningGuess {
+  turnIndex: number;
+  playerId: string;
+  playerName: string;
+  teamId?: TeamId;
+}
+
 export interface GameStateSnapshot {
   phase: GamePhase;
   turnIndex: number;
@@ -54,6 +62,8 @@ export interface GameFlowProps {
   gameStartConfig: GameStartConfig | null;
   /** Entering or coming back to this game: ask the host for `game:state`. */
   isRejoining: boolean;
+  /** Monotonic counter bumped on in-place socket reconnects for silent background `game:state` resync. */
+  resyncNonce?: number;
   rejoinMode: RejoinMode;
   onRejoinHandled: () => void;
   onRetryRejoin?: () => void | Promise<void>;

@@ -1,4 +1,12 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import type { GuessItem } from '../../components/game/ChatFeed';
 import type { Announcement } from '../../components/game/TurnAnnouncement';
 import { LazyHowToPlaySheet } from '../../components/overlays/LazyHowToPlaySheet';
@@ -61,6 +69,7 @@ import {
   buildStandings,
   buildTeamIntroMembers,
   buildTeamResults,
+  buildTurnWinnerFromGuess,
   computePlayAgainMode,
   mergeKnownPlayers,
   mergeUsedWords,
@@ -77,6 +86,7 @@ import {
   type GameOverlay,
   type GamePhase,
   type GameStateSnapshot,
+  type PendingWinningGuess,
   type PlayerMeta,
 } from './types';
 import { useGameEventListener } from './useGameEventListener';
@@ -98,6 +108,7 @@ export function GameFlow({
   isHost,
   gameStartConfig,
   isRejoining,
+  resyncNonce = 0,
   rejoinMode,
   onRejoinHandled,
   onRetryRejoin,
@@ -272,9 +283,15 @@ export function GameFlow({
   const turnEndAppliedRef = useRef<number>(-1);
   const turnAdvancedSentRef = useRef<number>(-1);
   const seenGuessIdsRef = useRef<Set<string>>(new Set());
+  const pendingWinningGuessRef = useRef<PendingWinningGuess | null>(null);
   const nearMissIdsRef = useRef<Set<string>>(new Set());
   const lastSubmittedGuessAtRef = useRef<number>(0);
   const lastWrongGuessAtByPlayerRef = useRef<Map<string, number>>(new Map());
+  const [myPendingCorrectGuess, setMyPendingCorrectGuess] = useState<{
+    turnIndex: number;
+    playerName: string;
+    teamId?: TeamId;
+  } | null>(null);
 
   const drawerStrokesRef = useRef<DrawStroke[]>([]);
   const lastSyncRequestRef = useRef<number>(0);
@@ -466,6 +483,7 @@ export function GameFlow({
   const { rejoinTimedOut, markAwaitingFollowUp, handleRetryRejoin } = useGameRejoin({
     phase,
     isRejoining,
+    resyncNonce,
     currentPlayerId,
     onRejoinHandled,
     onRetryRejoin,
@@ -505,6 +523,7 @@ export function GameFlow({
     turnEndedSentRef,
     turnEndAppliedRef,
     seenGuessIdsRef,
+    pendingWinningGuessRef,
     nearMissIdsRef,
     lastSubmittedGuessAtRef,
     lastWrongGuessAtByPlayerRef,
@@ -718,6 +737,62 @@ export function GameFlow({
     });
   }, [sendGameEvent, turnIndex, currentPlayerId, isTeamMode, myTeam]);
 
+  // Si este cliente hereda el rol de anfitrión justo tras recibir un acierto aún no resuelto, lo cierra al instante.
+  useEffect(() => {
+    if (!isHost || phase !== 'drawing') return;
+    const pending = pendingWinningGuessRef.current;
+    if (!pending || pending.turnIndex !== turnIndex) return;
+    pendingWinningGuessRef.current = null;
+
+    const current = stateRef.current;
+    const winner = buildTurnWinnerFromGuess({
+      isTeamMode,
+      teamAssignments,
+      teamDrawers: current.teamDrawers,
+      drawerId: current.drawerId,
+      drawingSecondsLeft: current.drawingSecondsLeft,
+      playerId: pending.playerId,
+      playerName: pending.playerName,
+      eventTeamId: pending.teamId,
+    });
+    if (!winner) return;
+    emitTurnEnd(turnIndex, 'word_guessed', current.secretWord || null, winner);
+  }, [isHost, phase, turnIndex, isTeamMode, teamAssignments, emitTurnEnd]);
+
+  // Reintenta el envío de un acierto propio mientras el turno siga en `drawing` (cubre pérdida de paquete o relevo de host).
+  useEffect(() => {
+    if (!myPendingCorrectGuess) return;
+    if (phase !== 'drawing' || turnIndex !== myPendingCorrectGuess.turnIndex) {
+      setMyPendingCorrectGuess(null);
+      return;
+    }
+
+    let attempts = 0;
+    const retryTimer = window.setInterval(() => {
+      if (
+        stateRef.current.phase !== 'drawing' ||
+        stateRef.current.turnIndex !== myPendingCorrectGuess.turnIndex ||
+        attempts >= 3
+      ) {
+        window.clearInterval(retryTimer);
+        return;
+      }
+      attempts++;
+      sendGameEvent({
+        type: 'turn:guess',
+        turnIndex: myPendingCorrectGuess.turnIndex,
+        guessId: createId(),
+        playerId: currentPlayerId,
+        playerName: myPendingCorrectGuess.playerName,
+        text: '',
+        isCorrect: true,
+        ...(myPendingCorrectGuess.teamId ? { teamId: myPendingCorrectGuess.teamId } : {}),
+      });
+    }, 1200);
+
+    return () => window.clearInterval(retryTimer);
+  }, [myPendingCorrectGuess, phase, turnIndex, sendGameEvent, currentPlayerId]);
+
   const handleSubmitGuess = useCallback(
     (rawText: string) => {
       if (stateRef.current.phase !== 'drawing') return;
@@ -727,6 +802,15 @@ export function GameFlow({
 
       const myMeta = getPlayerMeta(currentPlayerId);
       const isCorrect = isCorrectGuess(rawText, secretWord);
+      const teamPayload = isTeamMode && myTeam ? { teamId: myTeam } : {};
+
+      if (isCorrect) {
+        setMyPendingCorrectGuess({
+          turnIndex,
+          playerName: myMeta.nickname,
+          ...(isTeamMode && myTeam ? { teamId: myTeam } : {}),
+        });
+      }
 
       sendGameEvent({
         type: 'turn:guess',
@@ -736,7 +820,7 @@ export function GameFlow({
         playerName: myMeta.nickname,
         text: isCorrect ? '' : rawText,
         isCorrect,
-        ...(isTeamMode && myTeam ? { teamId: myTeam } : {}),
+        ...teamPayload,
       });
     },
     [currentPlayerId, getPlayerMeta, secretWord, sendGameEvent, turnIndex, isTeamMode, myTeam],
@@ -945,7 +1029,7 @@ export function GameFlow({
         key={`summary-${turnIndex}`}
         round={round}
         totalRounds={totalRounds}
-        drawerName={isTeamMode && leftDrawerName ? leftDrawerName : drawerMeta.nickname}
+        drawerName={leftDrawerName ?? drawerMeta.nickname}
         reason={turnEndReason}
         winnerName={winnerName}
         secretWord={revealedWord}

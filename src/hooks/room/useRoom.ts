@@ -314,6 +314,7 @@ export function useRoom(): UseRoomReturn {
           gameMode: nextGameMode,
         },
         isRejoining: true,
+        resyncNonce: 0,
         isAutoRejoining: false,
         rejoinMode,
         isConnectionLost: isOfflineRef.current,
@@ -481,7 +482,14 @@ export function useRoom(): UseRoomReturn {
     myPresenceRef.current = updated;
     void channel.track(updated);
     if (statusRef.current === 'playing') {
-      setState((prev) => ({ ...prev, isRejoining: true, rejoinMode: 'rejoin' }));
+      setState((prev) => {
+        const nextState: RoomState = {
+          ...prev,
+          resyncNonce: prev.resyncNonce + 1,
+        };
+        stateRef.current = nextState;
+        return nextState;
+      });
     }
   }, []);
 
@@ -581,6 +589,7 @@ export function useRoom(): UseRoomReturn {
             error: null,
             gameStartConfig: null,
             isRejoining: false,
+            resyncNonce: 0,
             isAutoRejoining: false,
             rejoinMode: 'rejoin',
             isConnectionLost: false,
@@ -747,6 +756,7 @@ export function useRoom(): UseRoomReturn {
           error: null,
           gameStartConfig: null,
           isRejoining: false,
+          resyncNonce: 0,
           isAutoRejoining: false,
           rejoinMode: 'rejoin',
           isConnectionLost: false,

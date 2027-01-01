@@ -470,8 +470,12 @@ export function DrawerCanvasScreen({
   const teamMeta = teamId ? TEAM_META[teamId] : null;
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-97.5 flex-col px-5 py-4">
-      <header>
+    <main
+      className={`mx-auto flex w-full max-w-97.5 flex-col px-4 py-3 sm:px-5 sm:py-4 ${
+        onViewAsGuesser ? 'min-h-dvh' : 'h-dvh min-h-142'
+      }`}
+    >
+      <header className="shrink-0">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -508,26 +512,27 @@ export function DrawerCanvasScreen({
           </div>
         </div>
 
-        <div className="mt-3">
+        <div className="mt-2.5">
           <TimeBar progress={secondsLeft / Math.max(1, totalSeconds)} />
         </div>
       </header>
 
-      <div
-        className={
-          teamMeta
-            ? `mt-3 w-full shrink-0 rounded-[26px] border-2 border-ink p-2 shadow-[4px_5px_0_var(--color-ink)] ${teamMeta.bgClass}`
-            : 'mt-3 w-full shrink-0'
-        }
-      >
+      <div className="mt-2.5 flex min-h-0 flex-1 items-center justify-center [container-type:size]">
         <div
-          ref={containerRef}
-          className={`relative aspect-[1.06/1] w-full overflow-hidden border-2 border-ink bg-paper [container-type:inline-size] ${
+          className={
             teamMeta
-              ? 'rounded-[18px]'
-              : 'rounded-[22px] shadow-[4px_5px_0_var(--color-ink)]'
-          }`}
+              ? `flex h-[min(100cqh,calc(100cqw/1.06))] w-[min(100cqw,calc(100cqh*1.06))] items-center justify-center rounded-[24px] border-2 border-ink p-1.5 shadow-[4px_5px_0_var(--color-ink)] ${teamMeta.bgClass}`
+              : 'flex h-[min(100cqh,calc(100cqw/1.06))] w-[min(100cqw,calc(100cqh*1.06))] items-center justify-center'
+          }
         >
+          <div
+            ref={containerRef}
+            className={`relative h-full w-full overflow-hidden border-2 border-ink bg-paper [container-type:inline-size] ${
+              teamMeta
+                ? 'rounded-[16px]'
+                : 'rounded-[22px] shadow-[4px_5px_0_var(--color-ink)]'
+            }`}
+          >
           {showPreviewIllustration && (
             <svg
               viewBox="0 0 340 340"
@@ -583,11 +588,12 @@ export function DrawerCanvasScreen({
           )}
 
           {announcement && <TurnAnnouncement announcement={announcement} />}
+          </div>
         </div>
       </div>
 
       <section
-        className="mt-4 rounded-[20px] border-2 border-ink bg-paper px-3 py-2.5"
+        className="mt-2.5 shrink-0 rounded-[20px] border-2 border-ink bg-paper px-3 py-2"
         aria-label="Paleta de colores"
       >
         <div className="flex items-center justify-between gap-2">
@@ -617,7 +623,10 @@ export function DrawerCanvasScreen({
         </div>
       </section>
 
-      <section className="mt-3 flex items-center justify-between gap-2.5" aria-label="Herramientas de dibujo">
+      <section
+        className="mt-2 flex shrink-0 items-center justify-between gap-2.5"
+        aria-label="Herramientas de dibujo"
+      >
         <div className="flex min-w-0 items-center gap-1 rounded-[14px] border-2 border-ink bg-paper p-0.75">
           {BRUSH_SIZES.map((brush, index) => {
             const active = brushIndex === index;
@@ -727,7 +736,7 @@ export function DrawerCanvasScreen({
         </div>
       </section>
 
-      <section className="mt-3 rounded-[18px] border-2 border-ink bg-paper px-4 py-3">
+      <section className="mt-2 shrink-0 rounded-[18px] border-2 border-ink bg-paper px-3.5 py-2.5">
         {chat ? (
           <>
             <p className="text-[12px] font-bold tracking-[0.06em] text-muted uppercase">
@@ -741,7 +750,7 @@ export function DrawerCanvasScreen({
                   ? 'Esperando intentos de tu equipo...'
                   : 'Esperando los primeros intentos del grupo...'
               }
-              className="mt-2 h-33 border-t-2 border-ink/10 pt-2"
+              className="mt-1.5 h-22 border-t-2 border-ink/10 pt-1.5 sm:h-26"
             />
           </>
         ) : (

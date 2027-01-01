@@ -8,6 +8,7 @@ import {
 import { selectNextTurn } from '../../lib/rounds';
 import { selectNextTeamTurn } from '../../lib/teams';
 import { drawTeamWord } from '../../lib/wordSuggestions';
+import { shouldAbortTurnForPlayerLoss } from './gameFlowHelpers';
 import type {
   DrawCounts,
   GameBroadcastEvent,
@@ -188,20 +189,20 @@ export function useGameTimers({
     return () => window.clearTimeout(timer);
   }, [isHost, phase, turnIndex, emitTurnEnd]);
 
-  // Host: handle drawer leaving mid-turn
+  // Host: handle drawer leaving or room/team losing all guessers mid-turn
   useEffect(() => {
     if (!isHost) return;
-    if (isTeamMode) {
-      if (phase !== 'drawing' || !teamDrawers) return;
-      const presentIds = new Set(players.map((p) => p.id));
-      if (!presentIds.has(teamDrawers.blue) || !presentIds.has(teamDrawers.pink)) {
-        emitTurnEnd(turnIndex, 'drawer_left', secretWord || null);
-      }
-      return;
-    }
-    if (phase !== 'choosing' && phase !== 'drawing') return;
-    const drawerStillPresent = players.some((p) => p.id === drawerId);
-    if (!drawerStillPresent) {
+    const presentIds = new Set(players.map((p) => p.id));
+    if (
+      shouldAbortTurnForPlayerLoss({
+        isTeamMode,
+        phase,
+        presentIds,
+        drawerId,
+        teamDrawers,
+        teamAssignments,
+      })
+    ) {
       emitTurnEnd(turnIndex, 'drawer_left', phase === 'drawing' ? secretWord || null : null);
     }
   }, [
@@ -211,6 +212,7 @@ export function useGameTimers({
     players,
     drawerId,
     teamDrawers,
+    teamAssignments,
     turnIndex,
     secretWord,
     emitTurnEnd,

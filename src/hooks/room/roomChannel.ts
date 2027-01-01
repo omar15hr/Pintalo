@@ -115,6 +115,7 @@ export function initialRoomState(playerId: string): RoomState {
     error: isSupabaseConfigured ? null : 'MISSING_ENV',
     gameStartConfig: null,
     isRejoining: false,
+    resyncNonce: 0,
     isAutoRejoining: false,
     rejoinMode: 'rejoin',
     isConnectionLost: false,
