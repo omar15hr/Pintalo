@@ -10,25 +10,37 @@ import {
 import type { DrawCounts, TeamAssignments, TeamDrawers } from '../../types/room';
 
 describe('team mode basics', () => {
-  it('enables team mode only for even player counts >= 4', () => {
+  it('enables team mode for any integer player count >= 4 (even or odd)', () => {
     expect(canUseTeamMode(2)).toBe(false);
     expect(canUseTeamMode(3)).toBe(false);
     expect(canUseTeamMode(4)).toBe(true);
-    expect(canUseTeamMode(5)).toBe(false);
+    expect(canUseTeamMode(5)).toBe(true);
     expect(canUseTeamMode(6)).toBe(true);
+    expect(canUseTeamMode(7)).toBe(true);
+    expect(canUseTeamMode(11)).toBe(true);
     expect(canUseTeamMode(12)).toBe(true);
     expect(canUseTeamMode(4.5)).toBe(false);
   });
 
-  it('splits players into two equal teams', () => {
-    const ids = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'];
-    const teams = assignRandomTeams(ids);
-    const blue = getTeamMemberIds(teams, ids, 'blue');
-    const pink = getTeamMemberIds(teams, ids, 'pink');
+  it('splits players into two balanced teams (differing by at most 1 for odd counts)', () => {
+    const evenIds = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'];
+    const evenTeams = assignRandomTeams(evenIds);
+    const evenBlue = getTeamMemberIds(evenTeams, evenIds, 'blue');
+    const evenPink = getTeamMemberIds(evenTeams, evenIds, 'pink');
 
-    expect(blue).toHaveLength(3);
-    expect(pink).toHaveLength(3);
-    expect(new Set([...blue, ...pink]).size).toBe(6);
+    expect(evenBlue).toHaveLength(3);
+    expect(evenPink).toHaveLength(3);
+    expect(new Set([...evenBlue, ...evenPink]).size).toBe(6);
+
+    const oddIds = ['p1', 'p2', 'p3', 'p4', 'p5'];
+    const oddTeams = assignRandomTeams(oddIds);
+    const oddBlue = getTeamMemberIds(oddTeams, oddIds, 'blue');
+    const oddPink = getTeamMemberIds(oddTeams, oddIds, 'pink');
+
+    expect(oddBlue.length + oddPink.length).toBe(5);
+    expect(Math.abs(oddBlue.length - oddPink.length)).toBe(1);
+    expect(Math.min(oddBlue.length, oddPink.length)).toBe(2);
+    expect(new Set([...oddBlue, ...oddPink]).size).toBe(5);
     expect(getOpposingTeam('blue')).toBe('pink');
     expect(getOpposingTeam('pink')).toBe('blue');
   });
@@ -125,15 +137,16 @@ describe('selectNextTeamTurn', () => {
     expect(next?.teamDrawers.pink).toBe('p1');
   });
 
-  it('completes fair team matches for 4, 6, 8, 10 and 12 players across 1..3 rounds', () => {
-    for (const playerCount of [4, 6, 8, 10, 12]) {
+  it('completes fair team matches for 4..12 players (even and odd) across 1..3 rounds', () => {
+    for (const playerCount of [4, 5, 6, 7, 8, 9, 10, 11, 12]) {
       for (const drawsPerPlayer of [1, 2, 3]) {
         const players = Array.from({ length: playerCount }, (_, i) => `p${i + 1}`);
         const assigned = assignRandomTeams(players);
         const blue = getTeamMemberIds(assigned, players, 'blue');
         const pink = getTeamMemberIds(assigned, players, 'pink');
-        expect(blue).toHaveLength(playerCount / 2);
-        expect(pink).toHaveLength(playerCount / 2);
+        expect(blue.length + pink.length).toBe(playerCount);
+        expect(Math.abs(blue.length - pink.length)).toBeLessThanOrEqual(1);
+        expect(Math.min(blue.length, pink.length)).toBeGreaterThanOrEqual(2);
 
         let drawCounts: DrawCounts = Object.fromEntries(players.map((id) => [id, 0]));
         let lastTeamDrawers: TeamDrawers = { blue: blue[0], pink: pink[0] };
@@ -163,9 +176,10 @@ describe('selectNextTeamTurn', () => {
           turns++;
         }
 
-        expect(turns).toBe((playerCount / 2) * drawsPerPlayer);
+        const largerTeamSize = Math.max(blue.length, pink.length);
+        expect(turns).toBe(largerTeamSize * drawsPerPlayer);
         for (const id of players) {
-          expect(drawCounts[id]).toBe(drawsPerPlayer);
+          expect(drawCounts[id]).toBeGreaterThanOrEqual(drawsPerPlayer);
         }
       }
     }

@@ -11,6 +11,11 @@ import {
   DEFAULT_WORD_CATEGORY,
 } from '../../lib/constants';
 import { lockBodyScroll } from '../../lib/scrollLock';
+import {
+  SECRET_WORD_INPUT_MAX_LENGTH,
+  normalizeSecretWord,
+  validateSecretWord,
+} from '../../lib/secretWord';
 import { toWordKey } from '../../lib/text';
 import { drawWordSuggestions } from '../../lib/wordSuggestions';
 
@@ -30,15 +35,8 @@ interface SecretWordScreenProps {
   sound?: SoundControls;
 }
 
-const VALID_WORD_REGEX = /^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+(?:\s[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+)?$/;
-
-function normalizeSecretWord(raw: string): string {
-  return raw.replace(/\s+/g, ' ').trim();
-}
-
-function countLetters(word: string): number {
-  return word.replace(/\s+/g, '').length;
-}
+const WORD_SUBMIT_RETRY_MS = 1000;
+const WORD_SUBMIT_UNLOCK_MS = 2400;
 
 export function SecretWordScreen({
   round,
@@ -63,10 +61,15 @@ export function SecretWordScreen({
   );
   const [validationError, setValidationError] = useState<string | null>(null);
   const [pendingWord, setPendingWord] = useState<string | null>(null);
-  const [isConfirming, setIsConfirming] = useState(false);
+  const [confirmingWord, setConfirmingWord] = useState<string | null>(null);
+  const isConfirming = confirmingWord !== null;
 
   const timedOutRef = useRef(false);
   const submittedRef = useRef(false);
+  const onSubmitWordRef = useRef(onSubmitWord);
+  onSubmitWordRef.current = onSubmitWord;
+  const onTimeoutRef = useRef(onTimeout);
+  onTimeoutRef.current = onTimeout;
   const prevSecondsRef = useRef(initialSeconds);
   const playSound = sound?.play;
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -97,10 +100,32 @@ export function SecretWordScreen({
   }, [secondsLeft, playSound]);
 
   useEffect(() => {
+    if (confirmingWord === null) return;
+
+    const retryTimer = window.setInterval(() => {
+      if (timedOutRef.current && onTimeoutRef.current) return;
+      onSubmitWordRef.current(confirmingWord);
+    }, WORD_SUBMIT_RETRY_MS);
+
+    const unlockTimer = window.setTimeout(() => {
+      submittedRef.current = false;
+      setConfirmingWord(null);
+    }, WORD_SUBMIT_UNLOCK_MS);
+
+    return () => {
+      window.clearInterval(retryTimer);
+      window.clearTimeout(unlockTimer);
+    };
+  }, [confirmingWord]);
+
+  useEffect(() => {
     if (pendingWord === null) return;
 
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo(0, 0);
+    }
     const unlockScroll = lockBodyScroll();
-    dialogRef.current?.focus();
+    dialogRef.current?.focus({ preventScroll: true });
 
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       if (submittedRef.current) return;
@@ -144,19 +169,20 @@ export function SecretWordScreen({
     [usedWords],
   );
 
-  const normalized = normalizeSecretWord(word);
-  const normalizedKey = toWordKey(normalized);
-  const isAlreadyUsed = normalizedKey.length > 0 && usedWordKeys.has(normalizedKey);
-  const letterCount = countLetters(normalized);
-  const words = normalized ? normalized.split(' ') : [];
-  const isValid =
-    letterCount >= 3 &&
-    letterCount <= 20 &&
-    words.length <= 2 &&
-    VALID_WORD_REGEX.test(normalized);
-  const displayedError = isAlreadyUsed
-    ? 'Esa palabra ya se jugó en esta partida. Elige otra.'
-    : validationError;
+  const validation = useMemo(
+    () => validateSecretWord(word, usedWordKeys),
+    [word, usedWordKeys],
+  );
+  const { normalized, letterCount, isValid, isAlreadyUsed, liveError, submitError } = validation;
+  const displayedError = liveError ?? validationError;
+
+  const startWordSubmission = (targetWord: string) => {
+    if (submittedRef.current) return;
+    if (timedOutRef.current && onTimeout) return;
+    submittedRef.current = true;
+    setConfirmingWord(targetWord);
+    onSubmitWord(targetWord);
+  };
 
   const handleRefreshSuggestions = () => {
     setSuggestions((prev) =>
@@ -173,17 +199,16 @@ export function SecretWordScreen({
     if (pendingWord !== null || submittedRef.current) return;
     if (isAlreadyUsed) return;
     if (!isValid) {
-      setValidationError('Escribe de 3 a 20 letras (máximo dos palabras, sin números ni símbolos).');
+      setValidationError(
+        submitError ?? 'Escribe de 3 a 20 letras (máximo tres palabras, sin números ni símbolos).',
+      );
       return;
     }
     setValidationError(null);
     inputRef.current?.blur();
 
     if (pickedSuggestion !== null && normalized === normalizeSecretWord(pickedSuggestion)) {
-      if (timedOutRef.current && onTimeout) return;
-      submittedRef.current = true;
-      setIsConfirming(true);
-      onSubmitWord(normalized);
+      startWordSubmission(normalized);
       return;
     }
 
@@ -198,10 +223,7 @@ export function SecretWordScreen({
 
   const handleConfirmWord = () => {
     if (!pendingWord || submittedRef.current) return;
-    if (timedOutRef.current && onTimeout) return;
-    submittedRef.current = true;
-    setIsConfirming(true);
-    onSubmitWord(pendingWord);
+    startWordSubmission(pendingWord);
   };
 
   const previewChars = normalized ? normalized.split('') : Array.from({ length: 6 }, () => '_');
@@ -309,10 +331,11 @@ export function SecretWordScreen({
           id="secret-word-input"
           type="text"
           value={word}
-          maxLength={21}
+          maxLength={SECRET_WORD_INPUT_MAX_LENGTH}
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
+          enterKeyHint="done"
           placeholder="Ej. Jirafa"
           onChange={(e) => {
             setWord(e.target.value);
@@ -405,7 +428,7 @@ export function SecretWordScreen({
         <ul className="mt-4 space-y-1 text-[13px] text-muted">
           <li className="flex items-start gap-2">
             <span className="mt-0.5 text-muted">•</span>
-            <span>De 3 a 20 letras, máximo dos palabras</span>
+            <span>De 3 a 20 letras, máximo tres palabras</span>
           </li>
           <li className="flex items-start gap-2">
             <span className="mt-0.5 text-muted">•</span>
@@ -418,10 +441,11 @@ export function SecretWordScreen({
         <button
           type="submit"
           form="secret-word-form"
-          disabled={!isValid || isAlreadyUsed || isConfirming}
-          className="btn-ink h-14 w-full rounded-2xl bg-sun px-4 font-display text-[18px] font-bold text-ink hover:bg-sun-hover"
+          disabled={!normalized || isAlreadyUsed || isConfirming}
+          onMouseDown={(e) => e.preventDefault()}
+          className="btn-ink h-14 w-full touch-manipulation rounded-2xl bg-sun px-4 font-display text-[18px] font-bold text-ink hover:bg-sun-hover"
         >
-          Listo, ¡a dibujar!
+          {isConfirming ? 'Confirmando…' : 'Listo, ¡a dibujar!'}
         </button>
 
         <p className="mt-3 text-center text-[13px] font-medium text-ink">
@@ -462,7 +486,7 @@ export function SecretWordScreen({
                 type="button"
                 disabled={isConfirming}
                 onClick={handleCancelConfirm}
-                className="btn-ink h-13 rounded-2xl bg-paper px-4 font-display text-[18px] font-bold text-ink hover:bg-paint-soft"
+                className="btn-ink h-13 touch-manipulation rounded-2xl bg-paper px-4 font-display text-[18px] font-bold text-ink hover:bg-paint-soft"
               >
                 No
               </button>
@@ -471,9 +495,9 @@ export function SecretWordScreen({
                 type="button"
                 disabled={isConfirming}
                 onClick={handleConfirmWord}
-                className="btn-ink h-13 rounded-2xl bg-sun px-4 font-display text-[18px] font-bold text-ink hover:bg-sun-hover"
+                className="btn-ink h-13 touch-manipulation rounded-2xl bg-sun px-4 font-display text-[18px] font-bold text-ink hover:bg-sun-hover"
               >
-                Sí
+                {isConfirming ? '…' : 'Sí'}
               </button>
             </div>
           </div>

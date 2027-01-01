@@ -6,6 +6,7 @@ import {
   useState,
   type FormEvent,
   type KeyboardEvent,
+  type PointerEvent,
 } from 'react';
 import { ChatFeed, type GuessItem } from '../../components/game/ChatFeed';
 import { RivalBoardPip } from '../../components/game/RivalBoardPip';
@@ -135,14 +136,18 @@ export function GuesserScreen({
   // Con `locked` (fase `reveal`) el teclado se da por cerrado y vuelve el chat con el aviso.
   const keyboardUi = !locked && (previewKeyboardOpen || keyboardOpen);
 
-  // Enfoca el campo al entrar al turno, salvo si hay un diálogo modal abierto encima
-  // (p. ej. el menú de sala o la ayuda abierta durante un cambio de fase en segundo plano).
-  useEffect(() => {
-    if (locked) return;
-    if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
-    inputRef.current?.focus();
-    if (document.activeElement === inputRef.current) setInputFocused(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  // En iOS Safari tocar el lienzo o el fondo no quita el foco del input por sí solo:
+  // soltamos el foco al tocar fuera del formulario y de botones interactivos para que
+  // siempre se pueda cerrar el teclado y volver a ver el chat.
+  const handleMainPointerDown = useCallback((event: PointerEvent<HTMLElement>) => {
+    const input = inputRef.current;
+    if (!input || document.activeElement !== input) return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest('form, button, a, input, textarea, select, [role="dialog"]')) {
+      return;
+    }
+    input.blur();
   }, []);
 
   const clearCooldown = useCallback(() => {
@@ -512,6 +517,7 @@ export function GuesserScreen({
     // Con el teclado abierto la pantalla ocupa justo la zona visible sobre el teclado
     // (fija y compensando `offsetTop`, para que iOS no la desplace) y no hay scroll de página.
     <main
+      onPointerDown={handleMainPointerDown}
       className={`mx-auto flex w-full max-w-107.5 flex-col ${
         keyboardUi ? 'fixed inset-x-0' : 'relative h-dvh min-h-150'
       }`}
@@ -568,7 +574,7 @@ export function GuesserScreen({
       </header>
 
       <div
-        className="z-10 mx-auto mt-3 rounded-2xl bg-ink px-4 pt-1.5 pb-2.5 shadow-[3px_4px_0_var(--color-pink)]"
+        className="z-10 mx-auto mt-3 shrink-0 rounded-2xl bg-ink px-4 pt-1.5 pb-2.5 shadow-[3px_4px_0_var(--color-pink)]"
         aria-label={`Pista: palabra de ${letterCount} ${letterCount === 1 ? 'letra' : 'letras'}`}
         role="img"
       >

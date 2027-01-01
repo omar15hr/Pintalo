@@ -113,7 +113,29 @@ describe('SSR render smoke tests (all 10 screens, game modes & 4 overlays)', () 
       }),
     );
     expect(lobbyTwoPlayersHtml).toContain('Cada jugador dibuja 3 veces · 3 rondas');
-    expect(lobbyTwoPlayersHtml).toContain('Equipos necesita cantidad par');
+    expect(lobbyTwoPlayersHtml).toContain('Equipos necesita al menos 4 jugadores');
+
+    const lobbyOddTeamsHtml = renderToStaticMarkup(
+      createElement(LobbyScreen, {
+        code: 'KPLM',
+        players: [
+          ...PREVIEW_TEAM_PLAYERS,
+          { id: 'p-extra', nickname: 'Lucía', joinedAt: 5 },
+        ],
+        currentPlayerId: 'p-sofia',
+        hostId: 'p-sofia',
+        isHost: true,
+        canStartGame: true,
+        totalRounds: 2,
+        gameMode: 'teams',
+        onChangeTotalRounds: async () => {},
+        onChangeGameMode: async () => {},
+        onStartGame: async () => {},
+        onLeaveRoom: async () => {},
+        sound: mockSound,
+      }),
+    );
+    expect(lobbyOddTeamsHtml).toContain('2 equipos aleatorios (3 vs 2)');
 
     const lobbyHostHtml = renderToStaticMarkup(
       createElement(LobbyScreen, {
@@ -153,7 +175,7 @@ describe('SSR render smoke tests (all 10 screens, game modes & 4 overlays)', () 
       }),
     );
     expect(lobbyGuestHtml).toContain('Esperando a que el anfitrión');
-    expect(lobbyGuestHtml).toContain('Equipos necesita cantidad par');
+    expect(lobbyGuestHtml).not.toContain('Equipos necesita al menos 4 jugadores');
   });
 
   it('renders SecretWordScreen, WaitingForWordScreen, TeamIntroScreen, DrawerCanvasScreen & GuesserScreen', () => {

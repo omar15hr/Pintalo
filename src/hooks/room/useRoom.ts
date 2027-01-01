@@ -148,26 +148,46 @@ export function useRoom(): UseRoomReturn {
       }
       const players = toPlayers(entries);
       const nextHostId = entries.length > 0 ? entries[0].id : null;
+      const isLobbyGuest =
+        statusRef.current === 'lobby' &&
+        nextHostId !== null &&
+        nextHostId !== playerIdRef.current;
+      const hostEntry = entries[0];
+      const syncedTotalRounds: TotalRounds =
+        isLobbyGuest && isTotalRounds(hostEntry?.totalRounds)
+          ? hostEntry.totalRounds
+          : stateRef.current.totalRounds;
+      const baseGameMode: GameMode =
+        isLobbyGuest && isGameMode(hostEntry?.gameMode)
+          ? hostEntry.gameMode
+          : stateRef.current.gameMode;
       const shouldRevert = shouldRevertLobbyTeamMode(
         statusRef.current,
-        stateRef.current.gameMode,
+        baseGameMode,
         players.length,
       );
-      const nextGameMode: GameMode = shouldRevert ? 'classic' : stateRef.current.gameMode;
+      const nextGameMode: GameMode = shouldRevert ? 'classic' : baseGameMode;
 
       stateRef.current = {
         ...stateRef.current,
         players,
         hostId: nextHostId,
+        totalRounds: syncedTotalRounds,
         gameMode: nextGameMode,
       };
       setState((prev) => {
-        const revert = shouldRevertLobbyTeamMode(statusRef.current, prev.gameMode, players.length);
+        const prevBaseMode =
+          isLobbyGuest && isGameMode(hostEntry?.gameMode) ? hostEntry.gameMode : prev.gameMode;
+        const revert = shouldRevertLobbyTeamMode(statusRef.current, prevBaseMode, players.length);
         return {
           ...prev,
           players,
           hostId: nextHostId,
-          gameMode: revert ? 'classic' : prev.gameMode,
+          totalRounds:
+            isLobbyGuest && isTotalRounds(hostEntry?.totalRounds)
+              ? hostEntry.totalRounds
+              : prev.totalRounds,
+          gameMode: revert ? 'classic' : prevBaseMode,
         };
       });
 
@@ -381,7 +401,7 @@ export function useRoom(): UseRoomReturn {
           const nextTotalRounds = normalizeTotalRounds(event.totalRounds ?? prev.totalRounds);
           const nextGameMode: GameMode =
             event.gameMode === 'teams' && event.teams ? 'teams' : 'classic';
-          return {
+          const nextState: RoomState = {
             ...prev,
             status: 'playing',
             totalRounds: nextTotalRounds,
@@ -404,21 +424,27 @@ export function useRoom(): UseRoomReturn {
                 : {}),
             },
           };
+          stateRef.current = nextState;
+          return nextState;
         });
       } else if (event.type === 'game:return_to_lobby') {
         statusRef.current = 'lobby';
         pendingRejoinAcceptsRef.current.clear();
-        setState((prev) => ({
-          ...prev,
-          status: 'lobby',
-          gameMode:
-            prev.gameMode === 'teams' && !canUseTeamMode(prev.players.length)
-              ? 'classic'
-              : prev.gameMode,
-          gameStartConfig: null,
-          isRejoining: false,
-          rejoinMode: 'rejoin',
-        }));
+        setState((prev) => {
+          const nextState: RoomState = {
+            ...prev,
+            status: 'lobby',
+            gameMode:
+              prev.gameMode === 'teams' && !canUseTeamMode(prev.players.length)
+                ? 'classic'
+                : prev.gameMode,
+            gameStartConfig: null,
+            isRejoining: false,
+            rejoinMode: 'rejoin',
+          };
+          stateRef.current = nextState;
+          return nextState;
+        });
         const channel = channelRef.current;
         const myPresence = myPresenceRef.current;
         if (channel && myPresence && myPresence.roomStatus === 'playing') {
@@ -428,11 +454,15 @@ export function useRoom(): UseRoomReturn {
         }
       } else if (event.type === 'room:settings') {
         if (statusRef.current !== 'lobby' || event.updatedBy === playerIdRef.current) return;
-        setState((prev) => ({
-          ...prev,
-          totalRounds: isTotalRounds(event.totalRounds) ? event.totalRounds : prev.totalRounds,
-          gameMode: isGameMode(event.gameMode) ? event.gameMode : prev.gameMode,
-        }));
+        setState((prev) => {
+          const nextState: RoomState = {
+            ...prev,
+            totalRounds: isTotalRounds(event.totalRounds) ? event.totalRounds : prev.totalRounds,
+            gameMode: isGameMode(event.gameMode) ? event.gameMode : prev.gameMode,
+          };
+          stateRef.current = nextState;
+          return nextState;
+        });
       }
     },
     [handleRejoinRequest],
@@ -531,12 +561,14 @@ export function useRoom(): UseRoomReturn {
           }
 
           const entries = extractPresenceEntries(channel);
-          const players =
-            entries.length > 0
-              ? toPlayers(entries)
-              : [{ id: presence.id, nickname: presence.nickname, joinedAt: presence.joinedAt }];
+          const players = entries.some((entry) => entry.id === presence.id)
+            ? toPlayers(entries)
+            : [
+                ...toPlayers(entries),
+                { id: presence.id, nickname: presence.nickname, joinedAt: presence.joinedAt },
+              ];
 
-          setState({
+          const createdState: RoomState = {
             code,
             status: 'lobby',
             totalRounds: DEFAULT_TOTAL_ROUNDS,
@@ -552,7 +584,9 @@ export function useRoom(): UseRoomReturn {
             isAutoRejoining: false,
             rejoinMode: 'rejoin',
             isConnectionLost: false,
-          });
+          };
+          stateRef.current = createdState;
+          setState(createdState);
           saveSession({ code, playerId: playerIdRef.current, nickname });
 
           return true;
@@ -681,28 +715,33 @@ export function useRoom(): UseRoomReturn {
         }
 
         const entries = extractPresenceEntries(channel);
-        const players =
-          entries.length > 0
-            ? toPlayers(entries)
-            : [
-                ...toPlayers(initialEntries),
-                { id: presence.id, nickname: presence.nickname, joinedAt: presence.joinedAt },
-              ];
+        const baseEntries = entries.length > 0 ? entries : initialEntries;
+        const players = baseEntries.some((entry) => entry.id === presence.id)
+          ? toPlayers(baseEntries)
+          : [
+              ...toPlayers(baseEntries),
+              { id: presence.id, nickname: presence.nickname, joinedAt: presence.joinedAt },
+            ];
 
-        const rawLobbyGameMode = initialEntries[0]?.gameMode ?? DEFAULT_GAME_MODE;
+        const hostPresence = baseEntries[0] ?? initialEntries[0];
+        const rawLobbyGameMode = isGameMode(hostPresence?.gameMode)
+          ? hostPresence.gameMode
+          : DEFAULT_GAME_MODE;
         const lobbyGameMode: GameMode =
           rawLobbyGameMode === 'teams' && !canUseTeamMode(players.length)
             ? 'classic'
             : rawLobbyGameMode;
 
-        setState({
+        const joinedState: RoomState = {
           code,
           status: 'lobby',
-          totalRounds: initialEntries[0]?.totalRounds ?? DEFAULT_TOTAL_ROUNDS,
+          totalRounds: isTotalRounds(hostPresence?.totalRounds)
+            ? hostPresence.totalRounds
+            : DEFAULT_TOTAL_ROUNDS,
           gameMode: lobbyGameMode,
           players,
           currentPlayerId: playerIdRef.current,
-          hostId: entries.length > 0 ? entries[0].id : initialEntries[0].id,
+          hostId: hostPresence ? hostPresence.id : presence.id,
           isConnected: true,
           isJoining: false,
           error: null,
@@ -711,7 +750,9 @@ export function useRoom(): UseRoomReturn {
           isAutoRejoining: false,
           rejoinMode: 'rejoin',
           isConnectionLost: false,
-        });
+        };
+        stateRef.current = joinedState;
+        setState(joinedState);
         saveSession({ code, playerId: playerIdRef.current, nickname });
 
         return true;

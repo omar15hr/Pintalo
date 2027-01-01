@@ -291,7 +291,7 @@ export function LobbyScreen({
         </div>
         {!teamModeAllowed && (
           <p className="mt-2 text-[12.5px] font-semibold text-ink">
-            Equipos necesita cantidad par de jugadores (mín. {MIN_TEAM_PLAYERS})
+            Equipos necesita al menos {MIN_TEAM_PLAYERS} jugadores
           </p>
         )}
       </section>
@@ -301,7 +301,9 @@ export function LobbyScreen({
           {missingPlayers > 0
             ? `Se necesitan al menos ${MIN_PLAYERS} jugadores (${missingPlayersLabel}) · cada jugador dibuja ${drawsLabel}`
             : gameMode === 'teams'
-              ? `2 equipos aleatorios · cada jugador dibuja ${drawsLabel} · ${roundsLabel}`
+              ? players.length % 2 === 0
+                ? `2 equipos aleatorios · cada jugador dibuja ${drawsLabel} · ${roundsLabel}`
+                : `2 equipos aleatorios (${Math.ceil(players.length / 2)} vs ${Math.floor(players.length / 2)}) · ${roundsLabel}`
               : `Cada jugador dibuja ${drawsLabel} · ${roundsLabel}`}
         </p>
 

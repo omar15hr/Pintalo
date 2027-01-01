@@ -70,7 +70,7 @@ export function isTeamId(raw: unknown): raw is TeamId {
 }
 
 export function canUseTeamMode(playerCount: number): boolean {
-  return Number.isInteger(playerCount) && playerCount >= MIN_TEAM_PLAYERS && playerCount % 2 === 0;
+  return Number.isInteger(playerCount) && playerCount >= MIN_TEAM_PLAYERS;
 }
 
 export function getOpposingTeam(teamId: TeamId): TeamId {
@@ -78,8 +78,8 @@ export function getOpposingTeam(teamId: TeamId): TeamId {
 }
 
 /**
- * Reparte aleatoriamente (Fisher-Yates) a los jugadores en dos equipos iguales:
- * mitad en `blue` y mitad en `pink`.
+ * Reparte aleatoriamente (Fisher-Yates) a los jugadores en dos equipos equilibrados
+ * (`blue` y `pink`), con diferencia máxima de 1 integrante cuando el total es impar.
  */
 export function assignRandomTeams(playerIds: readonly string[]): TeamAssignments {
   const unique = Array.from(new Set(playerIds));
@@ -88,10 +88,12 @@ export function assignRandomTeams(playerIds: readonly string[]): TeamAssignments
     [unique[i], unique[j]] = [unique[j], unique[i]];
   }
 
-  const half = Math.floor(unique.length / 2);
+  const lowerHalf = Math.floor(unique.length / 2);
+  const blueCount =
+    unique.length % 2 === 1 && Math.random() < 0.5 ? lowerHalf + 1 : lowerHalf;
   const assignments: TeamAssignments = {};
   for (let i = 0; i < unique.length; i++) {
-    assignments[unique[i]] = i < half ? 'blue' : 'pink';
+    assignments[unique[i]] = i < blueCount ? 'blue' : 'pink';
   }
   return assignments;
 }
@@ -254,8 +256,8 @@ function selectDrawerForTeam(params: {
  * - Devuelve `null` si algún equipo quedó con menos de 2 jugadores conectados.
  * - Devuelve `null` si todos los jugadores conectados de ambos equipos completaron `drawsPerPlayer`.
  * - Evita repetir dibujante consecutivo en cada equipo siempre que haya otra persona elegible.
- * - Si un equipo tiene menos activos por una desconexión, cicla a sus integrantes con menos
- *   dibujos hasta que el equipo más grande complete sus `drawsPerPlayer` dibujos.
+ * - Si un equipo tiene menos integrantes activos (por cantidad impar o desconexión), cicla
+ *   a sus integrantes con menos dibujos hasta que el equipo más grande complete sus `drawsPerPlayer` dibujos.
  */
 export function selectNextTeamTurn({
   teams,

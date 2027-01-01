@@ -89,18 +89,20 @@ describe('roomChannel helpers', () => {
     expect(sanitizeNickname('a'.repeat(40))).toHaveLength(20);
   });
 
-  it('enforces start rules and lobby auto-revert for team mode', () => {
+  it('enforces start rules and lobby auto-revert for team mode (allowing odd counts >= 4)', () => {
     expect(canStartRoomGame('classic', 1)).toBe(false);
     expect(canStartRoomGame('classic', 2)).toBe(true);
     expect(canStartRoomGame('classic', 3)).toBe(true);
     expect(canStartRoomGame('teams', 2)).toBe(false);
     expect(canStartRoomGame('teams', 3)).toBe(false);
     expect(canStartRoomGame('teams', 4)).toBe(true);
-    expect(canStartRoomGame('teams', 5)).toBe(false);
+    expect(canStartRoomGame('teams', 5)).toBe(true);
+    expect(canStartRoomGame('teams', 7)).toBe(true);
 
     expect(shouldRevertLobbyTeamMode('lobby', 'teams', 2)).toBe(true);
     expect(shouldRevertLobbyTeamMode('lobby', 'teams', 3)).toBe(true);
     expect(shouldRevertLobbyTeamMode('lobby', 'teams', 4)).toBe(false);
+    expect(shouldRevertLobbyTeamMode('lobby', 'teams', 5)).toBe(false);
     expect(shouldRevertLobbyTeamMode('playing', 'teams', 3)).toBe(false);
   });
 

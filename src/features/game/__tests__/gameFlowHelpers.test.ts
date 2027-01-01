@@ -85,9 +85,9 @@ describe('gameFlowHelpers', () => {
     expect(computePlayAgainMode(true, false, 2)).toBe('restart');
     expect(computePlayAgainMode(true, false, 1)).toBe('lobby');
     expect(computePlayAgainMode(true, true, 4)).toBe('restart');
+    expect(computePlayAgainMode(true, true, 5)).toBe('restart');
     expect(computePlayAgainMode(true, true, 2)).toBe('lobby');
     expect(computePlayAgainMode(true, true, 3)).toBe('lobby');
-    expect(computePlayAgainMode(true, true, 5)).toBe('lobby');
   });
 
   it('buildStandings marks players missing from live Presence as disconnected', () => {
